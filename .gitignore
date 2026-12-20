@@ -7,3 +7,7 @@ playwright-report/
 .env.*
 .DS_Store
 *.log
+.preview/
+quaternius/
+downloads/
+assets-private/
