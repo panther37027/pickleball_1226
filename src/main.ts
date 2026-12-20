@@ -1,0 +1,695 @@
+import './ui/ui.css';
+import { Sfx } from './audio/sfx';
+import { type Binding, keyName, screenToCourt } from './input/bindings';
+import {
+  type DeviceId,
+  InputDevices,
+  classifyPad,
+  menuButtons,
+  padButtonNames,
+} from './input/devices';
+import { BallView } from './render/ballView';
+import {
+  CAMERA_LABELS,
+  CAMERA_MODES,
+  type CameraMode,
+  type CameraPose,
+  cameraTarget,
+  smoothPose,
+} from './render/cameraMath';
+import { assetBase, getAssets, loadAssets } from './render/assets';
+import { Character, HAIR_COLORS, type PlayerView, SKIN_TONES } from './render/character';
+import {
+  HAIRSTYLES,
+  MODEL_HAIR_COLORS,
+  type ModelLook,
+  ModelCharacter,
+  buildFigure,
+} from './render/modelCharacter';
+import { createScene } from './render/scene';
+import { type VenueHandle, loadVenue } from './render/venues';
+import { HALF_WIDTH, type Side } from './sim/court';
+import { type Actions, Game } from './sim/game';
+import { DEFAULT_PHYSICS, SIM_DT } from './sim/physics';
+import type { TeamId } from './sim/rules';
+import { type Vec3, lerp } from './sim/vec';
+import { Menus } from './ui/screens';
+import { loadSettings, saveSettings } from './ui/settings';
+import { type GameSetup, type SetupChoices, DEFAULT_SETUP, buildGameSetup } from './ui/setup';
+
+const $ = (id: string) => {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`#${id} missing`);
+  return el;
+};
+const hud = $('hud');
+const promptEl = $('prompt');
+const { renderer, scene, camera } = createScene($('app'));
+
+// ---------- Settings, input, sound ----------
+const settings = loadSettings();
+const devices = new InputDevices({ ...settings.p1Keys }, { ...settings.p2Keys });
+const sfx = new Sfx();
+const applySettings = () => {
+  devices.kb1 = { ...settings.p1Keys };
+  devices.kb2 = { ...settings.p2Keys };
+  sfx.volume = settings.volume;
+  sfx.ambienceVolume = settings.ambienceVolume;
+  sfx.muted = settings.muted;
+  sfx.refreshLevels();
+  game.setMovementAssist(settings.movementAssist);
+};
+
+// ---------- Game ----------
+const params = { ...DEFAULT_PHYSICS };
+const TEAM_COLORS = [
+  [0xf28c28, 0xf5b041],
+  [0x8e44ad, 0xbb8fce],
+];
+const TEAM_NAMES = ['Orange', 'Purple'];
+let choices: SetupChoices = { ...DEFAULT_SETUP, slots: [...DEFAULT_SETUP.slots] };
+let setup: GameSetup = buildGameSetup(choices);
+let seed = 1226;
+const makeGame = () =>
+  new Game({
+    seed,
+    physics: params,
+    slots: setup.slots,
+    match: setup.match,
+    movementAssist: settings.movementAssist,
+  });
+let game = makeGame();
+
+let venue: VenueHandle = loadVenue(scene, setup.venue, null, getAssets());
+const ballView = new BallView(params.ballRadius);
+scene.add(ballView.root);
+let playerViews: PlayerView[] = [];
+
+/** CPU looks: a fixed mix of figures, skin tones and hair, different from player to player. */
+const CPU_LOOKS: Omit<ModelLook, 'shirt' | 'shorts' | 'shoes'>[] = [
+  { body: 'female', tone: 'light', hair: 'Hair_Long', hairColor: MODEL_HAIR_COLORS[2]! },
+  { body: 'male', tone: 'dark', hair: 'Hair_Buzzed', hairColor: MODEL_HAIR_COLORS[3]! },
+  { body: 'female', tone: 'dark', hair: 'Hair_Buns', hairColor: MODEL_HAIR_COLORS[0]! },
+  { body: 'male', tone: 'light', hair: 'Hair_SimpleParted', hairColor: MODEL_HAIR_COLORS[4]! },
+];
+
+function modelLookFor(id: number, shirt: number): ModelLook {
+  const dev = setup.humanDevices[id];
+  const human =
+    dev === 'kb1'
+      ? 0
+      : dev === 'kb2'
+        ? 1
+        : dev
+          ? Object.keys(setup.humanDevices).indexOf(String(id)) % 2
+          : -1;
+  const clothes = { shirt, shorts: 0x23262d, shoes: 0xe9e9e9 };
+  if (human >= 0) {
+    const c = settings.looks[human]!;
+    return {
+      body: c.body,
+      tone: c.tone,
+      hair: c.hair >= 0 ? HAIRSTYLES[c.hair]! : null,
+      hairColor: MODEL_HAIR_COLORS[c.hairColor]!,
+      ...clothes,
+    };
+  }
+  return { ...CPU_LOOKS[id % CPU_LOOKS.length]!, ...clothes };
+}
+
+function buildPlayers(): void {
+  for (const v of playerViews) {
+    scene.remove(v.root);
+    v.dispose();
+  }
+  const assets = getAssets();
+  playerViews = game.players.map((p) => {
+    const nth = game.players.filter((q) => q.team === p.team && q.id < p.id).length;
+    const fig = assets ? buildFigure(assets, modelLookFor(p.id, TEAM_COLORS[p.team]![nth]!)) : null;
+    if (assets && fig) {
+      const view = new ModelCharacter(assets, fig);
+      scene.add(view.root);
+      return view;
+    }
+    const view = new Character({
+      shirt: TEAM_COLORS[p.team]![nth]!,
+      shorts: 0x23262d,
+      skin: SKIN_TONES[(p.id * 3 + 1) % SKIN_TONES.length]!,
+      hair: HAIR_COLORS[(p.id * 2 + p.team) % HAIR_COLORS.length]!,
+      shoes: 0xf2f2f2,
+      style: ((p.id + p.team) % 3) as 0 | 1 | 2,
+    });
+    scene.add(view.root);
+    return view;
+  });
+}
+buildPlayers();
+
+// ---------- Fixed-step simulation, interpolated rendering ----------
+const BUILD_LABEL: string = import.meta.env.VITE_BUILD_LABEL ?? '';
+const sim = { timeScale: 1, paused: true };
+
+interface Frame {
+  ball: Vec3;
+  players: Vec3[];
+}
+const capture = (): Frame => ({
+  ball: { ...game.ball.p },
+  players: game.players.map((p) => ({ ...p.pos })),
+});
+let prev = capture();
+let curr = prev;
+
+const humanIds = () => Object.keys(setup.humanDevices).map(Number);
+/** The human the chase camera follows (the first one), or player 0 when only CPUs play. */
+const focusId = () => humanIds()[0] ?? 0;
+
+function startMatch(next: SetupChoices): void {
+  choices = next;
+  setup = buildGameSetup(choices);
+  if (setup.venue !== venue.id) venue = loadVenue(scene, setup.venue, venue, getAssets());
+  seed++;
+  game = makeGame();
+  buildPlayers();
+  prev = capture();
+  curr = prev;
+  resultsShown = false;
+  lastPhase = '';
+  rallyShots = 0;
+  setCamera(setup.camera ?? settings.camera);
+  menus.hide();
+  setPaused(false);
+}
+
+function humanActions(): (Actions | undefined)[] {
+  const out: (Actions | undefined)[] = [];
+  // Movement is screen-relative: "up" is away from the camera, whoever is pressing it.
+  const camSide = game.sideOf(focusId());
+  for (const [id, dev] of Object.entries(setup.humanDevices)) {
+    if (!dev) continue;
+    const s = devices.read(dev);
+    out[Number(id)] = {
+      move: screenToCourt(cameraMode, s.stick.x, s.stick.y, camSide),
+      dink: s.dink,
+      drive: s.drive,
+      lob: s.lob,
+    };
+  }
+  return out;
+}
+
+// ---------- Camera ----------
+let cameraMode: CameraMode = settings.camera;
+const camInputs = (f: Frame) => ({
+  focus: f.players[focusId()] ?? f.players[0]!,
+  ball: f.ball,
+  side: game.sideOf(focusId()),
+});
+let pose: CameraPose = cameraTarget(cameraMode, camInputs(curr));
+const applyPose = () => {
+  camera.position.set(pose.pos.x, pose.pos.y, pose.pos.z);
+  camera.lookAt(pose.look.x, pose.look.y, pose.look.z);
+  if (Math.abs(camera.fov - pose.fov) > 1e-3) {
+    camera.fov = pose.fov;
+    camera.updateProjectionMatrix();
+  }
+};
+applyPose();
+
+// ---------- Names, sound and score calls ----------
+const deviceLabel = (d: DeviceId) =>
+  d === 'kb1' ? 'P1' : d === 'kb2' ? 'P2' : `Pad ${Number(d.slice(3)) + 1}`;
+/** True when exactly one person is playing (so we can say "You"). */
+const soloHuman = () => humanIds().length === 1;
+function teamLabel(team: number): string {
+  const ids = game.players.filter((p) => p.team === team).map((p) => p.id);
+  const who = ids.map((id) => {
+    const d = setup.humanDevices[id];
+    return d ? (soloHuman() ? 'You' : deviceLabel(d)) : 'CPU';
+  });
+  if (ids.length === 1 && who[0] === 'You') return 'You';
+  const names = who.every((w) => w === 'CPU') ? 'CPU' : who.join(' + ');
+  return `${TEAM_NAMES[team]} (${names})`;
+}
+const teamHasSoloHuman = (team: number) =>
+  soloHuman() &&
+  game.players.some((p) => p.team === team && setup.humanDevices[p.id] !== undefined);
+
+const panFor = (x: number) => Math.max(-1, Math.min(1, x / (HALF_WIDTH + 1)));
+/** Paddle hits in the current rally (for applause after long ones). */
+let rallyShots = 0;
+/** Brief slow-motion and camera nudge after a smash (off with reduced motion). */
+let hitStopUntil = 0;
+let shakeUntil = 0;
+function playSounds(): void {
+  for (const e of game.events) {
+    if (e.type === 'paddle') {
+      sfx.paddle(
+        Math.min(1, e.speed / 20),
+        panFor(game.ball.p.x),
+        e.shot === 'dink' || e.shot === 'drop',
+      );
+      rallyShots++;
+      if (e.shot === 'smash' && !settings.reducedMotion) {
+        hitStopUntil = performance.now() + 90;
+        shakeUntil = performance.now() + 260;
+      }
+    } else if (e.type === 'bounce') {
+      sfx.bounce(venue.surface, 0.6, panFor(e.at.x));
+      ballView.bounceMark(e.at.x, e.at.z, performance.now() / 1000);
+    } else if (e.type === 'net') sfx.net(panFor(game.ball.p.x));
+    else if (e.type === 'whiff' && game.players[e.player]?.human) sfx.whiff();
+    else if (e.type === 'rule' && e.event.type === 'fault') {
+      const humans = humanIds();
+      const myTeam = humans.length ? game.players[humans[0]!]!.team : 0;
+      sfx.point(e.event.team !== myTeam);
+      const faultTeam = e.event.team;
+      game.players.forEach((p, i) => playerViews[i]?.celebrate(p.team !== faultTeam, game.t));
+      if (rallyShots >= 8 && venue.ambience === 'gym') sfx.applause();
+      rallyShots = 0;
+    }
+  }
+}
+
+const NUMBER_WORDS = [
+  'zero',
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+  'eleven',
+  'twelve',
+  'thirteen',
+  'fourteen',
+  'fifteen',
+  'sixteen',
+  'seventeen',
+  'eighteen',
+  'nineteen',
+  'twenty',
+];
+function speakScore(): void {
+  if (!settings.scoreCalls || settings.muted || !('speechSynthesis' in window)) return;
+  try {
+    const words = game.match
+      .scoreCall()
+      .split('-')
+      .map((n) => NUMBER_WORDS[Number(n)] ?? n)
+      .join(', ');
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(words);
+    u.rate = 1.1;
+    u.volume = settings.volume;
+    window.speechSynthesis.speak(u);
+  } catch {
+    // Speech not available: the score is always on screen too.
+  }
+}
+
+// ---------- HUD ----------
+let lastHud = '';
+let lastPrompt = '';
+let lastPhase = '';
+let resultsShown = false;
+let overSince = 0;
+
+function serveKeys(dev: DeviceId): string {
+  if (dev.startsWith('pad')) {
+    const b = padButtonNames(devices.kindOf(dev));
+    return `${b.dink} soft · ${b.drive} deep · ${b.lob} lob — aim with the stick`;
+  }
+  const k: Binding = dev === 'kb1' ? settings.p1Keys : settings.p2Keys;
+  return (
+    `${keyName(k.dink)} soft · ${keyName(k.drive)} deep · ${keyName(k.lob)} lob` +
+    ` — aim with ${keyName(k.up)} ${keyName(k.left)} ${keyName(k.down)} ${keyName(k.right)}`
+  );
+}
+
+function updateHud(): void {
+  const st = game.match.state;
+  const nearTeam: TeamId = st.teamSide[0] === 'near' ? 0 : 1;
+  const farTeam: TeamId = nearTeam === 0 ? 1 : 0;
+  const games =
+    (setup.match.bestOf ?? 1) > 1 ? ` · games ${st.games[nearTeam]}–${st.games[farTeam]}` : '';
+  const text =
+    `${BUILD_LABEL ? `${BUILD_LABEL}\n` : ''}` +
+    `${teamLabel(nearTeam)} ${st.score[nearTeam]} – ${st.score[farTeam]} ${teamLabel(farTeam)}${games}\n` +
+    `Call "${game.match.scoreCall()}" · ${TEAM_NAMES[st.servingTeam]} serving\n` +
+    `${game.message}`;
+  if (text !== lastHud) {
+    hud.innerText = text;
+    lastHud = text;
+  }
+
+  let p = '';
+  const server = game.waitingServer();
+  const dev = server !== null ? setup.humanDevices[server] : undefined;
+  if (server !== null && dev) {
+    const who = soloHuman() ? 'Your serve' : `${deviceLabel(dev)} to serve`;
+    p = `${who}: ${serveKeys(dev)}`;
+  } else if (game.phase === 'inPlay' && game.match.rally().shotsMade <= 2 && humanIds().length) {
+    p = 'Two-bounce rule: let the return and the third shot bounce';
+  }
+  if (p !== lastPrompt) {
+    promptEl.textContent = p;
+    promptEl.hidden = !p;
+    lastPrompt = p;
+  }
+}
+
+function checkPhase(): void {
+  if (game.phase !== lastPhase) {
+    if (game.phase === 'preServe') speakScore();
+    if (game.phase === 'over') overSince = game.t;
+    lastPhase = game.phase;
+  }
+  if (game.phase === 'over' && !resultsShown && game.t - overSince > 1.8) {
+    resultsShown = true;
+    const st = game.match.state;
+    const w = (st.winner ?? 0) as TeamId;
+    const l: TeamId = w === 0 ? 1 : 0;
+    const headline = teamHasSoloHuman(w)
+      ? 'You win!'
+      : soloHuman()
+        ? 'You lose this one'
+        : `${teamLabel(w)} wins`;
+    const detail =
+      (setup.match.bestOf ?? 1) > 1
+        ? `Games ${st.games[w]}–${st.games[l]} · last game ${st.score[w]}–${st.score[l]}`
+        : `${teamLabel(w)} ${st.score[w]} – ${st.score[l]} ${teamLabel(l)}`;
+    setPaused(true);
+    menus.showResults({ headline, detail });
+  }
+}
+
+// ---------- Frame loop ----------
+let frames = 0;
+let lastMs: number | null = null;
+let acc = 0;
+let stats: { begin(): void; end(): void } | null = null;
+let shots = 0;
+
+function draw(frameDt: number, alpha: number): void {
+  const ballPos = lerp(prev.ball, curr.ball, alpha);
+  const live = game.phase === 'inPlay';
+  ballView.update(
+    ballPos,
+    settings.landingMarker ? game.predictedLanding() : null,
+    live || game.phase === 'dead',
+  );
+  const simT = game.t + alpha * SIM_DT;
+  const feet = game.players.map((p, i) =>
+    lerp(prev.players[i] ?? p.pos, curr.players[i] ?? p.pos, alpha),
+  );
+  game.players.forEach((p, i) => {
+    const face = live ? ballPos : { x: feet[i]!.x * 0.5, y: 0, z: 0 };
+    playerViews[i]?.update(feet[i]!, face, simT, p.swingStart, ballPos, settings.reducedMotion);
+  });
+  venue.update(performance.now() / 1000);
+  const target = cameraTarget(cameraMode, camInputs({ ball: ballPos, players: feet }));
+  pose = frameDt > 0 ? smoothPose(pose, target, frameDt, 3) : target;
+  applyPose();
+  const shake = (shakeUntil - performance.now()) / 260;
+  if (shake > 0) {
+    camera.position.x += Math.sin(performance.now() * 0.09) * 0.06 * shake;
+    camera.position.y += Math.cos(performance.now() * 0.11) * 0.05 * shake;
+  }
+  updateHud();
+  renderer.render(scene, camera);
+  frames++;
+}
+
+function frame(timeMs: number): void {
+  stats?.begin();
+  const frameDt = lastMs === null ? 0 : Math.min((timeMs - lastMs) / 1000, 0.25);
+  lastMs = timeMs;
+  devices.pollPads();
+  if (devices.padStartPressed()) togglePause();
+  const slow = performance.now() < hitStopUntil ? 0.15 : 1;
+  if (!sim.paused) acc += frameDt * sim.timeScale * slow;
+  while (acc >= SIM_DT) {
+    prev = curr;
+    game.step(humanActions(), SIM_DT);
+    shots += game.events.filter((e) => e.type === 'paddle').length;
+    playSounds();
+    curr = capture();
+    acc -= SIM_DT;
+  }
+  draw(frameDt || 1 / 60, acc / SIM_DT);
+  checkPhase();
+  stats?.end();
+}
+
+// ---------- Play / pause (paused = not rendering, to save power) ----------
+const playBtn = document.getElementById('play') as HTMLButtonElement | null;
+let looping = false;
+function setLoop(on: boolean): void {
+  if (on === looping) return;
+  looping = on;
+  lastMs = null;
+  renderer.setAnimationLoop(on ? frame : null);
+}
+function setPaused(paused: boolean): void {
+  sim.paused = paused;
+  sfx.setAmbience(paused ? null : venue.ambience);
+  setLoop(!paused && !document.hidden);
+  // The on-screen button only shows during play, where it always pauses (the pause menu resumes).
+  if (playBtn) playBtn.textContent = '❚❚ Pause';
+  if (!paused) devices.clearPresses();
+}
+function togglePause(): void {
+  if (menus.current === 'pause') {
+    menus.hide();
+    setPaused(false);
+  } else if (!menus.visible) {
+    setPaused(true);
+    draw(0, 0);
+    menus.show('pause');
+  }
+}
+playBtn?.addEventListener('click', () => {
+  sfx.unlock();
+  togglePause();
+  playBtn.blur();
+});
+
+const camBtn = document.getElementById('camera') as HTMLButtonElement | null;
+function setCamera(mode: CameraMode): void {
+  cameraMode = mode;
+  if (camBtn) camBtn.textContent = `Camera: ${CAMERA_LABELS[mode]}`;
+  if (!looping) draw(0, 0);
+}
+const nextCamera = () =>
+  setCamera(CAMERA_MODES[(CAMERA_MODES.indexOf(cameraMode) + 1) % CAMERA_MODES.length]!);
+camBtn?.addEventListener('click', () => {
+  nextCamera();
+  camBtn.blur();
+});
+
+// ---------- Menus ----------
+const menus = new Menus(document.body, settings, {
+  start: (c) => {
+    sfx.unlock();
+    startMatch(c);
+  },
+  resume: () => {
+    menus.hide();
+    setPaused(false);
+  },
+  restart: () => startMatch(choices),
+  quitToTitle: () => {
+    setPaused(true);
+    game = makeGame();
+    buildPlayers();
+    prev = capture();
+    curr = prev;
+    draw(0, 0);
+    menus.hide();
+    menus.show('title');
+  },
+  settingsChanged: (s) => {
+    saveSettings(s);
+    applySettings();
+  },
+  click: () => {
+    sfx.unlock();
+    sfx.click();
+  },
+  pads: () => devices.padInfo(),
+});
+devices.onKey = (code, down) => menus.keyEvent(code, down);
+
+window.addEventListener('keydown', (e) => {
+  sfx.unlock();
+  if (menus.capturing || e.repeat) return;
+  if (menus.visible) {
+    if (e.code === 'Escape') {
+      menus.back();
+      e.preventDefault();
+    }
+    return;
+  }
+  if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
+  if (e.code === 'KeyC') nextCamera();
+  if (e.code === 'KeyM') {
+    settings.movementAssist = !settings.movementAssist;
+    saveSettings(settings);
+    game.setMovementAssist(settings.movementAssist);
+    game.message = `Movement assist ${settings.movementAssist ? 'on' : 'off'}`;
+  }
+});
+window.addEventListener('pointerdown', () => sfx.unlock());
+document.addEventListener('visibilitychange', () => setLoop(!sim.paused && !document.hidden));
+window.addEventListener('resize', () => {
+  if (!looping) draw(0, 0);
+});
+
+// Gamepad menu navigation from any connected controller. Switch controllers confirm with
+// A (right button) and go back with B (bottom). Pause presses go through the same buffer as
+// the match loop's (devices.pollPads), so one press of + is used once: it can't pause and then
+// immediately resume. Menu buttons are tracked even while no menu is open, so one held over
+// from the match isn't taken as a new press.
+const padPrev: Record<string, boolean> = {};
+window.setInterval(() => {
+  const act = menus.visible;
+  devices.pollPads();
+  if (act && devices.padStartPressed() && menus.current === 'pause') togglePause();
+  for (const pad of navigator.getGamepads?.() ?? []) {
+    if (!pad) continue;
+    const { select, back } = menuButtons(classifyPad(pad.id));
+    const pressed = (i: number) => Boolean(pad.buttons[i]?.pressed);
+    const ax = pad.axes[0] ?? 0;
+    const ay = pad.axes[1] ?? 0;
+    const map: [string, boolean, Parameters<Menus['padNav']>[0]][] = [
+      ['up', pressed(12) || ay < -0.6, 'up'],
+      ['down', pressed(13) || ay > 0.6, 'down'],
+      ['left', pressed(14) || ax < -0.6, 'left'],
+      ['right', pressed(15) || ax > 0.6, 'right'],
+      ['select', pressed(select), 'select'],
+      ['back', pressed(back), 'back'],
+    ];
+    for (const [name, now, dir] of map) {
+      const key = `${pad.index}:${name}`;
+      if (act && now && !padPrev[key]) menus.padNav(dir);
+      padPrev[key] = now;
+    }
+  }
+}, 90);
+
+// A controller connecting or going away: refresh the setup screen's list.
+for (const ev of ['gamepadconnected', 'gamepaddisconnected'])
+  window.addEventListener(ev, () => {
+    if (menus.visible && menus.current === 'setup') menus.show('setup', false);
+  });
+
+// ---------- Start: title screen over a still frame (nothing renders until a match starts) ----------
+applySettings();
+setCamera(cameraMode);
+draw(0, 0);
+menus.show('title');
+
+// Character models, scenery and recorded sounds load in the background. Until they arrive (or if
+// any fail) the built-in figures, props and generated sounds are used.
+let assetState: 'loading' | 'loaded' | 'none' = 'loading';
+void loadAssets().then((a) => {
+  assetState = a ? 'loaded' : 'none';
+  if (!a) return;
+  venue = loadVenue(scene, venue.id, venue, a);
+  buildPlayers();
+  sfx.loadSamples(assetBase(), a.manifest);
+  if (!looping) draw(0, 0);
+});
+
+// ---------- Dev: tuning panel and FPS meter ----------
+if (import.meta.env.DEV) {
+  void import('lil-gui').then(({ default: GUI }) => {
+    const gui = new GUI({ title: 'Tuning' });
+    const phys = gui.addFolder('Physics');
+    phys.add(params, 'gravity', 5, 15, 0.01);
+    phys.add(params, 'dragK', 0, 0.1, 0.0005);
+    phys.add(params, 'magnusK', 0, 0.005, 0.0001);
+    phys.add(params, 'restitution', 0.3, 0.95, 0.01);
+    phys.add(params, 'bounceFriction', 0.3, 1, 0.01);
+    gui.addFolder('Time').add(sim, 'timeScale', 0.1, 2, 0.05).name('speed');
+    gui.close();
+  });
+  void import('stats.js').then(({ default: Stats }) => {
+    const s = new Stats();
+    s.dom.style.cssText =
+      'position:fixed;right:12px;bottom:12px;cursor:pointer;opacity:0.85;z-index:10';
+    document.body.appendChild(s.dom);
+    stats = s;
+  });
+}
+
+// ---------- Test hook for Playwright ----------
+declare global {
+  interface Window {
+    __pickleball?: {
+      frames: () => number;
+      ready: boolean;
+      shots: () => number;
+      paused: () => boolean;
+      screen: () => string | null;
+      camera: () => { mode: CameraMode; pos: Vec3 };
+      state: () => {
+        phase: string;
+        score: number[];
+        server: number;
+        message: string;
+        shotsMade: number;
+        players: number;
+      };
+      audio: () => string;
+      /** Whether the model files have loaded, and whether players use them. */
+      assets: () => { state: string; modelPlayers: boolean; samples: number };
+      side: (id: number) => Side;
+      /** Each player's feet on the court (metres). */
+      positions: () => { x: number; z: number }[];
+      /** Draw calls and triangles in the last frame (performance checks). */
+      renderInfo: () => { calls: number; triangles: number };
+      /** Fast-forward for tests (1 = normal). */
+      speed: (x: number) => void;
+    };
+  }
+}
+window.__pickleball = {
+  frames: () => frames,
+  ready: true,
+  shots: () => shots,
+  paused: () => sim.paused,
+  screen: () => menus.current,
+  camera: () => ({
+    mode: cameraMode,
+    pos: { x: camera.position.x, y: camera.position.y, z: camera.position.z },
+  }),
+  state: () => ({
+    phase: game.phase,
+    score: [...game.match.state.score],
+    server: game.match.state.server,
+    message: game.message,
+    shotsMade: game.match.rally().shotsMade,
+    players: game.players.length,
+  }),
+  audio: () => sfx.state,
+  assets: () => ({
+    state: assetState,
+    modelPlayers: playerViews.some((v) => v instanceof ModelCharacter),
+    samples: sfx.sampleCount,
+  }),
+  side: (id) => game.sideOf(id),
+  positions: () => game.players.map((p) => ({ x: p.pos.x, z: p.pos.z })),
+  renderInfo: () => ({
+    calls: renderer.info.render.calls,
+    triangles: renderer.info.render.triangles,
+  }),
+  speed: (x) => {
+    sim.timeScale = Math.min(20, Math.max(0.1, x));
+  },
+};

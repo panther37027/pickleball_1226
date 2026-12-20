@@ -1,0 +1,20 @@
+{
+  "players": true,
+  "hair": [
+    "Hair_SimpleParted",
+    "Hair_Buzzed",
+    "Hair_Long",
+    "Hair_Buns",
+    "Hair_Beard",
+    "Eyebrows_Regular",
+    "Eyebrows_Female"
+  ],
+  "nature": true,
+  "paddle": [
+    "paddle_1.mp3",
+    "paddle_2.mp3",
+    "paddle_3.mp3",
+    "paddle_4.mp3"
+  ],
+  "paddleSoft": "paddle_soft.mp3"
+}

@@ -1,0 +1,201 @@
+#menus {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: #0b1220b3;
+  backdrop-filter: blur(3px);
+  overflow: auto;
+  z-index: 20;
+  color: #f4f6fb;
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+}
+#menus[hidden] {
+  display: none;
+}
+body.menu-open #controls,
+body.menu-open #prompt {
+  visibility: hidden;
+}
+.panel {
+  width: min(420px, 100%);
+  padding: 28px;
+  border-radius: 18px;
+  background: #141c2b;
+  box-shadow: 0 20px 60px #0009;
+}
+.panel.wide {
+  width: min(760px, 100%);
+}
+.panel h1 {
+  margin: 0 0 4px;
+  font-size: clamp(34px, 6vw, 52px);
+  line-height: 1.05;
+  color: #f28c28;
+}
+.panel h2 {
+  margin: 0 0 14px;
+  font-size: 30px;
+  line-height: 1.1;
+}
+.panel h3 {
+  margin: 22px 0 8px;
+  font-size: 18px;
+  color: #f5b041;
+}
+.panel .lead {
+  margin: 0 0 18px;
+  color: #c9d1e0;
+}
+.panel .hint {
+  color: #9aa6bd;
+  font-size: 14px;
+}
+.panel .warn {
+  min-height: 1.5em;
+  color: #ffb4a8;
+  font-weight: 600;
+}
+.stack {
+  display: grid;
+  gap: 10px;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+.grid.two {
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+}
+#menus button {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 2px solid #2c3a52;
+  border-radius: 12px;
+  background: #1d2739;
+  color: #f4f6fb;
+  font:
+    600 16px system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+#menus button.primary {
+  background: #f28c28;
+  border-color: #f28c28;
+  color: #1a1005;
+}
+#menus button[disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+#menus button:focus-visible,
+#menus select:focus-visible,
+#menus input:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+.segmented {
+  display: flex;
+  gap: 8px;
+}
+.segmented button {
+  flex: 1;
+}
+#menus .segmented button[aria-checked='true'] {
+  background: #8e44ad;
+  border-color: #bb8fce;
+}
+.field {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+  color: #c9d1e0;
+}
+.field.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  font-size: 16px;
+  color: #f4f6fb;
+}
+.field.check input {
+  width: 22px;
+  height: 22px;
+}
+.field select,
+.field input[type='range'] {
+  min-height: 44px;
+  border-radius: 10px;
+  border: 2px solid #2c3a52;
+  background: #0f1624;
+  color: #f4f6fb;
+  font:
+    16px system-ui,
+    sans-serif;
+  padding: 0 10px;
+}
+.binds {
+  display: grid;
+  gap: 6px;
+}
+.binds h3 {
+  margin-top: 6px;
+}
+.bind {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.bind button {
+  min-width: 110px;
+}
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 110px;
+  align-content: flex-start;
+  margin: 8px 0 16px;
+}
+.keys kbd {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #f28c28;
+  color: #1a1005;
+  font:
+    700 18px system-ui,
+    sans-serif;
+}
+.keys .hint {
+  width: 100%;
+}
+.help table {
+  border-collapse: collapse;
+  margin: 10px 0;
+}
+.help th,
+.help td {
+  padding: 6px 14px 6px 0;
+  text-align: left;
+}
+.help ul {
+  padding-left: 20px;
+}
+@media (prefers-reduced-motion: reduce) {
+  #menus {
+    backdrop-filter: none;
+  }
+}

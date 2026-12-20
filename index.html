@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Pickleball 1226</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #0e1116;
+      }
+      #app {
+        position: fixed;
+        inset: 0;
+      }
+      #hud {
+        position: fixed;
+        top: 12px;
+        left: 12px;
+        color: #fff;
+        font:
+          600 14px/1.4 system-ui,
+          sans-serif;
+        text-shadow: 0 1px 2px #000;
+        pointer-events: none;
+        white-space: pre-line;
+      }
+      #prompt {
+        position: fixed;
+        left: 50%;
+        top: 18%;
+        transform: translateX(-50%);
+        max-width: min(90vw, 760px);
+        padding: 10px 18px;
+        border-radius: 12px;
+        background: #0e1116cc;
+        color: #fff;
+        font:
+          600 18px/1.35 system-ui,
+          sans-serif;
+        text-align: center;
+        pointer-events: none;
+      }
+      #prompt[hidden] {
+        display: none;
+      }
+      #controls {
+        position: fixed;
+        left: 12px;
+        bottom: 12px;
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      #controls button {
+        min-width: 112px;
+        min-height: 44px;
+        padding: 0 18px;
+        border: 0;
+        border-radius: 22px;
+        background: #f28c28;
+        color: #1a1005;
+        font:
+          700 16px system-ui,
+          sans-serif;
+        cursor: pointer;
+        box-shadow: 0 2px 8px #0006;
+      }
+      #controls #camera {
+        background: #1f2a38;
+        color: #fff;
+      }
+      #controls button:focus-visible {
+        outline: 3px solid #fff;
+        outline-offset: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="hud">Pickleball 1226</div>
+    <div id="prompt" role="status" aria-live="polite" hidden></div>
+    <div id="controls">
+      <button id="play" type="button" title="Pause (P or Esc)">❚❚ Pause</button>
+      <button id="camera" type="button" title="Switch camera (C)">Camera: Chase</button>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

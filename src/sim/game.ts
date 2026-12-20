@@ -1,0 +1,623 @@
+/**
+ * The game simulation: players (human or CPU), swings, the serve flow, ball
+ * physics and the rules engine, stepped together at a fixed rate.
+ *
+ * Pure logic. Human players are driven by `Actions` supplied each step (from the
+ * keyboard or a gamepad); CPU players by `AIController`s owned by the game.
+ */
+import { AIController, type Difficulty } from './ai';
+import {
+  COURT,
+  HALF_LENGTH,
+  HALF_WIDTH,
+  type Side,
+  courtHalfSign,
+  otherSide,
+  sideOf,
+  sideSign,
+} from './court';
+import {
+  DEFAULT_PHYSICS,
+  type BallState,
+  type PhysicsParams,
+  SIM_DT,
+  makeBall,
+  stepBall,
+} from './physics';
+import { type Rng, createRng } from './rng';
+import {
+  DEFAULT_MATCH,
+  FAULT_TEXT,
+  Match,
+  type MatchConfig,
+  type PlayerId,
+  type RuleEvent,
+  type TeamId,
+} from './rules';
+import {
+  type Aim,
+  SHOT_PROFILES,
+  type ShotType,
+  type TimingGrade,
+  applyShotError,
+  rallyTarget,
+  serveTarget,
+  solveShot,
+} from './shots';
+import { type Vec3, vec } from './vec';
+
+export type ShotButton = 'dink' | 'drive' | 'lob';
+export const SHOT_BUTTONS: readonly ShotButton[] = ['dink', 'drive', 'lob'];
+
+/** What a player wants this step. `move` is a world-space direction (x, z), length ≤ 1. */
+export interface Actions {
+  move: { x: number; z: number };
+  /** Pressed this step (edge), not held. */
+  dink: boolean;
+  drive: boolean;
+  lob: boolean;
+}
+export const NO_ACTIONS: Readonly<Actions> = Object.freeze({
+  move: Object.freeze({ x: 0, z: 0 }),
+  dink: false,
+  drive: false,
+  lob: false,
+});
+
+export type Slot = { kind: 'human' } | { kind: 'cpu'; difficulty: Difficulty };
+
+export interface GameConfig {
+  match: Partial<MatchConfig>;
+  /** One per player: 2 for singles, 4 for doubles. Order = player ids. */
+  slots: Slot[];
+  seed: number;
+  physics?: PhysicsParams;
+  /** Human shot accuracy multiplier (1 = normal, bigger = more scatter). */
+  humanErrorScale?: number;
+  /** When a human isn't pressing a direction, gently steer them toward the ball. Default on. */
+  movementAssist?: boolean;
+}
+
+// ---- Tunables ----
+export const PLAYER_MAX_SPEED = 4.5; // m/s
+const PLAYER_ACCEL = 22; // m/s²
+export const SWING_DURATION = 0.32; // s
+export const CONTACT_START = 0.03; // s after the swing starts
+export const CONTACT_END = 0.27;
+export const IDEAL_CONTACT = 0.14;
+export const REACH = 1.05; // m, horizontal, feet to ball
+/** Humans get a little more reach than the CPU: reading depth on a screen is harder than in life. */
+export const HUMAN_REACH = 1.25;
+const ASSIST_STRENGTH = 0.85;
+/** Assist lets go when the ball is this close, so it never walks you into the ball. */
+const ASSIST_RELEASE = 1.6;
+const CONTACT_MIN_Y = 0.1;
+const CONTACT_MAX_Y = 2.8;
+const BODY_RADIUS = 0.22;
+const BODY_HEIGHT = 1.75;
+const DEAD_TIME = 1.6;
+const GAME_OVER_TIME = 3.2;
+export const CPU_SERVE_DELAY = 1.1;
+const NET_GAP = 0.25; // players can't get closer to the net than this
+
+export interface PlayerSim {
+  id: PlayerId;
+  team: TeamId;
+  pos: Vec3;
+  vel: Vec3;
+  /** Sim time the current/last swing started. */
+  swingStart: number;
+  swingButton: ShotButton | null;
+  /** Whether the current swing has already struck the ball. */
+  swingConnected: boolean;
+  human: boolean;
+}
+
+export type GameEvent =
+  | { type: 'paddle'; player: PlayerId; shot: ShotType; grade: TimingGrade; speed: number }
+  | { type: 'whiff'; player: PlayerId }
+  | { type: 'bounce'; at: Vec3 }
+  | { type: 'net' }
+  | { type: 'netCord' }
+  | { type: 'rule'; event: RuleEvent };
+
+export type GamePhase = 'preServe' | 'inPlay' | 'dead' | 'over';
+
+/** One ball-flight sample for anticipation (AI, assist). */
+export interface BallSample {
+  t: number;
+  p: Vec3;
+  v: Vec3;
+  /** Bounces since the last hit, at this sample. */
+  bounces: number;
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** Timing grade from how far into the swing the ball was struck. */
+export function gradeFor(sinceSwingStart: number): TimingGrade {
+  const d = sinceSwingStart - IDEAL_CONTACT;
+  if (Math.abs(d) < 0.035) return 'perfect';
+  if (Math.abs(d) < 0.075) return 'good';
+  // Contact late in the swing means the player swung too early, and vice versa.
+  return d > 0 ? 'early' : 'late';
+}
+
+/** Which shot a button produces in context. */
+export function shotFor(button: ShotButton, playerZ: number, ballY: number): ShotType {
+  const depth = Math.abs(playerZ);
+  if (button === 'dink') return depth > COURT.kitchenDepth + 1.8 ? 'drop' : 'dink';
+  if (button === 'lob') return 'lob';
+  if (ballY > 1.7 && depth < COURT.kitchenDepth + 3.2) return 'smash';
+  if (depth < COURT.kitchenDepth + 1.2) return 'speedup';
+  return 'drive';
+}
+
+/** Player-frame aim from a world-space move direction. Forward = toward the opponent = deeper. */
+export function aimFromMove(side: Side, move: { x: number; z: number }): Aim {
+  const s = sideSign(side);
+  return { right: clamp(move.x * s, -1, 1), forward: clamp(-move.z * s, -1, 1) };
+}
+
+export class Game {
+  readonly config: GameConfig;
+  readonly match: Match;
+  readonly players: PlayerSim[];
+  readonly params: PhysicsParams;
+  ball: BallState;
+  phase: GamePhase = 'preServe';
+  t = 0;
+  /** Increments on every paddle contact (serve included). */
+  shotId = 0;
+  lastHit: { player: PlayerId; t: number; shot: ShotType; grade: TimingGrade } | null = null;
+  message = '';
+  /** Events from the most recent step. */
+  events: GameEvent[] = [];
+  /** Time spent in the current preServe phase. */
+  preServeTime = 0;
+
+  private rng: Rng;
+  private ai: (AIController | null)[];
+  /** Silent CPU "pilots" for humans, used only for movement assist. */
+  private assist: (AIController | null)[];
+  private deadTimer = 0;
+  private prediction: { shotId: number; samples: BallSample[] } | null = null;
+  private lastHitterTeam: TeamId | null = null;
+
+  constructor(config: Partial<GameConfig> = {}) {
+    const slots: Slot[] = config.slots ?? [
+      { kind: 'human' },
+      { kind: 'cpu', difficulty: 'medium' },
+    ];
+    const format = slots.length === 4 ? 'doubles' : 'singles';
+    this.config = {
+      match: { ...DEFAULT_MATCH, ...config.match, format },
+      slots,
+      seed: config.seed ?? 1226,
+      physics: config.physics,
+      humanErrorScale: config.humanErrorScale ?? 1,
+      movementAssist: config.movementAssist ?? true,
+    };
+    this.params = config.physics ?? { ...DEFAULT_PHYSICS };
+    this.rng = createRng(this.config.seed);
+    this.match = new Match(this.config.match);
+    this.players = slots.map((slot, id) => ({
+      id,
+      team: this.match.teamOf(id),
+      pos: vec(),
+      vel: vec(),
+      swingStart: -Infinity,
+      swingButton: null,
+      swingConnected: false,
+      human: slot.kind === 'human',
+    }));
+    this.ai = slots.map((slot, id) =>
+      slot.kind === 'cpu'
+        ? new AIController(id, slot.difficulty, createRng(this.config.seed * 31 + id * 7 + 1))
+        : null,
+    );
+    this.assist = slots.map((slot, id) =>
+      slot.kind === 'human'
+        ? new AIController(id, 'hard', createRng(this.config.seed * 17 + id))
+        : null,
+    );
+    this.ball = makeBall(vec(0, -10, 0));
+    this.setupServe();
+  }
+
+  /** Turn movement assist on or off mid-game. */
+  setMovementAssist(on: boolean): void {
+    this.config.movementAssist = on;
+  }
+
+  // ---------- Queries used by AI, render and UI ----------
+
+  sideOf(p: PlayerId): Side {
+    return this.match.sideOfPlayer(p);
+  }
+
+  partnerOf(p: PlayerId): PlayerSim | null {
+    return this.players.find((q) => q.team === this.players[p]!.team && q.id !== p) ?? null;
+  }
+
+  opponentsOf(p: PlayerId): PlayerSim[] {
+    return this.players.filter((q) => q.team !== this.players[p]!.team);
+  }
+
+  /** True while ball is in play and struck. */
+  get ballLive(): boolean {
+    return this.phase === 'inPlay';
+  }
+
+  /** Which team hit last in this rally (null before the serve). */
+  get lastHitterTeam_(): TeamId | null {
+    return this.lastHitterTeam;
+  }
+
+  /** Predicted ball flight from now until it dies (second bounce, net, or 3 s). Cached per shot. */
+  predict(): BallSample[] {
+    if (this.prediction && this.prediction.shotId === this.shotId) {
+      return this.prediction.samples.filter((s) => s.t >= this.t - 1e-9);
+    }
+    const samples: BallSample[] = [];
+    let b = this.ball;
+    let t = this.t;
+    let bounces = this.match.rally().bouncesSinceHit;
+    for (let i = 0; i < 360; i++) {
+      const res = stepBall(b, SIM_DT, this.params, t);
+      b = res.ball;
+      t += SIM_DT;
+      let stop = false;
+      for (const e of res.events) {
+        if (e.type === 'bounce') bounces++;
+        if (e.type === 'net') stop = true;
+      }
+      samples.push({ t, p: { ...b.p }, v: { ...b.v }, bounces });
+      if (stop || bounces >= 2) break;
+    }
+    this.prediction = { shotId: this.shotId, samples };
+    return samples;
+  }
+
+  /** First predicted bounce of the ball in flight, for the landing marker. */
+  predictedLanding(): Vec3 | null {
+    if (this.phase !== 'inPlay') return null;
+    const bouncesNow = this.match.rally().bouncesSinceHit;
+    if (bouncesNow > 0) return null;
+    const s = this.predict().find((x) => x.bounces > bouncesNow);
+    return s ? { x: s.p.x, y: 0, z: s.p.z } : null;
+  }
+
+  /** The player whose serve it is, if we're waiting on a serve. */
+  waitingServer(): PlayerId | null {
+    return this.phase === 'preServe' ? this.match.state.server : null;
+  }
+
+  // ---------- Stepping ----------
+
+  /** Advance one fixed step. `inputs[id]` supplies actions for human players. */
+  step(inputs: (Actions | undefined)[] = [], dt = SIM_DT): void {
+    this.events = [];
+    this.t += dt;
+    const actions = this.players.map((p) =>
+      p.human ? this.humanActions(p, inputs[p.id]) : this.ai[p.id]!.decide(this, p),
+    );
+
+    switch (this.phase) {
+      case 'over':
+        for (const p of this.players) this.movePlayer(p, NO_ACTIONS, dt);
+        this.stepBallOnly(dt);
+        return;
+      case 'dead':
+        for (const p of this.players) this.movePlayer(p, actions[p.id]!, dt);
+        this.stepBallOnly(dt);
+        this.deadTimer -= dt;
+        if (this.deadTimer <= 0) {
+          this.match.nextRally();
+          this.setupServe();
+        }
+        return;
+      case 'preServe':
+        this.preServeTime += dt;
+        this.stepPreServe(actions, dt);
+        return;
+      case 'inPlay':
+        this.stepInPlay(actions, dt);
+        return;
+    }
+  }
+
+  /** A human's input, with movement assist filling in when they aren't steering. */
+  private humanActions(p: PlayerSim, input: Actions | undefined): Actions {
+    const a = input ?? NO_ACTIONS;
+    const pilot = this.assist[p.id];
+    if (!pilot) return a;
+    // Always let the pilot think, so it's ready when needed; only its movement is ever used.
+    const suggestion = pilot.decide(this, p);
+    if (!this.config.movementAssist || this.phase !== 'inPlay') return a;
+    if (Math.hypot(a.move.x, a.move.z) > 0.1) return a;
+    const rally = this.match.rally();
+    if (rally.hitterTeam === null || rally.hitterTeam === p.team) return a;
+    if (Math.hypot(this.ball.p.x - p.pos.x, this.ball.p.z - p.pos.z) < ASSIST_RELEASE) return a;
+    return {
+      ...a,
+      move: { x: suggestion.move.x * ASSIST_STRENGTH, z: suggestion.move.z * ASSIST_STRENGTH },
+    };
+  }
+
+  private stepPreServe(actions: Actions[], dt: number): void {
+    const server = this.players[this.match.state.server]!;
+    const a = actions[server.id]!;
+    // The server may slide along the baseline within their half; everyone else waits.
+    const side = this.sideOf(server.id);
+    const half = this.match.state.court[server.id]!;
+    const hs = courtHalfSign(side, half);
+    const lo = hs > 0 ? 0.15 : -HALF_WIDTH + 0.15;
+    const hi = hs > 0 ? HALF_WIDTH - 0.15 : -0.15;
+    server.pos.x = clamp(server.pos.x + a.move.x * 2.5 * dt, lo, hi);
+    const button = SHOT_BUTTONS.find((b) => a[b]);
+    if (button) this.serve(server, button, aimFromMove(side, a.move));
+  }
+
+  private serve(server: PlayerSim, button: ShotButton, aim: Aim): void {
+    const side = this.sideOf(server.id);
+    const half = this.match.state.court[server.id]!;
+    const type: ShotType =
+      button === 'dink' ? 'serveSoft' : button === 'drive' ? 'serveDeep' : 'serveLob';
+    const evs = this.match.serve(server.id);
+    this.handleRule(evs);
+    if (this.phase !== 'preServe') return;
+    const from = vec(server.pos.x, 0.75, server.pos.z);
+    const grade: TimingGrade = server.human ? 'good' : this.ai[server.id]!.serveGrade();
+    this.launch(server, from, serveTarget(side, half, type, aim), type, grade);
+    server.swingStart = this.t - IDEAL_CONTACT;
+    server.swingButton = button;
+    server.swingConnected = true;
+    this.phase = 'inPlay';
+  }
+
+  private stepInPlay(actions: Actions[], dt: number): void {
+    // 1. Movement and swing starts
+    for (const p of this.players) {
+      const a = actions[p.id]!;
+      this.movePlayer(p, a, dt);
+      const button = SHOT_BUTTONS.find((b) => a[b]);
+      if (button && this.t - p.swingStart >= SWING_DURATION) {
+        p.swingStart = this.t;
+        p.swingButton = button;
+        p.swingConnected = false;
+      }
+    }
+
+    // 2. Ball physics and the rules it triggers
+    const res = stepBall(this.ball, dt, this.params, this.t);
+    this.ball = res.ball;
+    for (const e of res.events) {
+      if (e.type === 'bounce') {
+        this.events.push({ type: 'bounce', at: e.at });
+        this.handleRule(this.match.bounce(e.at));
+      } else if (e.type === 'net') {
+        this.events.push({ type: 'net' });
+        this.handleRule(this.match.net());
+      } else {
+        this.events.push({ type: 'netCord' });
+        this.message += ' · net cord!';
+      }
+      if (this.phase !== 'inPlay') return;
+    }
+
+    // 3. Paddle contact
+    for (const p of this.players) {
+      if (this.phase !== 'inPlay') return;
+      if (this.tryContact(p, actions[p.id]!)) break;
+    }
+
+    // 4. Swings that ended without contact
+    for (const p of this.players) {
+      if (
+        p.swingButton &&
+        !p.swingConnected &&
+        this.t - p.swingStart >= CONTACT_END &&
+        this.t - p.swingStart < CONTACT_END + dt
+      ) {
+        this.events.push({ type: 'whiff', player: p.id });
+      }
+    }
+
+    // 5. Ball striking a player's body
+    if (this.phase === 'inPlay' && this.lastHit && this.t - this.lastHit.t > 0.12) {
+      for (const p of this.players) {
+        if (p.team === this.lastHitterTeam) continue;
+        // A player mid-swing gets the paddle there first.
+        const since = this.t - p.swingStart;
+        if (p.swingButton && !p.swingConnected && since >= 0 && since <= CONTACT_END) continue;
+        const dx = this.ball.p.x - p.pos.x;
+        const dz = this.ball.p.z - p.pos.z;
+        if (
+          Math.hypot(dx, dz) < BODY_RADIUS + this.params.ballRadius &&
+          this.ball.p.y < BODY_HEIGHT &&
+          this.ball.p.y > 0.08
+        ) {
+          this.handleRule(this.match.bodyHit(p.id));
+          break;
+        }
+      }
+    }
+
+    // 6. Feet, for momentum into the kitchen after a volley
+    if (this.phase === 'inPlay') {
+      for (const p of this.players) {
+        this.handleRule(this.match.playerFoot(p.id, p.pos, this.t));
+        if (this.phase !== 'inPlay') break;
+      }
+    }
+  }
+
+  /** Strike the ball if this player's swing is in its contact window and the ball is in reach. */
+  private tryContact(p: PlayerSim, a: Actions): boolean {
+    if (!p.swingButton || p.swingConnected) return false;
+    const since = this.t - p.swingStart;
+    if (since < CONTACT_START || since > CONTACT_END) return false;
+    if (p.team === this.lastHitterTeam) return false;
+    const b = this.ball.p;
+    const side = this.sideOf(p.id);
+    if (sideOf(b.z) !== side) return false;
+    if (b.y < CONTACT_MIN_Y || b.y > CONTACT_MAX_Y) return false;
+    const reach = (b.y > 2.1 ? 0.85 : 1) * (p.human ? HUMAN_REACH : REACH);
+    const dx = b.x - p.pos.x;
+    const dz = b.z - p.pos.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > reach) return false;
+    // While the ball is still coming closer, wait for it (unless the swing is about to finish):
+    // contact happens at the ball's closest point, and timing is judged there.
+    const v = this.ball.v;
+    const closing = dist > 0.5 && (dx * v.x + dz * v.z) / dist < -0.5;
+    if (closing && since < CONTACT_END - SIM_DT) return false;
+
+    // Rules first: a volley might be illegal.
+    const evs = this.match.hit(p.id, p.pos, this.t);
+    p.swingConnected = true;
+    this.handleRule(evs);
+    if (this.phase !== 'inPlay') return true;
+
+    const grade = gradeFor(since);
+    const shot = shotFor(p.swingButton, p.pos.z, b.y);
+    const target = rallyTarget(side, shot, aimFromMove(side, a.move));
+    this.launch(p, { ...b }, target, shot, grade);
+    return true;
+  }
+
+  private launch(p: PlayerSim, from: Vec3, target: Vec3, shot: ShotType, grade: TimingGrade): void {
+    const solved = solveShot(from, target, SHOT_PROFILES[shot], this.params);
+    const scale = p.human ? (this.config.humanErrorScale ?? 1) : this.ai[p.id]!.errorScale;
+    const movement = Math.hypot(p.vel.x, p.vel.z) / PLAYER_MAX_SPEED;
+    const v = applyShotError(from, solved.v, { grade, difficultyScale: scale, movement }, this.rng);
+    this.ball = makeBall(from, v, solved.w);
+    this.shotId++;
+    this.lastHitterTeam = p.team;
+    this.lastHit = { player: p.id, t: this.t, shot, grade };
+    this.message = `${SHOT_LABELS[shot]} · ${grade}`;
+    this.events.push({
+      type: 'paddle',
+      player: p.id,
+      shot,
+      grade,
+      speed: Math.hypot(v.x, v.y, v.z),
+    });
+  }
+
+  private stepBallOnly(dt: number): void {
+    if (this.ball.p.y < -1) return;
+    const res = stepBall(this.ball, dt, this.params, this.t);
+    this.ball = res.ball;
+    for (const e of res.events) {
+      if (e.type === 'bounce') this.events.push({ type: 'bounce', at: e.at });
+      if (e.type === 'net') this.events.push({ type: 'net' });
+    }
+  }
+
+  private movePlayer(p: PlayerSim, a: Actions, dt: number): void {
+    let mx = a.move.x;
+    let mz = a.move.z;
+    const len = Math.hypot(mx, mz);
+    if (len > 1) {
+      mx /= len;
+      mz /= len;
+    }
+    const maxSpeed = PLAYER_MAX_SPEED * (p.human ? 1 : this.ai[p.id]!.speedFactor);
+    const tx = mx * maxSpeed;
+    const tz = mz * maxSpeed;
+    const dvx = tx - p.vel.x;
+    const dvz = tz - p.vel.z;
+    const dv = Math.hypot(dvx, dvz);
+    const maxDv = PLAYER_ACCEL * dt;
+    const k = dv > maxDv ? maxDv / dv : 1;
+    p.vel.x += dvx * k;
+    p.vel.z += dvz * k;
+    p.pos.x += p.vel.x * dt;
+    p.pos.z += p.vel.z * dt;
+
+    const s = sideSign(this.sideOf(p.id));
+    if (p.pos.z * s < NET_GAP) {
+      p.pos.z = NET_GAP * s;
+      p.vel.z = 0;
+    }
+    p.pos.x = clamp(p.pos.x, -HALF_WIDTH - 2.5, HALF_WIDTH + 2.5);
+    p.pos.z = clamp(p.pos.z, -HALF_LENGTH - 3.5, HALF_LENGTH + 3.5);
+  }
+
+  /** Put everyone in position for the next serve. */
+  private setupServe(): void {
+    const st = this.match.state;
+    if (st.over) {
+      this.phase = 'over';
+      return;
+    }
+    this.phase = 'preServe';
+    this.preServeTime = 0;
+    this.lastHit = null;
+    this.lastHitterTeam = null;
+    this.prediction = null;
+    this.ball = makeBall(vec(0, -10, 0));
+    const server = st.server;
+    const sSide = this.sideOf(server);
+    const half = st.court[server]!;
+    const rSide = otherSide(sSide);
+    const receiver = this.match.receiver();
+    for (const p of this.players) {
+      p.vel = vec();
+      p.swingButton = null;
+      p.swingConnected = false;
+      p.swingStart = -Infinity;
+      const side = this.sideOf(p.id);
+      const s = sideSign(side);
+      const myHalf = st.court[p.id]!;
+      const hx = courtHalfSign(side, myHalf);
+      if (p.id === server)
+        p.pos = vec(courtHalfSign(sSide, half) * 1.3, 0, s * (HALF_LENGTH + 0.25));
+      else if (p.id === receiver)
+        p.pos = vec(courtHalfSign(rSide, half) * 1.5, 0, s * (HALF_LENGTH - 0.1));
+      else if (side === sSide) p.pos = vec(hx * 1.6, 0, s * (HALF_LENGTH - 0.3));
+      else p.pos = vec(hx * 1.5, 0, s * (COURT.kitchenDepth + 0.3));
+    }
+    // Show the ball in the server's hand.
+    const sp = this.players[server]!.pos;
+    this.ball = makeBall(vec(sp.x, 0.9, sp.z));
+    this.message = '';
+  }
+
+  private handleRule(events: RuleEvent[]): void {
+    let ended = false;
+    let text = '';
+    for (const e of events) {
+      this.events.push({ type: 'rule', event: e });
+      if (e.type === 'fault') {
+        ended = true;
+        text = FAULT_TEXT[e.reason];
+      }
+      if (e.type === 'gameOver') text += ` · Game ${e.score[0]}-${e.score[1]}`;
+      if (e.type === 'matchOver') text += ' · Match over';
+    }
+    if (!ended) return;
+    this.message = text;
+    if (this.match.state.over) {
+      this.phase = 'over';
+      return;
+    }
+    const gameEnded = events.some((e) => e.type === 'gameOver');
+    this.phase = 'dead';
+    this.deadTimer = gameEnded ? GAME_OVER_TIME : DEAD_TIME;
+  }
+}
+
+export const SHOT_LABELS: Readonly<Record<ShotType, string>> = {
+  dink: 'Dink',
+  drop: 'Drop',
+  drive: 'Drive',
+  speedup: 'Speed-up',
+  lob: 'Lob',
+  smash: 'Smash',
+  serveSoft: 'Soft serve',
+  serveDeep: 'Deep serve',
+  serveLob: 'Lob serve',
+};

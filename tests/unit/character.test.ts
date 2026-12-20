@@ -1,0 +1,191 @@
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { Character } from '../../src/render/character';
+import { clothingColors, swingPose } from '../../src/render/modelCharacter';
+import { buildPaddle } from '../../src/render/paddle';
+import { vec } from '../../src/sim/vec';
+
+const look = {
+  shirt: 0xf28c28,
+  shorts: 0x222222,
+  skin: 0xc68642,
+  hair: 0x111111,
+  shoes: 0xffffff,
+  style: 1 as const,
+};
+
+function finitePose(c: Character): boolean {
+  let ok = true;
+  c.root.traverse((o) => {
+    for (const v of [
+      o.position.x,
+      o.position.y,
+      o.position.z,
+      o.rotation.x,
+      o.rotation.y,
+      o.rotation.z,
+    ]) {
+      if (!Number.isFinite(v)) ok = false;
+    }
+  });
+  return ok;
+}
+
+describe('character', () => {
+  it('CHR-01 runs, swings (forehand, backhand, overhead) and celebrates with finite poses', () => {
+    const c = new Character(look);
+    let t = 0;
+    // Run across the court
+    for (let i = 0; i < 60; i++) {
+      t += 1 / 60;
+      c.update(vec(i * 0.07, 0, 5), vec(0, 1, 0), t, -Infinity, vec(0, 1, 0));
+    }
+    expect(finitePose(c)).toBe(true);
+    // Forehand, backhand, overhead swings
+    for (const ball of [vec(1, 0.9, 4), vec(-1, 0.9, 4), vec(0, 2.3, 4)]) {
+      const start = t;
+      for (let i = 0; i < 25; i++) {
+        t += 1 / 60;
+        c.update(vec(0, 0, 5), vec(0, 1, 0), t, start, ball);
+        expect(finitePose(c)).toBe(true);
+      }
+    }
+    c.celebrate(true, t);
+    for (let i = 0; i < 70; i++)
+      c.update(vec(0, 0, 5), vec(0, 1, 0), (t += 1 / 60), -1, vec(0, 1, 0));
+    expect(finitePose(c)).toBe(true);
+  });
+
+  it('CHR-02 faces what it is looking at', () => {
+    const c = new Character(look);
+    c.update(vec(0, 0, 5), vec(0, 1, 0), 0.1, -Infinity, vec(0, 1, 0));
+    // Model faces -z; looking from z=5 toward the origin means no turn.
+    expect(Math.abs(c.root.rotation.y)).toBeLessThan(1e-6);
+    c.update(vec(0, 0, 5), vec(5, 1, 5), 0.2, -Infinity, vec(0, 1, 0));
+    expect(c.root.rotation.y).toBeCloseTo(-Math.PI / 2, 5);
+  });
+
+  it('CHR-03 model swings are smooth: finite, no jumps, and through the contact pose', () => {
+    for (const kind of ['forehand', 'backhand', 'overhead'] as const) {
+      let prev = swingPose(kind, 0);
+      for (let i = 1; i <= 100; i++) {
+        const pose = swingPose(kind, i / 100);
+        for (const d of [pose.upper, pose.fore]) {
+          expect(d.every(Number.isFinite)).toBe(true);
+          expect(Math.hypot(...d)).toBeCloseTo(1, 3);
+        }
+        // Each 1% step turns the arm by well under 15 degrees.
+        const dot = pose.upper.reduce((a, v, k) => a + v * prev.upper[k]!, 0);
+        expect(dot).toBeGreaterThan(Math.cos((15 * Math.PI) / 180));
+        prev = pose;
+      }
+    }
+  });
+
+  it('CHR-04 clothes are painted by bone: shirt, shorts, socks and shoes; skin elsewhere', () => {
+    // A stick figure: one vertex per bone, each moved fully by its bone.
+    const names = [
+      'pelvis',
+      'spine_02',
+      'Head',
+      'upperarm_r',
+      'lowerarm_r',
+      'thigh_l',
+      'calf_l',
+      'foot_l',
+    ];
+    const at: Record<string, [number, number, number]> = {
+      pelvis: [0, 1, 0],
+      spine_02: [0, 1.3, 0],
+      Head: [0, 1.7, 0],
+      upperarm_r: [0.2, 1.45, 0],
+      lowerarm_r: [0.5, 1.45, 0],
+      thigh_l: [-0.1, 0.95, 0],
+      calf_l: [-0.1, 0.5, 0],
+      foot_l: [-0.1, 0.08, 0],
+    };
+    const bones = names.map((n) => {
+      const b = new THREE.Bone();
+      b.name = n;
+      b.position.set(...at[n]!);
+      return b;
+    });
+    const root = new THREE.Group();
+    bones.forEach((b) => root.add(b));
+    root.updateMatrixWorld(true);
+    // Vertices: chest, head, upper arm near the shoulder, forearm, thigh top, shin, ankle, foot.
+    const verts: [string, [number, number, number]][] = [
+      ['spine_02', [0, 1.3, 0.1]],
+      ['Head', [0, 1.75, 0.1]],
+      ['upperarm_r', [0.25, 1.45, 0]],
+      ['lowerarm_r', [0.6, 1.45, 0]],
+      ['thigh_l', [-0.1, 0.9, 0]],
+      ['calf_l', [-0.1, 0.4, 0]],
+      ['calf_l', [-0.1, 0.12, 0]],
+      ['foot_l', [-0.1, 0.03, 0.1]],
+    ];
+    const g = new THREE.BufferGeometry();
+    g.setAttribute(
+      'position',
+      new THREE.Float32BufferAttribute(
+        verts.flatMap(([, p]) => p),
+        3,
+      ),
+    );
+    g.setAttribute(
+      'skinIndex',
+      new THREE.Uint16BufferAttribute(
+        verts.flatMap(([b]) => [names.indexOf(b), 0, 0, 0]),
+        4,
+      ),
+    );
+    g.setAttribute(
+      'skinWeight',
+      new THREE.Float32BufferAttribute(
+        verts.flatMap(() => [1, 0, 0, 0]),
+        4,
+      ),
+    );
+    const mesh = new THREE.SkinnedMesh(g, new THREE.MeshStandardMaterial());
+    mesh.bind(new THREE.Skeleton(bones));
+    const look = {
+      body: 'male' as const,
+      tone: 'light' as const,
+      hair: null,
+      hairColor: 0,
+      shirt: 0xff0000,
+      shorts: 0x0000ff,
+      shoes: 0x00ff00,
+    };
+    const c = clothingColors(mesh, look);
+    const which = (i: number) => {
+      if (c[i * 4 + 3] === 0) return 'skin';
+      const [r, gg, b] = [c[i * 4]!, c[i * 4 + 1]!, c[i * 4 + 2]!];
+      if (r > 0.9 && gg < 0.1 && b < 0.1) return 'shirt';
+      if (b > 0.9 && r < 0.1) return 'shorts';
+      if (gg > 0.9 && r < 0.1) return 'shoe';
+      return 'sock';
+    };
+    expect(verts.map((_, i) => which(i))).toEqual([
+      'shirt',
+      'skin',
+      'shirt',
+      'skin',
+      'shorts',
+      'skin',
+      'sock',
+      'shoe',
+    ]);
+  });
+
+  it('CHR-05 the paddle is real-sized and legal: ~16 x 7.5 in, length ≤ 17 in, length + width ≤ 24 in', () => {
+    const { group } = buildPaddle();
+    const size = new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3());
+    const inch = 0.0254;
+    expect(size.y / inch).toBeGreaterThan(15.5);
+    expect(size.y / inch).toBeLessThanOrEqual(17);
+    expect(size.x / inch).toBeGreaterThan(7);
+    expect((size.x + size.y) / inch).toBeLessThanOrEqual(24);
+    expect(size.z).toBeLessThan(0.04); // thickest part is the handle's butt cap
+  });
+});

@@ -1,0 +1,577 @@
+/**
+ * A player drawn with the Quaternius character models and animation library.
+ *
+ * Body movement (idle, jog, sprint, celebrations) comes from the animation clips. Two things are
+ * done in code on top of them, because the free pack doesn't have them:
+ *  - sideways shuffles and backpedals: the hips turn toward the direction of travel while the
+ *    chest keeps facing the ball, and the jog plays backwards when moving away;
+ *  - paddle swings: the right arm is aimed frame by frame, so the paddle meets the ball where the
+ *    game says it does.
+ * Clothes are painted per vertex from the skeleton (shirt, shorts, socks, shoes), so team
+ * colours need no extra textures.
+ */
+import * as THREE from 'three';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import type { Vec3 } from '../sim/vec';
+import type { BodyId, GameAssets, SkinTone } from './assets';
+import type { PlayerView } from './character';
+import { buildPaddle } from './paddle';
+
+export interface ModelLook {
+  body: BodyId;
+  tone: SkinTone;
+  /** A hairstyle name from the hair file, or null for none. */
+  hair: string | null;
+  hairColor: number;
+  shirt: number;
+  shorts: number;
+  shoes: number;
+}
+
+export const HAIRSTYLES = ['Hair_SimpleParted', 'Hair_Buzzed', 'Hair_Long', 'Hair_Buns'] as const;
+export const MODEL_HAIR_COLORS = [0x2b1b0e, 0x6b4423, 0xc9a050, 0x141414, 0x8a3a1a];
+
+/** The models face +z; our players face -z (see Character). */
+const FACE_FIX = Math.PI;
+const SWING_TIME = 0.32;
+const CELEBRATE_TIME = 1.2;
+/** Speed at which the jog clip's feet don't slide (m/s). */
+const JOG_SPEED = 3.2;
+const SPRINT_SPEED = 5.2;
+
+const ease = (t: number) => t * t * (3 - 2 * t);
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+
+// ------------------------------------------------------------------ clothes
+
+type Cloth = 'skin' | 'shirt' | 'shorts' | 'sock' | 'shoe';
+
+/** Where on a bone (0 = its start, 1 = its child) a vertex sits, in the bind pose. */
+function along(p: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3): number {
+  const ab = b.clone().sub(a);
+  return ab.lengthSq() > 0 ? p.clone().sub(a).dot(ab) / ab.lengthSq() : 0;
+}
+
+/**
+ * Per-vertex colour (rgb) and coverage (a): a=0 shows the skin texture, a=1 the clothing colour.
+ * Decided by the bone that moves each vertex most, and how far along that bone it sits.
+ */
+export function clothingColors(mesh: THREE.SkinnedMesh, look: ModelLook): Float32Array {
+  const g = mesh.geometry;
+  const pos = g.attributes.position!;
+  const idx = g.attributes.skinIndex!;
+  const wt = g.attributes.skinWeight!;
+  const bones = mesh.skeleton.bones;
+  const bindPos = mesh.skeleton.boneInverses.map((inv) =>
+    new THREE.Vector3().setFromMatrixPosition(inv.clone().invert()),
+  );
+  const at = (name: string) => {
+    const i = bones.findIndex((b) => b.name === name);
+    return i >= 0 ? bindPos[i]! : new THREE.Vector3();
+  };
+  const colors: Record<Exclude<Cloth, 'skin'>, THREE.Color> = {
+    shirt: new THREE.Color(look.shirt),
+    shorts: new THREE.Color(look.shorts),
+    sock: new THREE.Color(0xf4f4f4),
+    shoe: new THREE.Color(look.shoes),
+  };
+  const out = new Float32Array(pos.count * 4);
+  const p = new THREE.Vector3();
+  for (let v = 0; v < pos.count; v++) {
+    let best = 0;
+    let bw = -1;
+    for (let k = 0; k < 4; k++) {
+      const w = wt.getComponent(v, k);
+      if (w > bw) {
+        bw = w;
+        best = idx.getComponent(v, k);
+      }
+    }
+    const name = bones[best]?.name ?? '';
+    p.fromBufferAttribute(pos, v).applyMatrix4(mesh.bindMatrix);
+    const side = name.endsWith('_r') ? 'r' : 'l';
+    let cloth: Cloth = 'skin';
+    if (/^spine_|^clavicle_/.test(name)) cloth = 'shirt';
+    else if (name === 'pelvis') cloth = 'shorts';
+    else if (name.startsWith('upperarm_'))
+      cloth = along(p, at(`upperarm_${side}`), at(`lowerarm_${side}`)) < 0.42 ? 'shirt' : 'skin';
+    else if (name.startsWith('thigh_'))
+      cloth = along(p, at(`thigh_${side}`), at(`calf_${side}`)) < 0.62 ? 'shorts' : 'skin';
+    else if (name.startsWith('calf_'))
+      cloth = along(p, at(`calf_${side}`), at(`foot_${side}`)) > 0.82 ? 'sock' : 'skin';
+    else if (/^foot_|^ball_/.test(name)) cloth = 'shoe';
+    if (cloth !== 'skin') {
+      const c = colors[cloth];
+      out.set([c.r, c.g, c.b, 1], v * 4);
+    }
+  }
+  return out;
+}
+
+/** Skin texture mixed with the clothing colours from the vertex colours. */
+export function bodyMaterial(map: THREE.Texture | null): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.72 });
+  m.name = BODY_MATERIAL;
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <color_fragment>',
+      '#if defined( USE_COLOR_ALPHA )\n\tdiffuseColor.rgb = mix( diffuseColor.rgb, vColor.rgb, vColor.a );\n#endif',
+    );
+  };
+  m.customProgramCacheKey = () => 'pickleball-cloth';
+  return m;
+}
+
+const BODY_MATERIAL = 'pickleball-body';
+/** The body mesh (skin and clothes), as loaded or after buildFigure has repainted it. */
+const isBody = (m: THREE.Mesh) =>
+  !Array.isArray(m.material) && /Superhero|pickleball-body/.test(m.material.name);
+
+// ------------------------------------------------------------------ building a figure
+
+export interface Figure {
+  model: THREE.Object3D;
+  bones: Map<string, THREE.Bone>;
+  meshes: THREE.SkinnedMesh[];
+  /** Materials and geometries this figure owns (not shared with others). */
+  owned: { dispose(): void }[];
+}
+
+/** A posable copy of a body with clothes, skin tone and hair. */
+export function buildFigure(assets: GameAssets, look: ModelLook, lod = false): Figure | null {
+  const src = assets.bodies?.[look.body];
+  if (!src) return null;
+  const model = cloneSkinned((lod ? src.lod : src.full).scene);
+  const meshes: THREE.SkinnedMesh[] = [];
+  const owned: { dispose(): void }[] = [];
+  const bones = new Map<string, THREE.Bone>();
+  model.traverse((o) => {
+    if ((o as THREE.Bone).isBone) bones.set(o.name, o as THREE.Bone);
+    const m = o as THREE.SkinnedMesh;
+    if (!m.isSkinnedMesh) return;
+    meshes.push(m);
+    m.castShadow = true;
+    m.frustumCulled = false; // animated: the bind-pose bounds don't follow the pose
+  });
+  for (const m of meshes) {
+    if (!isBody(m)) continue;
+    // Own geometry object (shared attributes) so each player's clothes can differ.
+    const g = new THREE.BufferGeometry();
+    for (const [k, a] of Object.entries(m.geometry.attributes)) g.setAttribute(k, a);
+    g.setIndex(m.geometry.index);
+    g.setAttribute('color', new THREE.BufferAttribute(clothingColors(m, look), 4));
+    m.geometry = g;
+    const mat = bodyMaterial(assets.skins.get(`${look.body}_${look.tone}`) ?? null);
+    m.material = mat;
+    owned.push(g, mat);
+  }
+  if (look.hair) {
+    const hairSrc = assets.hair.get(look.hair);
+    if (hairSrc) {
+      const found: THREE.SkinnedMesh[] = [];
+      cloneSkinned(hairSrc).traverse((o) => {
+        if ((o as THREE.SkinnedMesh).isSkinnedMesh) found.push(o as THREE.SkinnedMesh);
+      });
+      for (const h of found) {
+        const sk = h.skeleton;
+        // The loader makes names unique across the file ("Head_3"): match on the original name.
+        const mapped = sk.bones.map(
+          (b) => bones.get(b.name) ?? bones.get(b.name.replace(/_\d+$/, '')),
+        );
+        if (mapped.some((b) => !b)) continue;
+        h.removeFromParent();
+        h.bind(new THREE.Skeleton(mapped as THREE.Bone[], sk.boneInverses), h.bindMatrix);
+        const mat = (h.material as THREE.MeshStandardMaterial).clone();
+        mat.color.set(look.hairColor);
+        h.material = mat;
+        h.castShadow = true;
+        h.frustumCulled = false;
+        owned.push(mat);
+        model.add(h);
+        meshes.push(h);
+      }
+    }
+  }
+  return { model, bones, meshes, owned };
+}
+
+// ------------------------------------------------------------------ bone helpers
+
+const _a = new THREE.Vector3();
+const _b = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _pq = new THREE.Quaternion();
+const _bq = new THREE.Quaternion();
+const _target = new THREE.Quaternion();
+
+/** Turn a bone (in world space) so it points from itself toward `dir`, blended by `w`. */
+function aimBone(bone: THREE.Bone, child: THREE.Bone, dir: THREE.Vector3, w: number): void {
+  if (w <= 0 || !bone.parent) return;
+  bone.getWorldPosition(_a);
+  child.getWorldPosition(_b);
+  const cur = _b.sub(_a).normalize();
+  _q.setFromUnitVectors(cur, dir.clone().normalize());
+  bone.parent.getWorldQuaternion(_pq);
+  bone.getWorldQuaternion(_bq);
+  _target.copy(_pq).invert().multiply(_q).multiply(_bq);
+  bone.quaternion.slerp(_target, w);
+  bone.updateMatrixWorld(true);
+}
+
+/** Rotate a bone about a world axis by `angle`. */
+function turnBone(bone: THREE.Bone | undefined, axis: THREE.Vector3, angle: number): void {
+  if (!bone?.parent || Math.abs(angle) < 1e-5) return;
+  _q.setFromAxisAngle(axis, angle);
+  bone.parent.getWorldQuaternion(_pq);
+  bone.getWorldQuaternion(_bq);
+  bone.quaternion.copy(_pq.clone().invert().multiply(_q).multiply(_bq));
+  bone.updateMatrixWorld(true);
+}
+
+const UP = new THREE.Vector3(0, 1, 0);
+
+// ------------------------------------------------------------------ the player
+
+type SwingKind = 'forehand' | 'backhand' | 'overhead';
+/** Arm directions in the player's own frame: x = right, y = up, z = forward. [upper arm, forearm]. */
+type Dir = [number, number, number];
+type ArmPose = { upper: Dir; fore: Dir; yaw: number };
+const READY: ArmPose = { upper: [0.4, -0.85, 0.3], fore: [-0.3, 0.2, 0.9], yaw: 0 };
+/** Each swing: back-swing, contact (at CONTACT of the way through), follow-through. */
+const CONTACT = 0.44;
+const SWINGS: Record<SwingKind, [ArmPose, ArmPose, ArmPose]> = {
+  forehand: [
+    { upper: [0.8, -0.35, -0.5], fore: [0.6, 0.05, -0.8], yaw: -0.6 },
+    { upper: [0.7, -0.4, 0.55], fore: [0.45, 0.1, 0.9], yaw: 0 },
+    { upper: [-0.4, 0.05, 0.9], fore: [-0.75, 0.4, 0.5], yaw: 0.55 },
+  ],
+  backhand: [
+    { upper: [-0.6, -0.35, 0.2], fore: [-0.9, 0.05, 0.1], yaw: 0.7 },
+    { upper: [-0.35, -0.35, 0.85], fore: [-0.4, 0.05, 0.9], yaw: 0.1 },
+    { upper: [0.6, 0.15, 0.75], fore: [0.75, 0.3, 0.6], yaw: -0.4 },
+  ],
+  overhead: [
+    { upper: [0.3, 1, -0.25], fore: [0, 0.2, -1], yaw: -0.35 },
+    { upper: [0.2, 0.95, 0.3], fore: [0.1, 1, 0.25], yaw: 0 },
+    { upper: [0.15, -0.4, 0.9], fore: [0, -0.5, 0.85], yaw: 0.3 },
+  ],
+};
+
+const _u = new THREE.Vector3();
+const _v = new THREE.Vector3();
+/** Spherical blend of two directions (a straight blend can pass through zero length). */
+function slerpDir(a: Dir, b: Dir, t: number): Dir {
+  _u.set(...a).normalize();
+  _v.set(...b).normalize();
+  const q = new THREE.Quaternion().setFromUnitVectors(_u, _v);
+  const r = _u.clone().applyQuaternion(new THREE.Quaternion().slerp(q, t));
+  return [r.x, r.y, r.z];
+}
+function blendPose(a: ArmPose, b: ArmPose, t: number): ArmPose {
+  return {
+    upper: slerpDir(a.upper, b.upper, t),
+    fore: slerpDir(a.fore, b.fore, t),
+    yaw: a.yaw + (b.yaw - a.yaw) * t,
+  };
+}
+/** Pose `p` (0..1) of the way through a swing. */
+export function swingPose(kind: SwingKind, p: number): ArmPose {
+  const [back, hit, follow] = SWINGS[kind];
+  return p < CONTACT
+    ? blendPose(back, hit, ease(p / CONTACT))
+    : blendPose(hit, follow, ease((p - CONTACT) / (1 - CONTACT)));
+}
+
+/**
+ * Twist the hand about the forearm so the palm (and so the paddle face) faces `normal`, or
+ * directly away from it, whichever is the smaller turn.
+ */
+function facePalm(
+  hand: THREE.Bone,
+  mid: THREE.Bone,
+  thumb: THREE.Bone,
+  normal: THREE.Vector3,
+): void {
+  hand.getWorldPosition(_a);
+  const fingers = mid.getWorldPosition(_b).sub(_a).normalize();
+  const toThumb = thumb.getWorldPosition(new THREE.Vector3()).sub(_a).normalize();
+  const palm = new THREE.Vector3().crossVectors(fingers, toThumb).normalize();
+  const want = normal.clone().addScaledVector(fingers, -normal.dot(fingers));
+  if (want.lengthSq() < 1e-4) return;
+  want.normalize();
+  palm.addScaledVector(fingers, -palm.dot(fingers)).normalize();
+  if (palm.dot(want) < 0) want.negate();
+  let angle = Math.acos(clamp(palm.dot(want), -1, 1));
+  if (new THREE.Vector3().crossVectors(palm, want).dot(fingers) < 0) angle = -angle;
+  turnBone(hand, fingers, angle);
+}
+
+export class ModelCharacter implements PlayerView {
+  readonly root = new THREE.Group();
+  private fig: Figure;
+  private mixer: THREE.AnimationMixer;
+  private actions = new Map<string, THREE.AnimationAction>();
+  private bone: (n: string) => THREE.Bone | undefined;
+
+  private lastFeet: Vec3 | null = null;
+  private lastT = 0;
+  private vel = new THREE.Vector3();
+  private lastSwingStart = -Infinity;
+  private swingStart = -Infinity;
+  private swingKind: SwingKind = 'forehand';
+  private celebrateStart = -Infinity;
+  private celebrateWin = true;
+  private hipYaw = 0;
+
+  constructor(assets: GameAssets, fig: Figure) {
+    this.fig = fig;
+    fig.model.rotation.y = FACE_FIX;
+    this.root.add(fig.model);
+    this.bone = (n) => fig.bones.get(n);
+    this.mixer = new THREE.AnimationMixer(fig.model);
+    for (const name of [
+      'Idle_Loop',
+      'Crouch_Idle_Loop',
+      'Jog_Fwd_Loop',
+      'Sprint_Loop',
+      'Dance_Loop',
+    ]) {
+      const clip = assets.clips.get(name);
+      if (!clip) continue;
+      const a = this.mixer.clipAction(clip);
+      a.play();
+      a.setEffectiveWeight(name === 'Idle_Loop' ? 1 : 0);
+      this.actions.set(name, a);
+    }
+    this.addPaddle(fig);
+  }
+
+  /** A paddle in the right hand, built in the bind pose so it sits in the grip. */
+  private addPaddle(fig: Figure): void {
+    const hand = this.bone('hand_r');
+    const mid = this.bone('middle_01_r');
+    const thumb = this.bone('thumb_01_r');
+    if (!hand || !mid || !thumb) return;
+    fig.model.updateMatrixWorld(true);
+    const h = hand.getWorldPosition(new THREE.Vector3());
+    const fingers = mid.getWorldPosition(new THREE.Vector3()).sub(h).normalize();
+    const toThumb = thumb.getWorldPosition(new THREE.Vector3()).sub(h).normalize();
+    // Handshake grip: the paddle sticks out past the thumb side, its face parallel to the palm.
+    const palm = new THREE.Vector3().crossVectors(fingers, toThumb).normalize();
+    const axis = fingers.clone().addScaledVector(toThumb, 0.8).normalize();
+    const side = new THREE.Vector3().crossVectors(axis, palm).normalize();
+    const basis = new THREE.Matrix4().makeBasis(
+      side,
+      axis,
+      new THREE.Vector3().crossVectors(side, axis),
+    );
+    const world = basis.setPosition(h.clone().addScaledVector(fingers, 0.06));
+
+    // The hand closes around the middle of the handle; the butt cap sits just below the fist.
+    const { group, owned } = buildPaddle();
+    group.position.y = -0.065;
+    const paddle = new THREE.Group().add(group);
+    paddle.matrixAutoUpdate = false;
+    paddle.matrix.copy(hand.matrixWorld.clone().invert().multiply(world));
+    hand.add(paddle);
+    this.fig.owned.push(...owned);
+  }
+
+  dispose(): void {
+    this.mixer.stopAllAction();
+    this.mixer.uncacheRoot(this.fig.model);
+    for (const m of this.fig.meshes) m.skeleton.dispose();
+    for (const o of this.fig.owned) o.dispose();
+  }
+
+  celebrate(win: boolean, simT: number): void {
+    this.celebrateStart = simT;
+    this.celebrateWin = win;
+  }
+
+  /** Player-frame direction → world direction. */
+  private dirWorld([x, y, z]: Dir): THREE.Vector3 {
+    return new THREE.Vector3(x, y, -z).applyQuaternion(this.root.quaternion);
+  }
+
+  update(
+    feet: Vec3,
+    faceToward: Vec3,
+    simT: number,
+    swingStart: number,
+    ball: Vec3,
+    reducedMotion = false,
+  ): void {
+    let dt = simT - this.lastT;
+    if (dt < 0 || dt > 0.5) dt = 0; // a new match, or a long pause
+    if (this.lastFeet && dt > 1e-4) {
+      const v = new THREE.Vector3(
+        feet.x - this.lastFeet.x,
+        0,
+        feet.z - this.lastFeet.z,
+      ).divideScalar(dt);
+      this.vel.lerp(v, Math.min(1, dt * 10));
+    }
+    this.lastFeet = { ...feet };
+    this.lastT = simT;
+
+    this.root.position.set(feet.x, 0, feet.z);
+    const dx = faceToward.x - feet.x;
+    const dz = faceToward.z - feet.z;
+    if (dx * dx + dz * dz > 1e-4) this.root.rotation.y = Math.atan2(-dx, -dz);
+    this.root.updateMatrixWorld();
+
+    if (swingStart !== this.lastSwingStart) {
+      this.lastSwingStart = swingStart;
+      this.swingStart = swingStart;
+      const local = this.root.worldToLocal(new THREE.Vector3(ball.x, ball.y, ball.z));
+      this.swingKind = ball.y > 1.8 ? 'overhead' : local.x >= -0.1 ? 'forehand' : 'backhand';
+    }
+
+    // Movement in the player's own frame: forward is toward the ball.
+    const inv = this.root.quaternion.clone().invert();
+    const local = this.vel.clone().applyQuaternion(inv);
+    const fwd = -local.z;
+    const side = local.x;
+    const speed = Math.hypot(fwd, side);
+
+    // --- Clip weights: idle (with a little crouch), jog, sprint; a dance after winning a point ---
+    const c = (simT - this.celebrateStart) / CELEBRATE_TIME;
+    const dancing = this.celebrateWin && c >= 0 && c <= 1 && !reducedMotion && speed < 1;
+    const dance = dancing
+      ? Math.sin(Math.min(1, c * 4) * Math.PI * 0.5) * (c > 0.8 ? (1 - c) / 0.2 : 1)
+      : 0;
+    const run = clamp((speed - 0.25) / (JOG_SPEED - 0.25), 0, 1);
+    const sprint = clamp((speed - JOG_SPEED) / (SPRINT_SPEED - JOG_SPEED), 0, 1);
+    const set = (n: string, w: number) => this.actions.get(n)?.setEffectiveWeight(w);
+    const still = (1 - run) * (1 - dance);
+    set('Idle_Loop', still * 0.6);
+    set('Crouch_Idle_Loop', still * 0.4);
+    set('Jog_Fwd_Loop', run * (1 - sprint) * (1 - dance));
+    set('Sprint_Loop', run * sprint * (1 - dance));
+    set('Dance_Loop', dance);
+    // Backpedal: the jog runs backwards when moving away from the ball.
+    const backwards = fwd < -0.3 * speed;
+    const jog = this.actions.get('Jog_Fwd_Loop');
+    if (jog) jog.timeScale = (backwards ? -1 : 1) * clamp(speed / JOG_SPEED, 0.55, 1.4);
+    const spr = this.actions.get('Sprint_Loop');
+    if (spr) spr.timeScale = clamp(speed / SPRINT_SPEED, 0.7, 1.3);
+    this.mixer.update(dt);
+    this.fig.model.updateMatrixWorld(true);
+
+    // --- Shuffle: hips turn toward the direction of travel, chest stays on the ball ---
+    const along = backwards ? -fwd : fwd;
+    const wantYaw =
+      speed > 0.4 ? clamp(Math.atan2(-side, Math.max(along, 0.15)), -1.1, 1.1) * run : 0;
+    this.hipYaw += (wantYaw - this.hipYaw) * Math.min(1, dt * 10);
+    turnBone(this.bone('pelvis'), UP, this.hipYaw);
+    turnBone(this.bone('spine_01'), UP, -this.hipYaw * 0.6);
+    turnBone(this.bone('spine_02'), UP, -this.hipYaw * 0.4);
+
+    // --- Losing a point: a slump ---
+    if (!this.celebrateWin && c >= 0 && c <= 1) {
+      const k = Math.sin(c * Math.PI);
+      const right = this.dirWorld([1, 0, 0]);
+      turnBone(this.bone('spine_02'), right, -0.35 * k);
+      turnBone(this.bone('Head'), right, -0.45 * k);
+    }
+
+    // --- Right arm: paddle ready in front, or a swing ---
+    const upper = this.bone('upperarm_r');
+    const fore = this.bone('lowerarm_r');
+    const hand = this.bone('hand_r');
+    if (!upper || !fore || !hand || dance > 0.5) return;
+    const p = (simT - this.swingStart) / SWING_TIME;
+    const swinging = p >= 0 && p <= 1;
+    const pose = swinging ? swingPose(this.swingKind, p) : READY;
+    const w = swinging ? 1 : 1 - 0.5 * sprint;
+    if (swinging) turnBone(this.bone('spine_03'), UP, pose.yaw);
+    aimBone(upper, fore, this.dirWorld(pose.upper), w);
+    aimBone(fore, hand, this.dirWorld(pose.fore), w);
+    const mid = this.bone('middle_01_r');
+    const thumb = this.bone('thumb_01_r');
+    if (mid && thumb)
+      facePalm(
+        hand,
+        mid,
+        thumb,
+        this.dirWorld(this.swingKind === 'overhead' && swinging ? [0, -0.3, 1] : [0, 0, 1]),
+      );
+  }
+}
+
+// ------------------------------------------------------------------ crowd
+
+/** Shared materials for baked crowd figures, so all of them merge into a few draw calls. */
+const crowdMaterials = new Map<string, THREE.MeshStandardMaterial>();
+function crowdMaterial(key: string, make: () => THREE.MeshStandardMaterial) {
+  let m = crowdMaterials.get(key);
+  if (!m) {
+    m = make();
+    crowdMaterials.set(key, m);
+  }
+  return m;
+}
+/** True for materials shared by every baked crowd (kept when a venue is unloaded). */
+export const isCrowdMaterial = (m: THREE.Material): boolean =>
+  [...crowdMaterials.values()].includes(m as THREE.MeshStandardMaterial);
+
+/**
+ * A still figure for the crowd: the light body in one frame of a clip, baked into plain meshes
+ * (no skeleton to update each frame). `place` positions it in the world.
+ */
+export function bakeFigure(
+  assets: GameAssets,
+  look: ModelLook,
+  clipName: string,
+  time: number,
+  place: (pelvis: THREE.Vector3) => THREE.Matrix4,
+): THREE.Mesh[] {
+  const fig = buildFigure(assets, look, true);
+  const clip = assets.clips.get(clipName);
+  if (!fig) return [];
+  if (clip) {
+    const mixer = new THREE.AnimationMixer(fig.model);
+    mixer.clipAction(clip).play();
+    mixer.update(time % clip.duration);
+  }
+  fig.model.updateMatrixWorld(true);
+  const pelvis =
+    fig.bones.get('pelvis')?.getWorldPosition(new THREE.Vector3()) ?? new THREE.Vector3();
+  const to = place(pelvis);
+  const out: THREE.Mesh[] = [];
+  const v = new THREE.Vector3();
+  for (const m of fig.meshes) {
+    const src = m.geometry;
+    const n = src.attributes.position!.count;
+    const pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      m.getVertexPosition(i, v);
+      v.applyMatrix4(m.matrixWorld).applyMatrix4(to);
+      pos.set([v.x, v.y, v.z], i * 3);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    if (src.attributes.uv) g.setAttribute('uv', src.attributes.uv);
+    if (src.attributes.color) g.setAttribute('color', src.attributes.color);
+    // Keep triangles facing outward: a mirroring transform reverses their winding.
+    const flip = new THREE.Matrix4().multiplyMatrices(to, m.matrixWorld).determinant() < 0;
+    if (src.index && flip) {
+      const idx = Uint32Array.from(src.index.array as ArrayLike<number>);
+      for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2]!, idx[i + 1]!];
+      g.setIndex(new THREE.BufferAttribute(idx, 1));
+    } else g.setIndex(src.index);
+    g.computeVertexNormals();
+    const own = m.material as THREE.MeshStandardMaterial;
+    const mat = isBody(m)
+      ? crowdMaterial(`body:${look.body}_${look.tone}`, () =>
+          bodyMaterial(assets.skins.get(`${look.body}_${look.tone}`) ?? null),
+        )
+      : crowdMaterial(`${own.name}:${own.color.getHexString()}`, () => own.clone());
+    const mesh = new THREE.Mesh(g, mat);
+    mesh.castShadow = false;
+    out.push(mesh);
+  }
+  for (const o of fig.owned) o.dispose();
+  return out;
+}

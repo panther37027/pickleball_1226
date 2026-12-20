@@ -1,0 +1,159 @@
+# Changelog
+
+## [Unreleased]
+
+## v1.2.1 — 2026-12-19
+
+### Fixed
+
+- Pressing Start / + on a controller could pause and immediately un-pause the game: the match and the pause menu each read the button separately. They now share one record of presses, so each press is used once. E2E-16 now also checks the game stays paused while + is held, and that a second press resumes.
+
+## v1.2.0 — 2026-12-19
+
+### Added
+
+- Real-shaped paddles: a stretched rectangle with rounded corners (about 16 × 7.5 in), edge guard, neck and wrapped handle, on every player.
+- Nintendo Switch controllers for up to four players: Pro Controller, a Joy-Con pair (one player) or a single Joy-Con held sideways. Prompts show B / Y / X; menus use A to select and B to go back from any controller; + or − pauses.
+- Match setup lists the connected controllers by name, and warns when a picked gamepad isn't connected yet.
+- How to play: pairing Switch controllers over Bluetooth.
+- Tests: INP-08..09, CHR-05, E2E-16.
+
+### Changed
+
+- Gamepads: the right face button also hits a drive (Switch A), and Back/− pauses as well as Start/+.
+
+## v1.1.0 — 2026-12-19
+
+Real character models, a real crowd and real paddle sounds.
+
+### Added
+
+- Players are Quaternius character models with animation: ready stance, jog, sprint, sideways shuffles and backpedals, a little dance after winning a point. Team colours are painted onto their clothes.
+- Player looks in Options: figure, skin, hair and hair colour for player 1 and player 2.
+- The gym crowd is seated people instead of capsules; the beach has Quaternius palms, bushes, plants and rocks.
+- Recorded paddle hits (four takes, never the same twice running) and a softer tap for dinks and drops.
+- Credits in How to play.
+- `npm run assets` builds the game's model and sound files from the original downloads.
+- Tests: CHR-03..04, SET-08, VEN-04 (now automated), AST-01, E2E-14..15; VEN-03 also checks the beach models.
+
+### Changed
+
+- Everything that loads from a file falls back to the built-in shapes and generated sounds if it can't load.
+- JavaScript is ~205 KB gzipped (glTF loader added); models and sounds add ~1.4 MB.
+
+### Removed
+
+- Howler.js (unused).
+
+## v1.0.0 — 2026-12-19
+
+The first full release: singles and doubles, any mix of people and CPUs, two venues.
+
+### Added
+
+- Venue ambience: gym room tone, crowd murmur and sneaker squeaks; beach waves, breeze and birds. Gym reverb. Applause after long rallies in the gym. Background-sound volume in Options.
+- Smash effects: a brief slow-motion moment and a small camera nudge (off with Reduce motion).
+- A ring where the ball bounces.
+- `docs/RELEASE.md`: how to tag a release and put the game on itch.io.
+
+### Changed
+
+- Static scenery is merged by material (beach venue: 346 → 196 draw calls); materials are shared; players are freed between matches.
+
+## Phases 7–8 — characters and venues
+
+### Added
+
+- Low-poly players built in code: jointed arms and legs, hair styles, paddle in hand; run cycle, ready crouch, forehand / backhand / overhead swings, serve, celebrate and slump after rallies.
+- Gymnasium: wooden floor, bleachers with spectators, backboards, ceiling lights, banner; wooden bounce sound.
+- Tropical resort: sunset sky, sand, palms, moving sea, tiki bar, umbrellas.
+- Venue choice in match setup.
+- Tests: VEN-01..03, CHR-01..02, E2E-13.
+
+### Changed
+
+- Capsule placeholders replaced by the new characters.
+
+## Phases 6 + 10 — doubles, two players, gamepads, menus
+
+### Added
+
+- Menus: title, match setup, pause, results, options, key test and how to play. Keyboard (Tab / arrows / Enter / Esc) and gamepad (D-pad, A select, B back) navigation.
+- Match setup: singles or doubles; every position can be Player 1 (keyboard), Player 2 (keyboard), Gamepad 1–4 or a CPU (Easy / Medium / Hard); side-out or rally scoring; games to 11 / 15 / 21; 1 game or best of 3; venue choice.
+- Two players on one keyboard (P1: W A S D + V B N; P2: arrows + K L ; by default, or arrows + numpad 1 2 3).
+- Gamepads: left stick or D-pad to move, A dink, X drive, Y lob, Start to pause.
+- When people play on both teams, the side (broadcast) camera is used so both read the screen the same way.
+- Options: rebind any key (saved in this browser), Player 2 layout, key test for keyboard ghosting, volume, mute, spoken score calls, movement assist, landing marker, default camera, reduced motion.
+- Spoken score calls before each serve (browser speech; the score is always on screen too).
+- Results screen with Rematch and Change setup.
+- Tests: SET-01..07, E2E-02..08, E2E-10, E2E-12.
+
+### Changed
+
+- The page opens on the title screen over a still frame and only renders during a match (saves power everywhere, not just in previews).
+
+## v0.1.0 — MVP (Phases 4–5)
+
+### Added
+
+- Playable game: you (Orange, keyboard) vs a CPU in singles to 11 with full rules.
+  - W A S D to move, V dink/drop, B drive/speed-up/smash, N lob; hold a direction while you hit to aim.
+  - Serve with the same keys: V soft, B deep, N lob.
+  - Swing timing matters: perfect / good / early (pulls cross-court) / late (pushes down the line).
+  - Contact happens at the ball's closest point; a ball that hits a player who isn't swinging is a fault.
+  - Movement assist (on by default, M toggles) and slightly longer reach for humans.
+  - R for a rematch when the game ends.
+- CPU opponent (`src/sim/ai.ts`) with Easy / Medium / Hard: reaction delay, running speed, swing timing, accuracy and aggression; obeys the two-bounce rule and stays out of the kitchen on volleys; doubles partners split the court and don't both go for one ball.
+- Synthesized sound effects (no audio files): paddle pop by shot strength, bounce, net, whiff, point chime.
+- On-screen prompts for serving and the two-bounce rule.
+- `npm run soak`: long CPU-vs-CPU checks (SOK, AI-01, AI-05).
+- Tests: GAME-01..10, INP-01..07, E2E-03 (serve), E2E-11 (audio).
+
+### Changed
+
+- Dink and drop arcs raised a little (fewer nets).
+- The Phase 1–3 auto-rally demo is replaced by the real game.
+
+## Phase 3 — 2026-12-18
+
+### Added
+
+- Phase 3 rendering: code split into `src/render/` (scene, ball view, players, camera math).
+- Players carry paddles, face the ball and swing forehand or backhand on each shot.
+- Fading ball trail behind the ball.
+- Three camera views with smooth, frame-rate-independent easing: Chase (default), Broadcast (side view for head-to-head play) and Overview. Switch with the Camera button or the C key.
+- FPS meter in dev builds and on the preview page.
+- Tests: RND-01..04, E2E-05.
+
+## Phase 2 — 2026-12-18
+
+### Added
+
+- Phase 2 rules engine (`src/sim/rules.ts`): serve calls, two-bounce rule, kitchen volleys and momentum, out / net / double-bounce / body-hit / hit-twice / wrong-server faults; side-out scoring for singles and doubles (0-0-2 start, server #1/#2, court switching), rally scoring option, games to 11/15/21 win by 2, best-of-3/5 with end switches.
+- Auto-play demo now plays real singles games to 11 and shows the score call.
+- Tests: RUL-01..17, SCR-01..11, DEMO-03.
+
+- Play/Pause button (and the P key). Pausing stops the render loop, so an idle page uses almost no power; drawing also stops while the tab is hidden.
+- `npm run preview:page`: builds a self-contained preview (starts paused, Tuning panel, branch @ commit in the HUD) for the claude.ai preview page.
+- `CLAUDE.md`: project notes for Claude, including the preview-page routine after every update.
+- E2E-04: pause stops rendering, play restarts it.
+
+### Changed
+
+- Ball drawn 1.8× larger for readability (physics still uses the regulation 74 mm ball).
+- Demo players take the ball near the top of its bounce instead of letting it drop low.
+
+## Phase 1 — 2026-12-18
+
+- Ball physics: RK4 flight with drag and topspin, calibrated bounce (78 in drop → ~32 in), net and net-cord collisions, landing predictor.
+- Court zone rules: in/out, kitchen, diagonal service courts, serve calls (short/long/wide/wrong court).
+- Shot solver for dink, drop, drive, speed-up, lob, smash and three serves; aiming; timing-based error model.
+- Auto-rally demo with placeholder players, ball shadow and landing marker; tuning sliders in dev builds.
+- Tests: CRT-01..07, BAL-01..10, SHT-01..07, SHT-09, DEMO-01..02, E2E-03.
+
+## Phase 0 — 2026-12-18
+
+- Project setup: Vite + TypeScript + Three.js, ESLint (sim purity rule), Prettier, Vitest, Playwright.
+- GitHub Actions: CI (lint, typecheck, unit, build, e2e) and GitHub Pages deploy.
+- Greybox scene: regulation court, sagging net, placeholder ball.
+- Seeded RNG and court geometry with tests.

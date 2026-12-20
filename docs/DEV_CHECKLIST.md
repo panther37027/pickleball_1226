@@ -1,0 +1,204 @@
+# pickleball_1226 — Development Checklist
+
+Work top to bottom. Each phase has a **Done when** gate. Run the matching tests in `QA_CHECKLIST.md` before checking off a phase.
+Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for the first playable build.
+
+---
+
+## Phase 0 — Project setup (MVP)
+
+- [x] Answer the open questions in `PLAN.md` §11
+- [x] Create GitHub repo `panther37027/pickleball_1226` (public)
+- [x] `.gitignore` (node_modules, dist, test-results, playwright-report, assets-private)
+- [x] `git init`, first commit, push to GitHub
+- [x] Scaffold Vite + TypeScript
+- [x] Install: `three`, `@types/three` (Howler.js was installed here and removed in v1.1: unused)
+- [x] Install dev: `vitest`, `@playwright/test`, `eslint`, `typescript-eslint`, `prettier`, `lil-gui`, `stats.js`
+- [x] `tsconfig` strict mode on (relative imports; path aliases skipped for now)
+- [x] ESLint rule: `src/sim/**` may not import `three`, DOM globals or `Math.random`
+- [x] npm scripts: `dev`, `build`, `preview`, `test`, `test:watch`, `e2e`, `lint`, `typecheck`, `check` (all of them)
+- [x] GitHub Actions `ci.yml`: install → lint → typecheck → unit → build → e2e (Chromium)
+- [x] GitHub Actions `deploy.yml`: build with `base: '/pickleball_1226/'` → GitHub Pages on push to `main`
+- [x] Enable Pages (Settings → Pages → Source: GitHub Actions)
+- [x] `README.md` (how to run, controls), `ASSETS.md` (license ledger), `CHANGELOG.md`
+- **Done when:** a blank Three.js scene deploys to the Pages URL and CI is green.
+
+## Phase 1 — Simulation core: court and ball (MVP)
+
+- [x] `court.ts`: regulation dimensions; zone queries (in/out, service box, kitchen, which side); line-inclusion rules (kitchen line counts as short on serve)
+- [x] `rng.ts`: seeded PRNG (mulberry32) with tests
+- [x] `physics.ts`: fixed-step RK4 integrator (120 Hz) — gravity, quadratic drag, bounce (restitution + friction), topspin (Magnus)
+- [x] Net collision: sagging-height curve, net-cord deflection, ball into net
+- [x] Ball/ground event detection with precise bounce position (sub-step interpolation)
+- [x] Trajectory predictor (used by the AI, the landing marker, and movement assist)
+- [x] `shots.ts`: solver that turns a target point + shot profile into a launch velocity (iterative, drag-aware); profiles for serve-soft, serve-deep, serve-lob, dink, drop, drive, speed-up, lob, smash
+- [x] Error model: timing quality × difficulty × player movement → aim/pace scatter
+- [x] Debug: lil-gui sliders for physics constants and sim speed (dev builds)
+- [x] Auto-rally demo (`src/sim/autoRally.ts`) on the live site: CPU vs CPU with the real physics, ball shadow, landing marker
+- **Done when:** unit tests pass for bounce height, drag, net clearance, and solver accuracy (lands within 10 cm of target with zero error).
+
+## Phase 2 — Rules engine (MVP)
+
+- [x] Rally state machine (`src/sim/rules.ts`): preServe → inPlay → dead, with point, side-out, game-over and match-over events
+- [x] Serve legality: correct server, correct court, diagonal target box, short/long/wide, net-cord-in = live
+- [x] Two-bounce rule tracking (return must bounce; third shot must bounce)
+- [x] Kitchen: player-foot position at volley contact, plus post-volley momentum window
+- [x] Faults: out, net, double bounce, body hit, early volley, kitchen, whiff on serve
+- [x] Side-out scoring — singles (even/odd court positioning)
+- [x] Side-out scoring — doubles (0–0–2 start, server #1/#2, partner switching, side-outs)
+- [x] Rally scoring option (either team can win game point)
+- [x] Game length options 11/15/21, win by 2; best-of-1/3 matches
+- [x] Event emission: `serve`, `paddleHit`, `bounce`, `netHit`, `fault{reason}`, `pointWon`, `sideOut`, `gameOver`
+- [x] Wrong-server and hit-twice faults; auto-play demo runs on the real rules and shows the score call
+- **Done when:** ✅ the rules test suite passes, including the doubles scoring sequences in `QA_CHECKLIST.md`.
+
+## Phase 3 — Greybox rendering (MVP)
+
+- [x] Renderer setup: tone mapping, sRGB, shadows, resize handling, devicePixelRatio cap
+- [x] Procedural court (surface, lines, kitchen tint), net with posts, ball, paddle meshes
+- [x] Capsule placeholder players with paddles; they face the ball and swing (forehand/backhand) on each shot
+- [x] Fixed-timestep loop with render interpolation
+- [x] Ball shadow decal, ball trail, optional landing marker
+- [x] Camera modes with frame-rate-independent smoothing: chase (behind the near player), broadcast (side view for head-to-head), overview; C key / Camera button
+- [x] stats.js FPS panel (dev only)
+- **Done when:** ✅ an AI-vs-AI rally renders smoothly from scripted sim inputs.
+
+## Phase 4 — Input and human control, 1v1 (MVP)
+
+- [x] Input abstraction: devices → actions (`moveX`, `moveZ`, `dink`, `drive`, `lob`, `pause`)
+- [x] Keyboard via `KeyboardEvent.code`; `preventDefault` for arrows/Space; clear held keys on blur
+- [x] Player movement: accel/decel, max speed, court bounds, auto-face ball
+- [x] Swing: hit-zone capsule, contact window, timing grade (Perfect/Good/Early/Late)
+- [x] Aim from held direction at contact
+- [x] Serve flow: position at the correct box, any shot button serves
+- [x] Context shot selection (drop / smash / speed-up)
+- [x] Pause on Esc / P; drawing stops while the tab is hidden
+- [x] Movement assist (on by default, M toggles) and slightly longer reach for humans
+- [x] Basic synthesized SFX (paddle pop by shot strength, bounce, net, whiff, point chime)
+- **Done when:** ✅ a human can serve, rally with all three shots, and win/lose points against a scripted feeder.
+
+## Phase 5 — CPU AI (MVP: Medium only)
+
+- [x] Perception with reaction delay; uses the trajectory predictor
+- [x] Positioning: serve/return positions, transition to the kitchen, recovery
+- [x] Shot selection heuristics (see `PLAN.md` §6.6)
+- [x] Difficulty presets Easy/Medium/Hard (params table in `ai/difficulty.ts`)
+- [x] AI-vs-AI headless soak test (see QA)
+- **Done when:** ✅ Medium CPU wins ~40–60% of points against Medium CPU over 1,000 seeded points, and rallies average 4–10 shots.
+
+> ### 🏁 Milestone M1 — MVP playable ✅ (v0.1.0)
+>
+> 1 human vs. CPU, gymnasium greybox (or basic gym), full singles rules, basic SFX, live on GitHub Pages. Tag `v0.1.0`.
+
+## Phase 6 — Doubles and multiple humans
+
+- [x] Four-slot match setup; each slot Human (device) or CPU (difficulty)
+- [x] Partner AI: ball ownership ("mine/yours"), side-by-side positioning, move up together
+- [x] Keyboard-Left / Keyboard-Right profiles (P1/P2); P2 laptop layout default, numpad layout option
+- [x] Gamepad API: connect/disconnect, deadzones, mapping, assign pad → slot
+- [x] Versus camera: shared broadcast-style side camera
+- [x] Key Test screen (live pressed-key display, ghosting check)
+- [x] Key rebinding UI, saved to localStorage (wrapped in try/catch)
+- **Done when:** ✅ 2 keyboard humans + 2 CPU can complete a doubles game; 4 humans work with gamepads (gamepad play still needs a hands-on check with real controllers).
+
+## Phase 7 — Characters and animation
+
+> As built: characters are made in code from simple low-poly shapes instead of Quaternius models and
+> Mixamo clips. No downloads or licences, matches the low-poly style, and the swing can be shaped to the ball.
+
+- [x] Low-poly characters built in code (`src/render/character.ts`): head, hair/cap/ponytail, torso, jointed arms and legs, shoes, paddle in hand
+- [x] Locomotion: run cycle driven by speed, ready crouch when still, arm counter-swing
+- [x] Swings: forehand, backhand, overhead (smash) and serve, with torso twist; chosen from where the ball is at swing start
+- [x] Paddle attached to the hand; contact point is still decided by the game, not the animation
+- [x] Celebration (arms up, hop) for the side that wins a rally; slump for the side that loses
+- [x] Distinct looks per player (shirt shade by team, skin tone, hair colour, hair style)
+- [ ] A look picker in match setup (later)
+- **Done when:** ✅ swings visibly meet the ball for each shot type; no T-poses; reduced motion removes the bob and hop.
+
+## Phase 8 — Venues
+
+- [x] Venue definitions built in code (`src/render/venues.ts`): sky, lights, ground, court colours, props, ball sound, ambience
+- [x] **Gymnasium:** maple plank floor, green court, walls with a blue band, ceiling light panels, bleachers with spectators, backboards, banner
+- [x] **Tropical:** sunset sky dome and sun, sand, green apron and blue court, moving sea, palms, tiki bar, umbrellas
+- [ ] Optional wind for tropical (later; off by default in the plan)
+- [x] Venue select in match setup; switching venues frees the old one's memory. No loading screen needed: nothing is downloaded.
+- [x] Test that no venue object blocks any camera's view of the court (VEN-03)
+- **Done when:** ✅ both venues run without errors (E2E-13). Performance budget check in Phase 11.
+
+## Phase 9 — Audio
+
+- [x] Web Audio engine with buses (master, effects, background); unlocks on the first key press or click
+- [x] Event → sound: paddle pop by shot strength, bounce by surface (wood / court), net, whiff, UI click
+- [x] Pitch/volume variation; stereo pan by court position
+- [x] Venue ambience: gym room tone, crowd murmur and sneaker squeaks; beach waves, breeze and birds. Gym reverb send. Applause after long rallies in the gym
+- [x] Spoken score calls (browser speech; toggle in Options)
+- [x] All sounds synthesized: nothing to license (`ASSETS.md` stays empty)
+- [ ] Menu music (later; optional)
+- **Done when:** ✅ every game event has a sound, sliders and mute work, no autoplay console errors (E2E-01, E2E-11).
+
+## Phase 10 — UI and game flow
+
+- [x] Title → Match Setup → Match → Results → Rematch / Change setup / Title
+- [x] HUD: score, score call, serving side, call text, serve and two-bounce prompts
+- [x] Pause menu: resume, restart, options, how to play, quit
+- [x] Options: bindings, P2 layout, key test, volume, background volume, mute, score calls, movement assist, landing marker, camera, reduced motion
+- [x] How-to-play screen with control table
+- **Done when:** ✅ every screen is reachable by keyboard alone and by gamepad alone (gamepad needs a hands-on check).
+
+## Phase 11 — Polish, performance, accessibility
+
+- [x] Contact at the ball's closest point; CPU difficulty curve checked with soak games (Hard beats Easy, Hard beats Medium by a closer score)
+- [x] Smash: brief slow-motion and a small camera nudge; expanding ring where the ball bounces; celebrations (all motion effects off with Reduce motion)
+- [x] Performance: static scenery merged by material (beach 346 → 196 draw calls); shared materials; players freed between matches; rendering stops in menus, pause and hidden tabs
+- [x] Load size: ~163 KB gzipped JavaScript, no other downloads
+- [x] Team colours orange vs purple (distinct in common colour-blindness types); every call shown as text; reduced motion option
+- [ ] Hands-on playtest notes from real players (`docs/playtests/`)
+- [ ] Cross-browser pass on real machines: Chrome, Edge, Firefox, Safari (CI covers Chromium only)
+- **Done when:** the manual QA checklist passes on your machine.
+
+## Phase 12 — Release
+
+- [x] `CHANGELOG.md` v1.0.0, version 1.0.0 in `package.json`
+- [x] GitHub Pages deploy from `main`
+- [x] `docs/RELEASE.md`: tagging, GitHub release and itch.io steps
+- [ ] Tag `v1.0.0` (needs to be pushed from your machine; see `docs/RELEASE.md`)
+- [ ] itch.io page (needs your itch.io account; see `docs/RELEASE.md`)
+
+> ### 🏁 Milestone M2 — v1.0 ✅ (tag and itch.io page pending)
+>
+> Singles + doubles, any human/CPU mix, keyboard + gamepad, gym + tropical, full audio, live on Pages and itch.io.
+
+---
+
+## v1.1 — Models and recorded sounds
+
+- [x] `npm run assets`: raw downloads (git-ignored) → `public/assets/` (trimmed clips, smaller textures, compressed models, cut sounds), logged in `ASSETS.md`
+- [x] Quaternius players: two figures, two skin tones, four hairstyles; clothes painted per vertex in team colours; paddle in the right hand
+- [x] Animation: idle + crouch ready stance, jog, sprint, dance after a won point, slump after a lost one; hips turn for shuffles, jog reverses for backpedals; code-driven swings with the paddle face kept forward
+- [x] Look picker in Options (player 1 and player 2)
+- [x] Gym: seated Quaternius crowd, baked and merged (~110 draw calls in doubles); beach: Quaternius palms, bushes, plants, rocks
+- [x] Recorded paddle hits (CC BY, credited) and a soft tap for dinks/drops (CC0); synthesized sounds as fallback
+- [x] Credits in How to play
+- [x] Tests: CHR-03..04, SET-08, VEN-04, AST-01, E2E-14..15
+- [ ] Recorded bounces, gym room tone, beach waves, applause (need more Freesound downloads; see `ASSETS.md`)
+- [ ] Hands-on look and listen: swings, shuffles, the crowd, the paddle sounds
+
+---
+
+## v1.2 — Paddles and Switch controllers
+
+- [x] Real-shaped paddle (rounded rectangle, edge guard, neck, handle) shared by both figures
+- [x] Switch controllers: recognise Pro / Joy-Con pair / single Joy-Con; B / Y / X prompts; A selects and B goes back in menus from any controller; + / − pause
+- [x] Setup lists connected controllers; warning for a picked gamepad that isn't connected
+- [x] Tests: INP-08..09, CHR-05, E2E-16
+- [ ] Hands-on: real Switch controllers over Bluetooth in Chrome/Edge
+
+---
+
+## Ongoing (every change)
+
+- [ ] Branch per feature → PR → CI green → merge to `main` (auto-deploys)
+- [ ] Add or adjust tests with every rules/physics change
+- [ ] Run `npm run check` before pushing
+- [ ] Log new third-party assets in `ASSETS.md`
+- [ ] Note user-visible changes in `CHANGELOG.md`

@@ -1,0 +1,54 @@
+# pickleball_1226
+
+A 3D browser pickleball game: singles or doubles, any mix of human and CPU players, multiple venues (gymnasium, tropical resort).
+
+**Play:** https://panther37027.github.io/pickleball_1226/ (updates on every push to `main`)
+
+> Status: **v1.2.1** — singles and doubles, any mix of people (keyboard for one or two, up to four controllers including Nintendo Switch Pro Controllers and Joy-Cons) and CPUs, full rules, Quaternius character models with animation, gymnasium (with a seated crowd) and tropical venues, recorded paddle sounds.
+
+## Run it locally
+
+Requires Node 20+ and git.
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm run check      # lint + typecheck + unit tests + build
+npm run e2e        # browser smoke tests (first time: npx playwright install chromium)
+```
+
+## Docs
+
+- [`docs/RELEASE.md`](docs/RELEASE.md) — tagging a release and publishing on itch.io
+
+- [`docs/PLAN.md`](docs/PLAN.md) — game design, tech stack, assets, hosting, sound, controls, architecture, decisions
+- [`docs/DEV_CHECKLIST.md`](docs/DEV_CHECKLIST.md) — phased development checklist
+- [`docs/QA_CHECKLIST.md`](docs/QA_CHECKLIST.md) — automated test specs and manual QA checklist
+- [`ASSETS.md`](ASSETS.md) — third-party asset licenses · [`CHANGELOG.md`](CHANGELOG.md)
+
+## Stack
+
+Three.js · TypeScript · Vite · Web Audio · Vitest · Playwright · GitHub Actions → GitHub Pages
+
+## Controls
+
+Laptop layout is the default; a numpad layout for Player 2 is in Options, and every key can be rebound there.
+
+| Action | Player 1 | Player 2 (laptop, default) | Player 2 (numpad option) |
+| ------ | -------- | -------------------------- | ------------------------ |
+| Move   | W A S D  | Arrow keys                 | Arrow keys               |
+| Dink   | V        | K                          | Numpad 1                 |
+| Drive  | B        | L                          | Numpad 2                 |
+| Lob    | N        | ;                          | Numpad 3                 |
+| Pause  | Esc      | Esc                        | Esc                      |
+
+Up to four gamepads, including Nintendo Switch controllers over Bluetooth (use Chrome or Edge): left stick to move; bottom / left / top face button for dink / drive / lob (Xbox A / X / Y, Switch B / Y / X); Start or + to pause. A Joy-Con pair counts as one controller; a single Joy-Con is held sideways.
+
+## Project layout
+
+```
+src/sim/      pure game logic (no three.js, no DOM) — unit-tested
+src/render/   three.js scene
+src/main.ts   entry point
+tests/unit/   Vitest   ·   tests/e2e/   Playwright
+```

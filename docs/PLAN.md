@@ -1,0 +1,296 @@
+# pickleball_1226 — Game Plan
+
+A 3D browser pickleball game: 1v1 or 2v2, any mix of humans and CPU players, and several venues (starting with a gymnasium and a tropical resort).
+
+Status: **v0.2 (2026-12-18)**: decisions recorded in §11; Phase 0 under way.
+
+---
+
+## 1. Scope
+
+### MVP (first playable build)
+
+- 1v1, one human vs. CPU, in the **gymnasium**
+- Serve plus three rally shots: **dink, drive, lob**
+- Full side-out scoring to 11, win by 2
+- Kitchen (non-volley zone) and two-bounce rules enforced
+- Basic SFX (paddle pop, bounce, net)
+- Deployed to GitHub Pages
+
+### v1.0
+
+- 2v2 doubles, with any slot set to Human or CPU (up to 2 humans on keyboard, up to 4 with gamepads)
+- Two-player local play on one keyboard, plus gamepad support
+- **Tropical** venue, chosen from a venue menu
+- CPU difficulty: Easy / Medium / Hard
+- Context shots: the same three buttons produce a third-shot drop, overhead smash, and speed-up depending on situation
+- Menus, pause, key rebinding, key-test screen, volume controls
+- Ambient audio per venue, spoken score calls
+
+### Later / out of scope for v1
+
+- Online multiplayer (WebRTC/WebSocket), mobile touch controls, tournaments/career mode, character creator, replays
+
+---
+
+## 2. Recommended Tech Stack
+
+| Layer            | Choice                                                          | Why                                                                                                                                                                                      |
+| ---------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 3D engine        | **Three.js** (WebGLRenderer; WebGPU optional later)             | Largest ecosystem and examples, small bundle, full control over the game loop. Its glTF loader and AnimationMixer handle rigged characters well.                                         |
+| Language / build | **TypeScript + Vite**                                           | Fast dev server, simple static build for any host                                                                                                                                        |
+| Physics          | **Custom ballistic sim** (no physics engine)                    | A pickleball only needs gravity, drag, bounce, net, and paddle contact. Custom code is deterministic, testable, and tunable; a general rigid-body engine adds jitter and nondeterminism. |
+| Audio            | **Web Audio API** (Howler.js was planned; not needed)           | Built into every browser; sounds generated or decoded from small files                                                                                                                   |
+| UI / HUD         | HTML/CSS overlay                                                | Faster to build and style than in-canvas UI; easy to test with Playwright                                                                                                                |
+| Debug            | lil-gui, stats.js, three.js devtools extension                  | Live tuning of shot/physics constants                                                                                                                                                    |
+| Tests            | **Vitest** (unit/sim), **Playwright** (end-to-end, screenshots) | See `QA_CHECKLIST.md`                                                                                                                                                                    |
+| CI/CD            | GitHub Actions → GitHub Pages                                   | Free, builds on every push                                                                                                                                                               |
+
+**Alternatives considered**
+
+- **Babylon.js:** a batteries-included engine (inspector, GUI, audio, physics built in). It's a strong choice if you prefer built-in tooling over a lean core. Most of its extras would go unused here, since we write custom ball physics and an HTML UI.
+- **PlayCanvas:** comes with a visual editor, but the editor is a hosted cloud workflow. That fits a Git-first, CLI-driven repo less well.
+- **Godot 4 (HTML5 export):** a great engine, but web exports are heavier and the workflow is editor-centric rather than code/test-centric.
+
+> Note: none of these frameworks ships human/court models. Assets are framework-agnostic **glTF/GLB** files, so the asset plan below works with any of them.
+
+---
+
+## 3. Assets (models, animations, environments)
+
+Prefer **CC0** (public-domain) assets so the repo can be public and the game shared freely.
+
+| Need                        | Source                                                                             | License                                                          | Notes                                                                                                                                                                                                                                                |
+| --------------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Player characters           | **Quaternius – Universal Base Characters**                                         | CC0                                                              | 6 game-ready humans (male/female, several proportions), glTF                                                                                                                                                                                         |
+| Locomotion animations       | **Quaternius – Universal Animation Library 1 & 2**                                 | CC0                                                              | Idle, run, strafe, etc. on a shared humanoid rig                                                                                                                                                                                                     |
+| Swing animations            | Mixamo (tennis forehand/backhand/serve) **or** authored in Blender                 | Mixamo: free, royalty-free, but raw files can't be redistributed | No CC0 pickleball swings exist. Plan A: retarget Mixamo tennis swings and ship them only inside the built game, not as raw files in a public repo. Plan B: short custom swing clips in Blender, plus procedural arm IK so the paddle meets the ball. |
+| Venue props                 | **Kenney** asset packs, **Quaternius** nature packs (palms, rocks), **Poly Pizza** | CC0 (check each Poly Pizza item)                                 | Bleachers, benches, palms, umbrellas, tiki bar, etc.                                                                                                                                                                                                 |
+| Skies / lighting / textures | **Poly Haven** HDRIs and PBR textures                                              | CC0                                                              | Sunset beach HDRI; wood-floor texture for the gym                                                                                                                                                                                                    |
+| Court, net, paddle, ball    | **Built in code**                                                                  | —                                                                | Exact regulation dimensions, crisp lines, no asset dependency                                                                                                                                                                                        |
+
+Pipeline: export to GLB, compress with `gltf-transform` (meshopt + KTX2 textures), and track all third-party files in `ASSETS.md` (source URL + license).
+
+---
+
+## 4. Hosting and Sharing
+
+| Option                                 | Use it for                                             | Notes                                                                                                                                            |
+| -------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **GitHub Pages** (recommended primary) | Always-current build from `main`                       | Free. URL: `https://panther37027.github.io/pickleball_1226/`. Free-plan Pages requires a **public** repo. Deploy with a GitHub Actions workflow. |
+| **itch.io** (recommended for sharing)  | Sharing with friends and the wider indie-game audience | Upload the `dist/` zip as an HTML5 game; free; gives you a game page, embed, and analytics                                                       |
+| Netlify / Cloudflare Pages / Vercel    | Per-pull-request preview URLs                          | Useful if you want to test branches before merging                                                                                               |
+
+Set Vite's `base: '/pickleball_1226/'` for GitHub Pages builds.
+
+---
+
+## 5. Sound
+
+| Sound                                | Variation                                                                        | Source idea                                                                               |
+| ------------------------------------ | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Paddle "pop"                         | Soft (dink), medium (lob), sharp (drive/smash); random pitch ±5%                 | Freesound (CC0 filter), or record a real paddle on a phone                                |
+| Ball bounce                          | Wood floor (gym) vs. hard court (tropical)                                       | Freesound / Kenney Impact Sounds (CC0)                                                    |
+| Net hit, ball off paddle edge, whiff | —                                                                                | Freesound / jsfxr                                                                         |
+| Ambience                             | Gym: sneaker squeaks, distant echo, light crowd. Tropical: waves, birds, breeze. | Freesound (CC0)                                                                           |
+| Calls                                | "Out!", "Fault!", score call "4–2–1"                                             | Browser **Web Speech API** (speechSynthesis) for score calls, so no recordings are needed |
+| UI                                   | Click, confirm, point-won sting                                                  | Kenney Interface Sounds (CC0) / jsfxr                                                     |
+| Music (optional)                     | Menu loop                                                                        | CC0 / royalty-free loop, with a toggle                                                    |
+
+Implementation notes: audio only starts after the first user gesture (browser autoplay policy). Gym SFX get a convolution reverb send for an indoor feel. Volume buses: Master / SFX / Ambience / Voice / Music.
+
+---
+
+## 6. Game Design
+
+### 6.1 Court (regulation, metres internally)
+
+- Court 20 × 44 ft (6.096 × 13.411 m); lines 2 in
+- Non-volley zone (kitchen): 7 ft (2.134 m) from the net on each side
+- Net: 36 in (0.914 m) at the sidelines, 34 in (0.864 m) at center (modeled as a sagging curve)
+- Ball: ~74 mm diameter, ~26 g. Coefficient of restitution ~0.64 (a 78 in drop rebounds ~30–34 in), with high air drag (holes).
+
+### 6.2 Modes and slots
+
+- **Singles** (2 slots) or **Doubles** (4 slots). Each slot is Human (P1/P2/P3/P4) or CPU (Easy/Med/Hard).
+- Humans can be opponents or teammates (co-op vs. CPU).
+- Input devices: Keyboard-Left, Keyboard-Right, Gamepad 1–4.
+
+### 6.3 Rules implemented (USA Pickleball 2026 rulebook basis)
+
+- **Serve:** diagonal; server behind the baseline, within the centerline/sideline extensions. The ball must clear the kitchen, and **a serve landing on the kitchen line is short (fault)**. Serves that clip the net and land in are live (no lets). Underhand legality is enforced by the game, so the player can't make an illegal motion.
+- **Two-bounce rule:** the return of serve must bounce, and so must the serving team's third shot. Volleys are legal after that.
+- **Kitchen:** no volleying while touching the kitchen or its line, including momentum carrying the player in after a volley. A player may enter the kitchen anytime to play a bounced ball.
+- **Faults:** out, into the net, double bounce, volley before the two-bounce rule is satisfied, kitchen violation, ball strikes a player before bouncing (fault on that player, even if the ball was headed out), whiff on serve.
+- **Scoring (default): side-out.** Only the serving team scores; games to 11, win by 2 (options: 15/21).
+  - Singles: serve from the right when the server's score is even, from the left when odd.
+  - Doubles: score called as `server–receiver–server#`, game starts at **0–0–2**, partners switch sides only when their team scores, side-out after the second server faults.
+- **Optional rally scoring:** every rally scores. Per the 2026 change, either team can win the game point (no "freeze"). One serve per side-out; the serving team's players switch courts when they score; when the receiving team wins a rally it scores, takes the serve without moving, and the player in the court matching its score (right = even) serves.
+- **Momentum window:** after a volley, stepping into the kitchen within 0.75 s is a fault (a simple stand-in for "until the player regains balance").
+- Line calls are automatic (no disputes) — one benefit of a video game.
+
+### 6.4 Shots and hitting
+
+Three shot buttons; the **direction held at contact** aims the shot (left/right = placement, toward/away from the net = shorter/deeper).
+
+| Button    | Base shot                                       | Context variants (v1)                                                                                  |
+| --------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| **Dink**  | Soft, low arc into the opponents' kitchen       | From mid/back court it becomes a **third-shot drop**                                                   |
+| **Drive** | Fast, flat, deep (~15–20 m/s)                   | On a high ball near the net it becomes an **overhead smash**; at the kitchen it becomes a **speed-up** |
+| **Lob**   | High arc (apex ~5–7 m), lands near the baseline | Defensive lob from deep                                                                                |
+
+- **Hit zone:** a capsule around the player (arm + paddle reach ~1.0 m). Pressing a shot button starts the swing; contact happens if the ball enters the zone during the swing's contact window.
+- **Timing quality** (Perfect / Good / Early / Late) scales accuracy and pace. Early pulls the shot cross-court; late pushes it.
+- **Shot solver:** given a target landing point and the shot type's apex height or speed, solve the launch velocity numerically, including drag. Then add an error cone sized by timing, difficulty, and player movement at contact.
+- **Serve:** press any shot button. Dink = soft serve, Drive = deep power serve, Lob = high lob serve. Direction aims.
+- **Readability aids:** ball shadow (essential for judging depth), optional landing marker (on Easy), subtle ball trail.
+
+### 6.5 Movement
+
+- Run speed ~4.5 m/s with acceleration and deceleration. The player automatically faces the ball.
+- Optional **movement assist** (accessibility/Easy): nudges the player toward the predicted hitting position.
+- The CPU partner in doubles positions itself automatically. Human players control only their own character.
+
+### 6.6 CPU AI
+
+- **Parameters per difficulty:** reaction delay (150–400 ms), speed fraction, aim error, shot-selection quality, unforced-error rate.
+- **Heuristics:**
+  - Serve deep, return deep, then move up.
+  - Third shot: drop when opponents are at the kitchen, drive when they're deep.
+  - Dink rallies at the kitchen, with occasional speed-ups.
+  - Lob when opponents crowd the net; smash high balls.
+- **Doubles teamwork:** "mine/yours" ball ownership (closer player; the forehand takes the middle), stay side-by-side, move up together.
+
+### 6.7 Camera
+
+- **Solo / co-op:** elevated chase camera behind your baseline (classic tennis-game view).
+- **Versus on one screen:** two options (see Questions). (a) A shared broadcast-style side camera with screen-relative controls for both players, or (b) vertical split-screen with each player behind their own baseline.
+
+### 6.8 HUD and menus
+
+Score bug (score + server number + whose serve), call text ("Fault – Kitchen"), pause menu, match setup (mode, slots, venue, difficulty, scoring), options (bindings, key test, audio, camera, assists), how-to-play overlay.
+
+---
+
+### 6.9 As built (v0.1.0)
+
+- Contact is judged at the ball's closest point during the swing's contact window (0.03–0.27 s after the key press; ideal 0.14 s).
+- Humans reach 1.25 m, the CPU 1.05 m. Movement assist (on by default) steers an idle human toward the ball and lets go within 1.6 m.
+- Sound effects are synthesized with Web Audio instead of recorded files, so there is nothing to download or license.
+- Characters and venues are built in code from low-poly shapes (no Quaternius/Mixamo files): same look, no downloads or licences. `ASSETS.md` stays empty of third-party files.
+
+### 6.10 As built (v1.1.0)
+
+- Players are the Quaternius Universal Base Characters (male and female, two skin tones, four hairstyles), animated with the free Universal Animation Library: idle blended with a crouch for the ready stance, jog, sprint, a short dance after winning a point. Clothes (team shirt, dark shorts, socks, shoes) are painted per vertex from the skeleton, so team colours need no extra textures.
+- The free pack has no strafe or backpedal: the hips turn toward the direction of travel while the chest stays on the ball, and the jog plays backwards when moving away. Swings are still code-driven (the arm is aimed frame by frame, with the palm turned so the paddle face points forward); no Mixamo files.
+- Players pick their look in Options (figure, skin, hair, hair colour, for player 1 and player 2); CPUs get a fixed mix.
+- The gym crowd is seated Quaternius figures, each baked into a still pose and merged by material (a handful of draw calls). Beach palms, bushes, plants and rocks come from the Ultimate Nature Pack.
+- Paddle hits are short recordings (cut from a CC BY recording of a real game, plus a CC0 ping-pong tap for dinks and drops); bounces, net, ambience and applause stay synthesized. Everything falls back to the built-in versions if a file fails to load.
+- `npm run assets` turns the raw downloads (git-ignored) into `public/assets/` (about 1.4 MB). Howler.js was never needed and is removed.
+
+## 7. Controls
+
+### 7.1 Keyboard bindings (defaults; all rebindable)
+
+Bindings use `KeyboardEvent.code`, so they work by physical key position regardless of keyboard layout.
+
+| Action | P1 (left side) | P2 — laptop (**default**) | P2 — numpad (option) |
+| ------ | -------------- | ------------------------- | -------------------- |
+| Move   | W A S D        | ↑ ← ↓ →                   | ↑ ← ↓ →              |
+| Dink   | V              | K                         | Numpad 1             |
+| Drive  | B              | L                         | Numpad 2             |
+| Lob    | N              | ;                         | Numpad 3             |
+| Pause  | Esc            | Esc                       | Esc                  |
+
+The laptop layout is the default; Options → Controls switches Player 2 to the numpad layout.
+P1 uses the left hand for movement and the right hand for shots. On the laptop layout, P2 uses the right hand on the arrows and the left hand on K/L/;. On the numpad layout, P2 uses the left hand on the arrows and the right hand on the numpad.
+
+### 7.2 Are two players on one keyboard feasible? **Yes, with caveats.**
+
+- Each player needs 4 movement keys + 3 shot keys = 14 keys total. Peak simultaneous presses: ~3 per player (two diagonal movement keys + a shot), so ~6 at once.
+- **Risk: key ghosting / rollover.** Many laptop and budget keyboards can't register certain 3+ key combinations (they're "2-key rollover" in parts of the matrix). Most gaming keyboards are fine (6KRO/NKRO).
+- **Mitigations:**
+  1. Defaults chosen so the players' keys sit in physically separate clusters.
+  2. A **Key Test screen** that lights up pressed keys, so you can find combinations your keyboard supports.
+  3. Full rebinding.
+  4. **Gamepad support** (Xbox/PlayStation/generic via the browser Gamepad API), the robust path for 2+ humans and the only way to get 3–4 humans.
+- **Avoid** Ctrl/Alt/Cmd (Ctrl+W closes the tab and can't be blocked) and Shift (pressing it 5 times opens the Windows Sticky Keys dialog).
+- Call `preventDefault` on arrows and Space so the page doesn't scroll. Pause automatically when the window loses focus.
+
+### 7.3 Gamepad (default)
+
+Left stick / D-pad = move; A = Dink, X = Drive, Y = Lob (rebindable); Start = pause.
+
+---
+
+## 8. Architecture
+
+```
+src/
+  sim/          # pure TypeScript, NO three.js imports — fully unit-testable, deterministic
+    court.ts        # dimensions, zones, line tests
+    ball.ts         # integrator: gravity, drag, bounce, net collision
+    shots.ts        # shot solver (target → launch velocity), error model
+    rules.ts        # match/rally state machine, faults, scoring
+    player.ts       # movement, hit-zone, swing timing
+    ai/             # CPU decision-making per difficulty
+    rng.ts          # seeded RNG (determinism for tests & replays)
+    match.ts        # composes everything; step(dt, inputs) -> events
+  render/       # three.js scene, venues, characters, animation, camera
+  input/        # keyboard/gamepad → abstract actions; bindings; key test
+  audio/        # Web Audio: buses, synthesized sounds, recorded paddle hits
+  ui/           # HTML/CSS menus & HUD
+  venues/       # venue definitions (gym, tropical, ...) — data-driven
+  main.ts
+tests/
+  unit/  e2e/  fixtures/
+```
+
+- **Fixed-timestep simulation** at 120 Hz with an accumulator; rendering interpolates between sim states. The game feels the same at any frame rate.
+- **The sim emits events** (`paddleHit`, `bounce`, `netHit`, `fault`, `pointWon`, …). Render, audio, and UI subscribe to them, so the sim never knows about them.
+- **Determinism:** seeded RNG plus fixed timestep means the same seed and the same inputs give the same rally. This makes AI-vs-AI soak tests and bug reproductions possible.
+- A **test hook** (`window.__pickleball`, dev/test builds only) exposes seed setting, state reads, fast-forward, and scripted inputs for Playwright.
+- A lint rule prevents `src/sim/**` from importing `three`.
+
+---
+
+## 9. Venues
+
+Venues are data-driven: a venue definition holds models, lighting, sky, floor material, bounce sound, ambience, reverb, and camera tweaks. Adding a venue means writing a config plus assets, with no code changes.
+
+| Venue               | Look                                                                       | Audio                  | Gameplay tweak (optional)         |
+| ------------------- | -------------------------------------------------------------------------- | ---------------------- | --------------------------------- |
+| **Gymnasium**       | Wood floor, painted multi-sport lines, bleachers, banners, overhead lights | Squeaks, echoey reverb | None (baseline)                   |
+| **Tropical resort** | Court by the beach, palms, ocean, sunset HDRI, tiki bar                    | Waves, birds, breeze   | Optional light wind drift on lobs |
+| Ideas for later     | Rooftop city at night, backyard, snowy mountain lodge, pro stadium         |                        |                                   |
+
+---
+
+## 10. Risks
+
+| Risk                                         | Mitigation                                                                                                  |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Swing animations don't line up with the ball | Contact point is driven by gameplay, not animation. Blend swing clips plus arm IK toward the contact point. |
+| Hitting feels unfair or unreadable           | Ball shadow, generous hit window on Easy, tuning panel, early playtesting                                   |
+| Keyboard ghosting in 2P                      | Key Test screen, rebinding, gamepad support                                                                 |
+| Asset licensing                              | CC0-first. `ASSETS.md` ledger. Don't commit Mixamo raw files to a public repo.                              |
+| Scope creep                                  | MVP first; v1 features gated by the checklist                                                               |
+| Load size / performance                      | GLB compression, texture budgets, performance budget in QA                                                  |
+
+---
+
+## 11. Decisions (answered 2026-12-18)
+
+| #   | Question       | Decision                                                                                                                 |
+| --- | -------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| 1   | Deadline       | No hard deadline                                                                                                         |
+| 2   | Audience       | Mixed ages and skill; easy assists available and on for Easy                                                             |
+| 3   | Art style      | Stylized low-poly (CC0 assets)                                                                                           |
+| 4   | Two humans     | Both opponents and teammates supported                                                                                   |
+| 5   | Versus camera  | Shared broadcast-style side camera                                                                                       |
+| 6   | Keyboard       | **Laptop layout by default**, with a numpad layout option for P2; gamepads supported                                     |
+| 7   | Rules          | Full side-out rules by default, plus arcade / rally-scoring option                                                       |
+| 8   | Platforms      | Desktop browsers only for v1                                                                                             |
+| 9   | Repo / hosting | **Public** repo `panther37027/pickleball_1226`, hosted on **GitHub Pages**. Node 20+ and git are installed and required. |
+| 10  | Animations     | Mixamo swings allowed; raw Mixamo files stay out of the public repo (`assets-private/`, git-ignored)                     |
+| 11  | Extras         | Venues to be added and refined later; a few character colors and a music toggle for v1                                   |

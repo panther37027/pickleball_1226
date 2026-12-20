@@ -1,0 +1,55 @@
+# pickleball_1226 — notes for Claude
+
+A 3D browser pickleball game (Three.js + TypeScript + Vite) for Dan (GitHub `panther37027`).
+Design, decisions and controls: `docs/PLAN.md`. Work through `docs/DEV_CHECKLIST.md` in order.
+Test IDs and the manual QA list: `docs/QA_CHECKLIST.md`.
+
+## Commands
+
+```bash
+npm install
+npm run dev            # http://localhost:5173 (Tuning panel included)
+npm run check          # lint + typecheck + unit tests + build — run before every push
+npm run e2e            # Playwright browser tests (needs: npx playwright install chromium)
+npm run preview:page   # build the shareable preview page into .preview/ (see below)
+npm run soak           # ~2 min CPU-vs-CPU games; run after changing physics, shots or AI
+npm run assets         # rebuild public/assets from the raw downloads in quaternius/ and downloads/
+```
+
+In a cloud session with no Playwright browser download, run e2e with an existing Chrome:
+`PW_CHROME_PATH=/usr/bin/google-chrome npx playwright test`.
+
+## How work is done here
+
+- One branch per phase or feature (`phase-3`, …) → pull request into `main` → CI must be green.
+  Merging `main` deploys to GitHub Pages: https://panther37027.github.io/pickleball_1226/
+- Ask Dan before merging a pull request.
+- `src/sim/**` is pure game logic: no three.js, no DOM, no `Math.random` (use `src/sim/rng.ts`).
+  ESLint enforces this. Rendering lives in `src/render/` and `src/main.ts`.
+- Every rules/physics change gets a test with an ID from `docs/QA_CHECKLIST.md` (add new IDs there).
+- Keep docs current with each change: tick `docs/DEV_CHECKLIST.md`, add to `CHANGELOG.md`,
+  update the README status line.
+- New third-party assets get a row in `ASSETS.md`. Never commit raw Mixamo files (`assets-private/`).
+- Raw downloads (`quaternius/`, `downloads/`) are git-ignored; only `npm run assets` output in
+  `public/assets/` is committed. In a cloud session, stage the downloads from Dan's folder and run
+  with `ASSET_SRC=<folder>`.
+
+## Preview page — after every update
+
+Dan reviews changes on a claude.ai preview page instead of running the build himself.
+Every time code changes on a branch (each push, or each round of fixes he asks for):
+
+1. `npm run preview:page` — builds `.preview/` (relative paths, Tuning panel, **starts paused**,
+   HUD shows branch @ commit). Run it after committing, so the label has no `+changes`.
+2. Update the **same** artifact so the link never changes:
+   slug `c431dfd5-c859-4d10-821b-cd064830edd9`
+   (https://claude.ai/artifact/REAYA8TDEF77yEuBjy6syS, title "Pickleball 1226 preview").
+   Get its current version (`get_artifact`), then `publish_files` with that slug, `base_version`,
+   `mode: "replace"` (asset file names change every build), and every file under `.preview/`
+   with its path relative to `.preview/` as `as` (e.g. `assets/index-XXXX.js`).
+   Use a version label like `phase-2 @ 047f07b`.
+3. Open it for Dan (`open_artifact`) and tell him what changed and what to look for.
+
+The game must open without rendering (it opens on the title screen over a still frame) and stop
+rendering whenever it's paused or in a menu: that's how the preview saves power.
+If the artifact tools aren't available in a session, say so and give Dan the `npm run dev` steps instead.

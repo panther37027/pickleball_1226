@@ -1,0 +1,324 @@
+import { type Page, expect, test } from '@playwright/test';
+
+/** From the title screen: Play → (optional setup) → Start match. */
+async function startMatch(page: Page, setup?: (page: Page) => Promise<void>) {
+  await page.goto('./');
+  await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.waitForFunction(() => window.__pickleball!.screen() === 'setup');
+  if (setup) await setup(page);
+  await page.getByRole('button', { name: 'Start match' }).click();
+  await page.waitForFunction(
+    () => window.__pickleball!.screen() === null && !window.__pickleball!.paused(),
+  );
+}
+
+test('E2E-01 loads with no console errors or 404s', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push(msg.text());
+  });
+  page.on('pageerror', (err) => errors.push(err.message));
+  page.on('response', (res) => {
+    if (res.status() >= 400) errors.push(`${res.status()} ${res.url()}`);
+  });
+  await page.goto('./');
+  await page.waitForFunction(() => window.__pickleball?.ready === true);
+  expect(errors).toEqual([]);
+});
+
+test('E2E-02 opens on the title screen without rendering, then renders once a match starts', async ({
+  page,
+}) => {
+  await page.goto('./');
+  await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
+  // When the models arrive the title's still frame is redrawn once; measure after that.
+  await page.waitForFunction(() => window.__pickleball!.assets().state !== 'loading');
+  const idle = await page.evaluate(() => window.__pickleball!.frames());
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => window.__pickleball!.frames())).toBe(idle); // saves power
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('button', { name: 'Start match' }).click();
+  await page.waitForFunction((n) => window.__pickleball!.frames() > n + 10, idle);
+
+  const canvas = page.locator('canvas');
+  const png = await canvas.screenshot();
+  const distinct = await page.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.width;
+    c.height = img.height;
+    const ctx = c.getContext('2d')!;
+    ctx.drawImage(img, 0, 0);
+    const data = ctx.getImageData(0, 0, c.width, c.height).data;
+    const colours = new Set<number>();
+    for (let i = 0; i < data.length; i += 4 * 37)
+      colours.add((data[i]! << 16) | (data[i + 1]! << 8) | data[i + 2]!);
+    return colours.size;
+  }, png.toString('base64'));
+  expect(distinct).toBeGreaterThan(20);
+});
+
+test('E2E-03 title → setup → singles vs CPU by keyboard only; B serves and the CPU plays it', async ({
+  page,
+}) => {
+  await page.goto('./');
+  await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
+  await page.keyboard.press('Enter'); // "Play" has focus
+  await page.waitForFunction(() => window.__pickleball!.screen() === 'setup');
+  // Tab to "Start match" and press it.
+  for (let i = 0; i < 20; i++) {
+    const label = await page.evaluate(() => document.activeElement?.textContent ?? '');
+    if (label === 'Start match') break;
+    await page.keyboard.press('Tab');
+  }
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(
+    () =>
+      window.__pickleball!.state().phase === 'preServe' && window.__pickleball!.screen() === null,
+  );
+  await expect(page.locator('#prompt')).toContainText('Your serve');
+  await page.keyboard.press('KeyB');
+  await page.waitForFunction(() => window.__pickleball!.state().phase !== 'preServe');
+  await page.waitForFunction(
+    () => window.__pickleball!.shots() >= 2 || window.__pickleball!.state().phase === 'dead',
+    null,
+    { timeout: 15_000 },
+  );
+});
+
+test('E2E-04 Pause stops rendering and opens the pause menu; Resume restarts it', async ({
+  page,
+}) => {
+  await startMatch(page);
+  await page.waitForFunction(() => window.__pickleball!.frames() > 5);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.__pickleball!.screen() === 'pause');
+  const before = await page.evaluate(() => window.__pickleball!.frames());
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.__pickleball!.frames())).toBe(before);
+  await page.getByRole('button', { name: 'Resume' }).click();
+  await page.waitForFunction((n) => window.__pickleball!.frames() > n + 5, before);
+});
+
+test('E2E-05 the camera button and C key cycle chase → broadcast → overview', async ({ page }) => {
+  await startMatch(page);
+  const mode = () => page.evaluate(() => window.__pickleball!.camera().mode);
+  expect(await mode()).toBe('chase');
+  await page.getByRole('button', { name: /camera/i }).click();
+  expect(await mode()).toBe('broadcast');
+  await page.waitForFunction(() => window.__pickleball!.camera().pos.x > 8);
+  await page.keyboard.press('KeyC');
+  expect(await mode()).toBe('overview');
+  await page.keyboard.press('KeyC');
+  expect(await mode()).toBe('chase');
+});
+
+test('E2E-06 two players on one keyboard: P1 vs P2 doubles with CPU partners, side camera', async ({
+  page,
+}) => {
+  await startMatch(page, async (p) => {
+    await p.getByRole('radio', { name: /Doubles/ }).click();
+    await p.getByLabel('Purple · player 1').selectOption('kb2');
+  });
+  expect(await page.evaluate(() => window.__pickleball!.state().players)).toBe(4);
+  expect(await page.evaluate(() => window.__pickleball!.camera().mode)).toBe('broadcast');
+  await expect(page.locator('#prompt')).toContainText('P1 to serve');
+  await page.keyboard.press('KeyB'); // P1 serves
+  await page.waitForFunction(() => window.__pickleball!.state().phase !== 'preServe');
+});
+
+test('E2E-07 the same device can not be picked twice', async ({ page }) => {
+  await page.goto('./');
+  await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByLabel('Purple').selectOption('kb1');
+  await expect(page.getByRole('alert')).toContainText('picked for 2 players');
+  await expect(page.getByRole('button', { name: 'Start match' })).toBeDisabled();
+});
+
+test('E2E-08 the full match flow: a CPU-only match ends on the results screen', async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  await startMatch(page, async (p) => {
+    await p.getByLabel('Orange').selectOption('cpu-hard');
+    await p.getByLabel('Purple').selectOption('cpu-easy');
+  });
+  await page.evaluate(() => window.__pickleball!.speed(10)); // fast-forward
+  await page.waitForFunction(() => window.__pickleball!.screen() === 'results', null, {
+    timeout: 140_000,
+  });
+  await expect(page.getByRole('heading')).toContainText('wins');
+  await page.getByRole('button', { name: 'Rematch' }).click();
+  await page.waitForFunction(() => window.__pickleball!.screen() === null);
+});
+
+test('E2E-10 a rebound key persists across a reload', async ({ page }) => {
+  await page.goto('./');
+  await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
+  await page.getByRole('button', { name: 'Options' }).click();
+  await page.getByRole('button', { name: /Player 1 Lob/ }).click();
+  await page.keyboard.press('KeyJ');
+  await expect(page.getByRole('button', { name: /Player 1 Lob: J/ })).toBeVisible();
+  await page.reload();
+  await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
+  await page.getByRole('button', { name: 'Options' }).click();
+  await expect(page.getByRole('button', { name: /Player 1 Lob: J/ })).toBeVisible();
+});
+
+test('E2E-11 audio starts after the first key press', async ({ page }) => {
+  await page.goto('./');
+  await page.waitForFunction(() => window.__pickleball?.ready === true);
+  await page.keyboard.press('KeyW');
+  await page.waitForFunction(() => window.__pickleball!.audio() === 'running');
+});
+
+test('E2E-12 the key test screen shows held keys', async ({ page }) => {
+  await page.goto('./');
+  await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
+  await page.getByRole('button', { name: 'Options' }).click();
+  await page.getByRole('button', { name: 'Key test' }).click();
+  await page.keyboard.down('KeyW');
+  await page.keyboard.down('KeyD');
+  await page.keyboard.down('KeyB');
+  await expect(page.locator('.keys kbd')).toHaveCount(3);
+  await expect(page.locator('.keys')).toContainText('most at once: 3');
+  await page.keyboard.up('KeyW');
+  await page.keyboard.up('KeyD');
+  await page.keyboard.up('KeyB');
+});
+
+test('E2E-13 each venue loads, renders and plays without errors', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push(msg.text());
+  });
+  for (const venue of ['gym', 'tropical']) {
+    await startMatch(page, async (p) => {
+      await p.getByLabel('Venue').selectOption(venue);
+    });
+    await page.keyboard.press('KeyB');
+    await page.waitForFunction(() => window.__pickleball!.shots() >= 1);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('E2E-14 the character models load and the players use them, with no errors', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push(msg.text());
+  });
+  page.on('pageerror', (err) => errors.push(err.message));
+  page.on('response', (res) => {
+    if (res.status() >= 400) errors.push(`${res.status()} ${res.url()}`);
+  });
+  await page.goto('./');
+  await page.waitForFunction(() => window.__pickleball?.assets().state === 'loaded', null, {
+    timeout: 30_000,
+  });
+  expect(await page.evaluate(() => window.__pickleball!.assets().modelPlayers)).toBe(true);
+  await startMatch(page, async (p) => {
+    await p.getByRole('radio', { name: /Doubles/ }).click();
+  });
+  const start = await page.evaluate(() => window.__pickleball!.frames());
+  await page.waitForFunction((n) => window.__pickleball!.frames() > n + 20, start);
+  expect(await page.evaluate(() => window.__pickleball!.assets().modelPlayers)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('E2E-15 recorded paddle sounds are ready after the first key press', async ({ page }) => {
+  await page.goto('./');
+  await page.waitForFunction(() => window.__pickleball?.assets().state === 'loaded', null, {
+    timeout: 30_000,
+  });
+  await page.keyboard.press('Enter'); // a key press unlocks audio
+  await page.waitForFunction(() => window.__pickleball!.assets().samples >= 2, null, {
+    timeout: 15_000,
+  });
+});
+
+test('E2E-16 four Switch controllers: listed in setup, each player moves, + pauses', async ({
+  page,
+}) => {
+  test.setTimeout(90_000); // four players and a match start: slow on CI's software renderer
+  if (process.env.E2E_SLOW) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+  }
+  // Fake controllers in place of real Bluetooth ones: same ids Chrome reports.
+  await page.addInitScript(() => {
+    const ids = [
+      'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)',
+      'Joy-Con L+R (STANDARD GAMEPAD Vendor: 057e Product: 2009)',
+      'Joy-Con (L) (STANDARD GAMEPAD Vendor: 057e Product: 2006)',
+      'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)',
+    ];
+    const pads = ids.map((id, index) => ({
+      id,
+      index,
+      connected: true,
+      mapping: 'standard',
+      timestamp: 0,
+      axes: [0, 0, 0, 0],
+      buttons: Array.from({ length: 18 }, () => ({ pressed: false, touched: false, value: 0 })),
+    }));
+    (window as unknown as { __pads: typeof pads }).__pads = pads;
+    Object.defineProperty(navigator, 'getGamepads', { value: () => pads, configurable: true });
+  });
+  await page.goto('./');
+  await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
+  // Let the models finish loading first, so they don't rebuild the scene mid-test.
+  await page.waitForFunction(() => window.__pickleball!.assets().state !== 'loading', null, {
+    timeout: 60_000,
+  });
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('radio', { name: /Doubles/ }).click();
+  await expect(page.getByText('Gamepad 2 = Joy-Con pair')).toBeVisible();
+  await expect(page.getByText('Gamepad 3 = Joy-Con (L), sideways')).toBeVisible();
+  const selects = page.locator('.panel select');
+  for (let i = 0; i < 4; i++) await selects.nth(i).selectOption(`pad${i}`);
+  await page.getByRole('button', { name: 'Start match' }).click();
+  await page.waitForFunction(
+    () => window.__pickleball!.screen() === null && !window.__pickleball!.paused(),
+  );
+  type Pads = { __pads: { axes: number[]; buttons: { pressed: boolean }[] }[] };
+  const setPad = (i: number, f: (p: Pads['__pads'][number]) => void) =>
+    page.evaluate(
+      ([i, src]) => {
+        const p = (window as unknown as Pads).__pads[i as number]!;
+        new Function('p', `(${src as string})(p)`)(p);
+      },
+      [i, f.toString()],
+    );
+  // The server (player 1, Gamepad 1) serves with B (bottom button).
+  expect(await page.evaluate(() => window.__pickleball!.state().server)).toBe(0);
+  await setPad(0, (p) => (p.buttons[0]!.pressed = true));
+  await page.waitForFunction(() => window.__pickleball!.state().phase === 'inPlay');
+  await setPad(0, (p) => (p.buttons[0]!.pressed = false));
+  // Movement assist off (M), so only the sticks move people; then every stick moves its player.
+  await page.keyboard.press('m');
+  const before = await page.evaluate(() => window.__pickleball!.positions());
+  for (let i = 0; i < 4; i++) await setPad(i, (p) => (p.axes[1] = -1));
+  await page.waitForTimeout(500);
+  const after = await page.evaluate(() => window.__pickleball!.positions());
+  for (let i = 0; i < 4; i++)
+    expect(Math.hypot(after[i]!.x - before[i]!.x, after[i]!.z - before[i]!.z)).toBeGreaterThan(0.2);
+  // + on the third controller (a single Joy-Con) pauses.
+  for (let i = 0; i < 4; i++) await setPad(i, (p) => (p.axes[1] = 0));
+  await setPad(2, (p) => (p.buttons[9]!.pressed = true));
+  await page.waitForFunction(() => window.__pickleball!.paused());
+  // Still holding +: the pause menu must not take the same press as "resume".
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.__pickleball!.paused())).toBe(true);
+  // Let go and press again: resumes.
+  await setPad(2, (p) => (p.buttons[9]!.pressed = false));
+  await page.waitForTimeout(300);
+  await setPad(2, (p) => (p.buttons[9]!.pressed = true));
+  await page.waitForFunction(() => !window.__pickleball!.paused());
+});

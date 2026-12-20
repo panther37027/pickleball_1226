@@ -1,0 +1,171 @@
+import { describe, expect, it } from 'vitest';
+import { AIController } from '../../src/sim/ai';
+import { COURT, HALF_LENGTH, HALF_WIDTH } from '../../src/sim/court';
+import {
+  type Actions,
+  Game,
+  type GameEvent,
+  IDEAL_CONTACT,
+  NO_ACTIONS,
+  aimFromMove,
+  gradeFor,
+  shotFor,
+} from '../../src/sim/game';
+import { createRng } from '../../src/sim/rng';
+import { rallyTarget } from '../../src/sim/shots';
+import { isFiniteVec } from '../../src/sim/vec';
+
+/** Run until the match is over (or a time limit), collecting every event and checking invariants each step. */
+function play(game: Game, maxSeconds = 1500, drive?: (g: Game) => (Actions | undefined)[]) {
+  const events: GameEvent[] = [];
+  const steps = Math.round(maxSeconds * 120);
+  for (let i = 0; i < steps && game.phase !== 'over'; i++) {
+    game.step(drive ? drive(game) : []);
+    events.push(...game.events);
+    if (i % 30 === 0) {
+      expect(isFiniteVec(game.ball.p) && isFiniteVec(game.ball.v)).toBe(true);
+      for (const p of game.players) {
+        const s = game.sideOf(p.id) === 'near' ? 1 : -1;
+        expect(p.pos.z * s).toBeGreaterThan(0); // never crosses the net
+        expect(Math.abs(p.pos.x)).toBeLessThanOrEqual(HALF_WIDTH + 2.5 + 1e-9);
+        expect(Math.abs(p.pos.z)).toBeLessThanOrEqual(HALF_LENGTH + 3.5 + 1e-9);
+      }
+    }
+  }
+  const faults = events.flatMap((e) =>
+    e.type === 'rule' && e.event.type === 'fault' ? [e.event.reason] : [],
+  );
+  return { events, faults };
+}
+
+describe('game', () => {
+  it('GAME-01 a CPU-vs-CPU singles game plays to a legal finish', () => {
+    const game = new Game({
+      slots: [
+        { kind: 'cpu', difficulty: 'medium' },
+        { kind: 'cpu', difficulty: 'medium' },
+      ],
+      seed: 3,
+    });
+    const { faults } = play(game);
+    expect(game.phase).toBe('over');
+    const [a, b] = game.match.state.score;
+    expect(Math.max(a, b)).toBeGreaterThanOrEqual(11);
+    expect(Math.abs(a - b)).toBeGreaterThanOrEqual(2);
+    // The CPU follows the rules it can control.
+    for (const r of ['twoBounceRule', 'kitchenVolley', 'hitTwice', 'wrongServer'])
+      expect(faults).not.toContain(r);
+  }, 60_000);
+
+  it('GAME-02 the same seed plays the same game', () => {
+    const run = () => {
+      const g = new Game({
+        slots: [
+          { kind: 'cpu', difficulty: 'hard' },
+          { kind: 'cpu', difficulty: 'easy' },
+        ],
+        seed: 9,
+      });
+      for (let i = 0; i < 120 * 60; i++) g.step();
+      return [g.t, g.shotId, ...g.match.state.score, g.ball.p.x, g.ball.p.z];
+    };
+    expect(run()).toEqual(run());
+  });
+
+  it('GAME-03 a human serves by pressing a shot key', () => {
+    const game = new Game({
+      slots: [{ kind: 'human' }, { kind: 'cpu', difficulty: 'medium' }],
+      seed: 1,
+    });
+    expect(game.waitingServer()).toBe(0);
+    for (let i = 0; i < 60; i++) game.step();
+    expect(game.phase).toBe('preServe'); // waits for the human
+    game.step([{ ...NO_ACTIONS, drive: true }]);
+    expect(game.phase).toBe('inPlay');
+    expect(game.events.some((e) => e.type === 'paddle' && e.shot === 'serveDeep')).toBe(true);
+  });
+
+  it('GAME-04 a human slot driven by actions plays a full game (same pipeline as the keyboard)', () => {
+    const game = new Game({
+      slots: [{ kind: 'human' }, { kind: 'cpu', difficulty: 'medium' }],
+      seed: 4,
+    });
+    const pilot = new AIController(0, 'medium', createRng(77));
+    const { events } = play(game, 1500, (g) => [pilot.decide(g, g.players[0]!)]);
+    expect(game.phase).toBe('over');
+    expect(events.filter((e) => e.type === 'paddle' && e.player === 0).length).toBeGreaterThan(20);
+  }, 60_000);
+
+  it('GAME-05 an idle human loses the rally', () => {
+    const game = new Game({
+      slots: [{ kind: 'cpu', difficulty: 'medium' }, { kind: 'human' }],
+      seed: 2,
+    });
+    let fault: GameEvent | undefined;
+    for (let i = 0; i < 120 * 10 && !fault; i++) {
+      game.step();
+      fault = game.events.find((e) => e.type === 'rule' && e.event.type === 'fault');
+    }
+    expect(fault).toBeDefined();
+    if (fault?.type === 'rule' && fault.event.type === 'fault') {
+      // Either the serve was a fault, or the idle human failed to return it.
+      expect(fault.event.team === 1 || fault.event.reason.startsWith('serve')).toBe(true);
+    }
+  });
+
+  it('GAME-06 a doubles game with four CPUs plays to a finish without partners colliding on a ball', () => {
+    const cpu = { kind: 'cpu' as const, difficulty: 'medium' as const };
+    const game = new Game({ slots: [cpu, cpu, cpu, cpu], seed: 6 });
+    const { faults } = play(game, 2500);
+    expect(game.phase).toBe('over');
+    expect(faults).not.toContain('hitTwice');
+  }, 90_000);
+});
+
+describe('movement assist', () => {
+  it('GAME-10 with assist on, a human who is not steering still heads for the ball; with it off they stand still', () => {
+    const moved = (assist: boolean) => {
+      const game = new Game({
+        slots: [{ kind: 'cpu', difficulty: 'medium' }, { kind: 'human' }],
+        seed: 8,
+        movementAssist: assist,
+      });
+      const start = { ...game.players[1]!.pos };
+      for (let i = 0; i < 120 * 2.2; i++) game.step();
+      const p = game.players[1]!.pos;
+      return Math.hypot(p.x - start.x, p.z - start.z);
+    };
+    expect(moved(true)).toBeGreaterThan(0.2);
+    expect(moved(false)).toBe(0);
+  });
+});
+
+describe('swing timing, shot choice and aim', () => {
+  it('GAME-07 timing grades around the ideal contact point', () => {
+    expect(gradeFor(IDEAL_CONTACT)).toBe('perfect');
+    expect(gradeFor(IDEAL_CONTACT + 0.05)).toBe('good');
+    expect(gradeFor(IDEAL_CONTACT - 0.05)).toBe('good');
+    expect(gradeFor(IDEAL_CONTACT + 0.1)).toBe('early'); // ball arrived late in the swing: swung early
+    expect(gradeFor(IDEAL_CONTACT - 0.1)).toBe('late');
+  });
+
+  it('GAME-08 buttons become the right shot in context (SHT-08)', () => {
+    const K = COURT.kitchenDepth;
+    expect(shotFor('dink', K + 0.3, 0.5)).toBe('dink');
+    expect(shotFor('dink', HALF_LENGTH - 0.5, 0.6)).toBe('drop');
+    expect(shotFor('drive', HALF_LENGTH - 0.5, 0.9)).toBe('drive');
+    expect(shotFor('drive', K + 0.5, 0.9)).toBe('speedup');
+    expect(shotFor('drive', K + 1.5, 2.2)).toBe('smash');
+    expect(shotFor('lob', K + 0.5, 0.8)).toBe('lob');
+  });
+
+  it('GAME-09 holding a direction aims the same way from both ends', () => {
+    // "Toward the net" (near: -z, far: +z) means deeper; each player's right is their own right.
+    expect(aimFromMove('near', { x: 0, z: -1 }).forward).toBe(1);
+    expect(aimFromMove('far', { x: 0, z: 1 }).forward).toBe(1);
+    const nearRight = rallyTarget('near', 'drive', aimFromMove('near', { x: 1, z: 0 }));
+    const farRight = rallyTarget('far', 'drive', aimFromMove('far', { x: -1, z: 0 }));
+    expect(nearRight.x).toBeGreaterThan(0);
+    expect(farRight.x).toBeLessThan(0);
+  });
+});

@@ -1,0 +1,309 @@
+# pickleball_1226 — Test Plan and QA Checklist
+
+Use this file during development and for every update or release.
+Automated tests are listed with IDs (e.g. `RUL-07`). Each ID becomes a named Vitest/Playwright test, so failures trace back here.
+
+---
+
+## 1. Strategy
+
+| Layer           | Tool                                                       | What it covers                                                                                      | When it runs                                     |
+| --------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| Unit            | Vitest                                                     | `src/sim/**` (physics, shots, rules, scoring, AI decisions), input mapping, venue config validation | Every save (`test:watch`), every push (CI)       |
+| Simulation soak | Vitest (long-running, seeded)                              | Thousands of AI-vs-AI points checking invariants                                                    | CI on `main` and nightly; locally before release |
+| End-to-end      | Playwright (Chromium in CI; Firefox/WebKit before release) | Boots the real build, drives menus/keys, reads state through the test hook                          | Every push (CI)                                  |
+| Visual snapshot | Playwright screenshots                                     | Each venue/camera renders as expected (tolerance threshold)                                         | CI; update baselines on intentional art changes  |
+| Performance     | Playwright + in-game FPS counter / CDP metrics             | FPS, frame time, load size, memory                                                                  | Before release                                   |
+| Manual QA       | This checklist                                             | Feel, fun, audio, visuals, devices, edge cases                                                      | Before each release / significant update         |
+
+**Key principle:** game logic lives in the pure, deterministic `src/sim` layer. Most behavior is tested headlessly, fast and without a browser, by feeding inputs and asserting on state and events.
+
+**Test hook** (dev/test builds only): `window.__pickleball` with `setSeed(n)`, `getState()`, `step(n)`, `setInputs(slot, actions)`, `startMatch(config)`, `events()`.
+
+---
+
+## 2. Automated Test Specifications
+
+### 2.1 Court geometry — `tests/unit/court.test.ts`
+
+- `CRT-01` Court dimensions equal 6.096 × 13.411 m; kitchen depth 2.134 m each side
+- `CRT-02` Point on the sideline/baseline counts as **in**
+- `CRT-03` Point 1 mm outside the line counts as **out**
+- `CRT-04` Serve landing on the kitchen line is **short** (fault)
+- `CRT-05` Serve landing on the centerline / sideline / baseline of the correct box is **in**
+- `CRT-06` Correct diagonal service box returned for server at right/left on each end
+- `CRT-07` Net height: 0.914 m at the posts, 0.864 m at center, monotonic in between
+
+### 2.2 Ball physics — `tests/unit/ball.test.ts`
+
+- `BAL-01` Drop from 78 in (1.98 m) onto the court rebounds to 30–34 in (0.76–0.86 m)
+- `BAL-02` With drag off, flight matches the analytic parabola within 1 mm
+- `BAL-03` With drag on, range is shorter than the drag-free range for the same launch
+- `BAL-04` Ball never passes through the floor at any timestep (high-speed drop, 40 m/s)
+- `BAL-05` Ball hitting the net below its height stops/drops on the hitter's side
+- `BAL-06` Ball clipping the net cord with enough height continues over (net-cord serve live)
+- `BAL-07` Bounce event position is accurate to within 1 cm (sub-step interpolation)
+- `BAL-08` Same seed + same inputs → bit-identical trajectory (determinism)
+- `BAL-09` Trajectory predictor's landing point matches the actual landing within 5 cm
+- `BAL-10` No NaN/Infinity across a randomized sweep of 10,000 launches
+
+### 2.3 Shot solver — `tests/unit/shots.test.ts`
+
+- `SHT-01` With zero error, each shot type lands within 10 cm of its target from 20 sampled positions
+- `SHT-02` Dink from the kitchen line lands in the opponents' kitchen and clears the net by ≤ 0.3 m
+- `SHT-03` Drive speed at launch is 15–20 m/s and net clearance ≤ 0.6 m
+- `SHT-04` Lob apex is 5–7 m and it lands within 1.5 m of the baseline
+- `SHT-05` Serve profiles always land in the correct diagonal box at zero error
+- `SHT-06` Error scatter grows from Perfect → Good → Early/Late timing
+- `SHT-07` Early timing biases the shot cross-court; late biases it down the line
+- `SHT-08` Context: Dink from mid/back court produces the drop profile; Drive on a ball above 1.8 m near the net produces a smash
+- `SHT-09` Held direction shifts the target in the expected direction for both court ends (mirroring correct)
+
+### 2.4 Rules and faults — `tests/unit/rules.test.ts`
+
+- `RUL-01` Serve into the wrong box → fault
+- `RUL-02` Serve short (kitchen/line) → fault; long → fault; wide → fault
+- `RUL-03` Net-cord serve landing in the correct box → ball in play (no let)
+- `RUL-04` Receiver volleys the serve → fault on the receiver (two-bounce rule)
+- `RUL-05` Serving team volleys the return (third shot) → fault (two-bounce rule)
+- `RUL-06` Volley on the fourth shot → legal
+- `RUL-07` Volley with a foot in the kitchen or on the kitchen line → fault
+- `RUL-08` Volley outside, then momentum carries the player into the kitchen within the window → fault
+- `RUL-09` Player steps into the kitchen to hit a **bounced** ball → legal
+- `RUL-10` Ball bounces twice on one side → fault on that side
+- `RUL-11` Ball hits a player before bouncing (even if headed out) → fault on that player
+- `RUL-12` Ball into the net → fault on the hitter
+- `RUL-13` Ball lands out → fault on the hitter
+- `RUL-14` Whiffed serve → fault
+- `RUL-15` Each fault emits exactly one `fault` event with the correct `reason`
+- `RUL-16` The wrong player serving is a fault
+- `RUL-17` The same team hitting twice in a row is a fault
+- `RUL-08b` Stepping into the kitchen after the momentum window (0.75 s) is legal
+
+### 2.5 Scoring — `tests/unit/scoring.test.ts`
+
+- `SCR-01` Singles: server serves from the right on an even score, left on odd
+- `SCR-02` Singles: receiving team wins rally → side-out, no point
+- `SCR-03` Doubles: game starts 0–0–2; first fault → side-out (not second server)
+- `SCR-04` Doubles: serving team scores → server switches sides with partner; score increments
+- `SCR-05` Doubles: server #1 faults → server #2 (partner) serves from their current side
+- `SCR-06` Doubles: server #2 faults → side-out; the receiving team's right-court player becomes server #1
+- `SCR-07` Score call string format `S–R–#` and the server's identity correct across a scripted 12-rally doubles sequence
+- `SCR-08` Game to 11 must be won by 2 (10–10 → continues; 12–10 → over)
+- `SCR-09` Game-length options 15 and 21 respected
+- `SCR-10` Rally scoring: every rally scores; either team can win game point
+- `SCR-11` Team end-switching between games (best-of-3) correct
+
+### 2.6 Player and input — `tests/unit/player.test.ts`, `input.test.ts`
+
+- `PLY-01` Player speed never exceeds max; accelerates and decelerates per constants
+- `PLY-02` Player is clamped to the allowed area (can't cross the net)
+- `PLY-03` Shot press with the ball outside the hit zone during the window → whiff (no contact)
+- `PLY-04` Timing grades assigned at the correct window boundaries
+- `INP-01` Default bindings for P1/P2 contain no duplicate codes
+- `INP-02` Rebinding to a key used by the other player is rejected or swapped
+- `INP-03` Blur clears all held keys (no stuck movement)
+- `INP-04` Gamepad deadzone: stick input below the threshold → zero movement
+- `INP-05` Reserved keys (Ctrl/Alt/Meta/Shift) cannot be bound
+
+### 2.7 AI — `tests/unit/ai.test.ts`
+
+- `AI-01` CPU serves legally ≥ 98% of the time on Medium, ≥ 99.5% on Hard (1,000 serves)
+- `AI-02` CPU moves to the kitchen after the third shot in ≥ 80% of rallies (Medium+)
+- `AI-03` Reaction delay per difficulty matches config ±1 tick
+- `AI-04` Doubles partners never both commit to the same ball (ownership exclusive)
+- `AI-05` Hard beats Easy in > 85% of 200 seeded games
+
+### 2.7b Rendering — `tests/unit/camera.test.ts`
+
+- `RND-01` Camera smoothing is frame-rate independent (two half-steps = one full step) and converges
+- `RND-02` Chase camera stays behind the near baseline, follows the player side to side, looks toward the far side
+- `RND-03` Broadcast camera sits off the sideline looking at the middle of the court
+- `RND-04` Every camera mode gives a finite pose
+
+### 2.7c Game loop — `tests/unit/game.test.ts`, `tests/unit/input.test.ts`
+
+- `GAME-01` CPU-vs-CPU singles plays to a legal finish; players never cross the net or leave the play area; the CPU never commits two-bounce, kitchen-volley, hit-twice or wrong-server faults
+- `GAME-02` Same seed → same game
+- `GAME-03` A human serves by pressing a shot key (the game waits for them)
+- `GAME-04` A human slot driven by actions plays a full game (same pipeline as the keyboard)
+- `GAME-05` An idle human loses the rally
+- `GAME-06` Four-CPU doubles plays to a finish; partners never both hit one ball
+- `GAME-07` Timing grades around the ideal contact point (early = swung too early)
+- `GAME-08` Buttons become dink/drop, drive/speed-up/smash, lob by context
+- `GAME-09` Holding a direction aims the same way from both ends
+- `GAME-10` Movement assist steers an idle human toward the ball; off = no movement
+- `INP-06` Screen "up" moves toward the net from either end; broadcast view maps sideways
+- `INP-07` Key names read naturally (V, ↑, Num 2, ;)
+- `INP-08` Switch controllers are recognised from their ids (Pro Controller, Joy-Con pair, single Joy-Con L/R; Chrome and Firefox id styles)
+- `INP-09` Button names and menu buttons follow the controller (Switch: B / Y / X, A selects, B goes back)
+
+### 2.8 Simulation soak — `tests/soak/soak.test.ts`
+
+`npm run soak` (about 2 minutes). Runs whole games: singles Medium vs Medium, Hard vs Easy with rally scoring, and four-CPU doubles, several seeds each.
+
+- `SOK-01` Every rally terminates (≤ 200 shots, ≤ 120 s sim time)
+- `SOK-02` No NaN/Infinity in any state
+- `SOK-03` Score is always valid (non-negative; server # ∈ {1,2}; game ends exactly at the win condition)
+- `SOK-04` Each point emits exactly one `pointWon` or `sideOut`
+- `SOK-05` Average rally length within design range (4–10 shots at Medium vs. Medium)
+- `SOK-06` Deterministic: re-running seed k reproduces an identical event log
+
+### 2.9 Venues and characters — `tests/unit/venues.test.ts`, `tests/unit/character.test.ts`
+
+- `VEN-01` Every venue builds with a name, a ball sound and an ambience; its animation runs
+- `VEN-02` Switching venues removes the old one
+- `VEN-03` Nothing in any venue blocks the broadcast, chase or overview camera's view of the court (built-in props and the Quaternius beach props)
+- `CHR-01` Characters run, swing (forehand, backhand, overhead) and celebrate with finite poses
+- `CHR-02` Characters face what they're looking at
+- `CHR-03` Model swings are smooth: unit-length arm directions, no jumps, through the contact pose
+- `CHR-04` Clothes are painted by bone: shirt, shorts, socks, shoes; skin elsewhere
+- `CHR-05` The paddle is real-sized and legal (~16 × 7.5 in; length ≤ 17 in; length + width ≤ 24 in)
+- `VEN-04` Every file in `public/` has an `ASSETS.md` row (`tests/unit/assets.test.ts`)
+- `AST-01` The asset manifest only names files that exist; `public/assets` stays under 3 MB
+
+### 2.9b Setup and settings — `tests/unit/setup.test.ts`
+
+- `SET-01` Default setup is you (keyboard P1) vs a Medium CPU, singles
+- `SET-02` Doubles with any mix of humans and CPUs in any position
+- `SET-03` People on both teams get the side (broadcast) camera; teammates don't
+- `SET-04` A device picked for two players is a problem; CPUs can repeat; unused positions are ignored
+- `SET-05` Scoring, game length, match length and venue carry through
+- `SET-06` Missing or broken saved settings fall back to defaults
+- `SET-07` Picking the numpad layout gives Player 2 the numpad keys
+- `SET-08` Saved player looks: valid ones are kept, broken ones fall back
+
+### 2.10 End-to-end — `tests/e2e/smoke.spec.ts`
+
+- `E2E-01` App loads with no console errors, unhandled rejections or 404s
+- `E2E-02` Opens on the title screen without rendering (power saving); renders once a match starts (non-blank pixels)
+- `E2E-03` Title → Setup → singles vs CPU by keyboard only; B serves and the CPU plays it
+- `E2E-04` Esc pauses (rendering stops) and opens the pause menu; Resume continues
+- `E2E-05` Camera button and C key cycle chase → broadcast → overview
+- `E2E-06` Two players on one keyboard: P1 + CPU vs P2 + CPU doubles, side camera, P1 serves
+- `E2E-07` Picking the same device twice shows a warning and disables Start
+- `E2E-08` A CPU-only match (fast-forwarded) ends on the results screen; Rematch starts another
+- `E2E-10` A rebound key persists across a reload
+- `E2E-11` Audio starts after the first key press
+- `E2E-12` The key test screen shows held keys and the most held at once
+- `E2E-13` Each venue loads, renders and plays without errors
+- `E2E-14` The character models load and the players use them, with no errors
+- `E2E-15` Recorded paddle sounds are ready after the first key press
+- `E2E-16` Four Switch controllers (faked): listed in setup, the server serves with B, every stick moves its own player, + pauses (and stays paused while held), a second + resumes
+
+---
+
+## 3. Manual QA Checklist (run before each release)
+
+Record build/commit, browser, OS, keyboard model, date, tester.
+
+### 3.1 Smoke
+
+- [ ] Loads from the live URL in a fresh browser profile in under 5 s on home broadband
+- [ ] No console errors; no 404s in the Network tab
+- [ ] Title music/ambience starts only after first interaction
+
+### 3.2 Gameplay feel
+
+- [ ] Serve: all three serve types land where aimed; faults happen when aiming badly
+- [ ] Dink, drive, lob are visually and audibly distinct
+- [ ] Aim with direction keys feels predictable on both ends of the court
+- [ ] Timing grades feel fair; Perfect is achievable but not trivial
+- [ ] Ball depth is readable (shadow visible on both venues and at all camera angles)
+- [ ] Kitchen and two-bounce faults trigger correctly and the call text explains why
+- [ ] CPU Easy is beatable by a novice; Hard is challenging for an experienced player
+- [ ] Rallies of 10+ shots happen naturally at the kitchen
+
+### 3.3 Rules spot checks (play these deliberately)
+
+- [ ] Volley the serve return → fault shown
+- [ ] Step in the kitchen and volley → fault
+- [ ] Serve onto the kitchen line → "Short" fault
+- [ ] Net-cord serve that lands in → play continues
+- [ ] Doubles: verify a full game's score calls and server positions against a paper scoresheet
+- [ ] 10–10 → game continues to win by 2
+
+### 3.4 Two players / devices
+
+- [ ] Both players moving diagonally + both swinging simultaneously: no dropped inputs (use the Key Test screen)
+- [ ] Laptop keyboard default layout works
+- [ ] Full-size keyboard numpad layout works (Num Lock on and off)
+- [ ] Gamepad connects mid-match; disconnect pauses the match
+- [ ] Arrow keys / Space never scroll the page
+- [ ] Ctrl/Alt/Shift are never required
+
+### 3.5 Visuals and animation
+
+- [ ] Swings connect with the ball (no paddle 30 cm away from contact)
+- [ ] No foot sliding during runs; no T-poses
+- [ ] Sideways shuffles and backpedals look natural enough (hips turn, chest stays on the ball)
+- [ ] Real Switch controllers over Bluetooth (Chrome/Edge): a Pro Controller, a Joy-Con pair and a single sideways Joy-Con each control one player; A/B work in menus; + / − pause
+- [ ] Look picker: each figure, skin, hair and hair colour shows in the next match; team shirts stay clear
+- [ ] Gym crowd sits on the bleachers (no one floating or sunk into a seat)
+- [ ] Each venue: lighting, sky, shadows look right; no z-fighting on court lines
+- [ ] Window resize and fullscreen keep the correct aspect; HUD stays readable at 1280×720 and 4K
+
+### 3.6 Audio
+
+- [ ] Each shot type has a distinct pop; bounce sounds differ by venue
+- [ ] Recorded paddle hits sound like a pickleball pop (no hiss, clicks or second hit in the clip); dinks sound softer
+- [ ] Volume sliders affect only their bus; mute persists after reload
+- [ ] Score calls are correct and well timed (or disabled cleanly)
+- [ ] No audio pile-up or clipping during fast exchanges
+
+### 3.7 Menus and flow
+
+- [ ] Every screen is reachable with keyboard only, and with gamepad only
+- [ ] Rematch keeps settings; quit to menu fully resets the match
+- [ ] Pause → options → back resumes correctly
+
+### 3.8 Accessibility
+
+- [ ] Team colors distinguishable in grayscale / colorblind simulation
+- [ ] All calls have on-screen text
+- [ ] Reduced-motion option disables camera shake and hit-stop
+
+### 3.9 Compatibility matrix
+
+| Browser          | Windows | macOS | Notes                                |
+| ---------------- | ------- | ----- | ------------------------------------ |
+| Chrome (latest)  | [ ]     | [ ]   | Primary                              |
+| Edge (latest)    | [ ]     | —     |                                      |
+| Firefox (latest) | [ ]     | [ ]   |                                      |
+| Safari (latest)  | —       | [ ]   | Check Web Audio and Gamepad behavior |
+
+---
+
+## 4. Performance Budgets
+
+- [ ] 60 FPS sustained on an integrated-GPU laptop at 1080p (gym and tropical), doubles, mid-rally
+- [ ] Frame time p95 < 20 ms on that machine
+- [ ] Initial download (JS + first venue) < 15 MB compressed; each extra venue < 10 MB
+- [ ] JS bundle < 1 MB gzipped (excluding assets)
+- [ ] No memory growth > 50 MB over 10 consecutive matches (no leaks on venue switch / rematch)
+
+---
+
+## 5. Regression Process for Updates
+
+1. Every PR: CI must pass (lint, typecheck, unit, build, e2e).
+2. Any change to `src/sim/rules.ts` or scoring: update or add a test ID here first, then change the code.
+3. Any change to physics or shot constants: rerun the soak (`npm run soak`) and compare average rally length and fault rates against the last release (keep `tests/soak/baseline.json`).
+4. Art changes: review snapshot diffs; update baselines intentionally (`npx playwright test --update-snapshots`).
+5. Before a tagged release: full manual checklist §3 plus performance §4.
+
+---
+
+## 6. Bug Report Template (GitHub Issue)
+
+```
+Title: [area] short description
+Build/commit:            Live URL or local:
+Browser/OS:              Input device:
+Mode: singles/doubles    Slots: P1 human, P2 CPU-Med, ...
+Venue:                   Seed (from pause menu → debug):
+Steps to reproduce:
+Expected:
+Actual:
+Screenshot/video:
+```

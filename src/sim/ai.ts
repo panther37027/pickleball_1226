@@ -1,0 +1,291 @@
+/**
+ * CPU player. Reads the game like a human would (with a reaction delay),
+ * predicts where the ball will be, runs there, and times its swing. It uses
+ * exactly the same Actions as a human, so it can't do anything a person can't.
+ */
+import { COURT, HALF_LENGTH, HALF_WIDTH, type Side, sideOf, sideSign } from './court';
+import type { Actions, BallSample, Game, PlayerSim, ShotButton } from './game';
+import { CPU_SERVE_DELAY, IDEAL_CONTACT, PLAYER_MAX_SPEED } from './game';
+import type { Rng } from './rng';
+import type { TimingGrade } from './shots';
+
+export type Difficulty = 'easy' | 'medium' | 'hard';
+export const DIFFICULTIES: readonly Difficulty[] = ['easy', 'medium', 'hard'];
+
+export interface AIParams {
+  /** Seconds after the opponent's hit before reacting. */
+  reaction: number;
+  /** Fraction of full running speed. */
+  speed: number;
+  /** Std dev of swing timing, s. */
+  timingSigma: number;
+  /** Shot error multiplier (1 = same as a human). */
+  errorScale: number;
+  /** 0..1: how often it goes for attacking shots. */
+  aggression: number;
+}
+
+export const AI_LEVELS: Readonly<Record<Difficulty, AIParams>> = {
+  easy: { reaction: 0.34, speed: 0.78, timingSigma: 0.055, errorScale: 1.6, aggression: 0.25 },
+  medium: { reaction: 0.24, speed: 0.88, timingSigma: 0.04, errorScale: 1.15, aggression: 0.45 },
+  hard: { reaction: 0.13, speed: 1.0, timingSigma: 0.022, errorScale: 0.7, aggression: 0.65 },
+};
+
+interface Plan {
+  shotId: number;
+  /** Where to stand at contact. */
+  feet: { x: number; z: number };
+  /** Predicted contact time. */
+  contactT: number;
+  /** When to start the swing. */
+  pressAt: number;
+  button: ShotButton;
+  aim: { right: number; forward: number };
+  pressed: boolean;
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+export class AIController {
+  readonly params: AIParams;
+  private plan: Plan | null = null;
+  private serveDelay: number;
+  private noPlanFor = -1;
+
+  constructor(
+    readonly player: number,
+    readonly level: Difficulty,
+    private rng: Rng,
+  ) {
+    this.params = AI_LEVELS[level];
+    this.serveDelay = CPU_SERVE_DELAY;
+  }
+
+  get errorScale(): number {
+    return this.params.errorScale;
+  }
+  get speedFactor(): number {
+    return this.params.speed;
+  }
+
+  serveGrade(): TimingGrade {
+    const r = this.rng.next();
+    const perfect = this.level === 'hard' ? 0.6 : this.level === 'medium' ? 0.4 : 0.2;
+    return r < perfect ? 'perfect' : 'good';
+  }
+
+  decide(game: Game, me: PlayerSim): Actions {
+    const side = game.sideOf(me.id);
+    const none: Actions = { move: { x: 0, z: 0 }, dink: false, drive: false, lob: false };
+
+    if (game.phase === 'preServe') {
+      this.plan = null;
+      if (game.waitingServer() === me.id && game.preServeTime >= this.serveDelay) {
+        this.serveDelay = CPU_SERVE_DELAY + this.rng.range(0, 0.6);
+        const r = this.rng.next();
+        const button: ShotButton = r < 0.65 ? 'drive' : r < 0.85 ? 'dink' : 'lob';
+        const aim = { right: this.rng.range(-0.7, 0.7), forward: this.rng.range(-0.6, 0.6) };
+        return {
+          move: this.worldFromAim(side, aim),
+          dink: button === 'dink',
+          drive: button === 'drive',
+          lob: button === 'lob',
+        };
+      }
+      return none;
+    }
+    if (game.phase !== 'inPlay') return this.moveToward(me, this.homeSpot(game, me, side), 0.6);
+
+    const rally = game.match.rally();
+    const incoming = rally.hitterTeam !== null && rally.hitterTeam !== me.team;
+
+    if (!incoming) {
+      this.plan = null;
+      return this.moveToward(me, this.homeSpot(game, me, side), 1);
+    }
+
+    // React only after the reaction delay.
+    const hitT = game.lastHit?.t ?? 0;
+    if (game.t < hitT + this.params.reaction) {
+      return this.moveToward(me, this.homeSpot(game, me, side), 0.5);
+    }
+
+    if (!this.plan || this.plan.shotId !== game.shotId) {
+      if (this.noPlanFor !== game.shotId) {
+        this.plan = this.makePlan(game, me, side);
+        if (!this.plan) this.noPlanFor = game.shotId;
+      }
+    }
+    const plan = this.plan;
+    if (!plan || plan.shotId !== game.shotId)
+      return this.moveToward(me, this.homeSpot(game, me, side), 0.8);
+
+    // Doubles: only one partner goes for the ball.
+    const partner = game.partnerOf(me.id);
+    if (partner && !this.isMine(game, me, partner, plan)) {
+      return this.moveToward(me, this.homeSpot(game, me, side), 1);
+    }
+
+    if (!plan.pressed && game.t >= plan.pressAt) {
+      plan.pressed = true;
+      return {
+        move: this.worldFromAim(side, plan.aim),
+        dink: plan.button === 'dink',
+        drive: plan.button === 'drive',
+        lob: plan.button === 'lob',
+      };
+    }
+    // Hold the aim through the contact window so the shot goes where intended.
+    if (plan.pressed && game.t <= plan.contactT + 0.1) {
+      return { move: this.worldFromAim(side, plan.aim), dink: false, drive: false, lob: false };
+    }
+    return this.moveToward(me, plan.feet, 1);
+  }
+
+  /** Pick a contact point on the ball's predicted path that we can reach in time. */
+  private makePlan(game: Game, me: PlayerSim, side: Side): Plan | null {
+    const rally = game.match.rally();
+    const mustBounce = rally.shotsMade < 3;
+    const samples = game.predict();
+    const s = sideSign(side);
+    const speed = PLAYER_MAX_SPEED * this.params.speed;
+    let best: { sample: BallSample; feet: { x: number; z: number } } | null = null;
+    let fallback: { sample: BallSample; feet: { x: number; z: number }; late: number } | null =
+      null;
+
+    for (let i = 0; i < samples.length; i += 2) {
+      const smp = samples[i]!;
+      if (sideOf(smp.p.z) !== side) continue;
+      if (smp.bounces >= 2) break;
+      const bounced = smp.bounces >= 1;
+      if (!bounced && mustBounce) continue;
+      const y = smp.p.y;
+      if (bounced) {
+        // Take it near the top of the bounce, at a comfortable height.
+        if (y < 0.3 || y > 1.5 || smp.v.y > 0.6) continue;
+      } else {
+        // Volley: only from outside the kitchen, between knee and head height.
+        if (y < 0.45 || y > 2.4) continue;
+        if (Math.abs(smp.p.z) < COURT.kitchenDepth + 0.2) continue;
+      }
+      // Stand a little behind and to the forehand side of the ball.
+      // Arm plus paddle: the ball should pass about 0.65 m to the forehand side.
+      const feet = {
+        x: clamp(smp.p.x - 0.65 * s, -HALF_WIDTH - 2, HALF_WIDTH + 2),
+        z: smp.p.z + 0.15 * s,
+      };
+      if (Math.abs(feet.z) < 0.4) continue;
+      const dist = Math.hypot(feet.x - me.pos.x, feet.z - me.pos.z);
+      const need = dist / speed + 0.08;
+      const have = smp.t - game.t;
+      if (have >= need) {
+        best = { sample: smp, feet };
+        break;
+      }
+      const late = need - have;
+      if (!fallback || late < fallback.late) fallback = { sample: smp, feet, late };
+    }
+    const pick = best ?? fallback;
+    if (!pick) return null;
+
+    const button = this.chooseShot(game, me, side, pick.sample);
+    const aim = this.chooseAim(game, me, button);
+    const pressAt = pick.sample.t - IDEAL_CONTACT + this.rng.gaussian(this.params.timingSigma);
+    return {
+      shotId: game.shotId,
+      feet: pick.feet,
+      contactT: pick.sample.t,
+      pressAt,
+      button,
+      aim,
+      pressed: false,
+    };
+  }
+
+  private chooseShot(game: Game, me: PlayerSim, side: Side, smp: BallSample): ShotButton {
+    const rally = game.match.rally();
+    const r = this.rng.next();
+    const agg = this.params.aggression;
+    const depth = Math.abs(smp.p.z);
+    const opp = game.opponentsOf(me.id);
+    const oppAtNet =
+      opp.reduce((a, o) => a + Math.abs(o.pos.z), 0) / Math.max(1, opp.length) <
+      COURT.kitchenDepth + 1.6;
+
+    if (smp.p.y > 1.8 && depth < COURT.kitchenDepth + 3) return 'drive'; // smash
+    if (rally.shotsMade === 1) return r < 0.7 ? 'drive' : r < 0.85 ? 'dink' : 'lob'; // return of serve: deep
+    if (rally.shotsMade === 2)
+      return oppAtNet ? (r < 0.75 - agg * 0.3 ? 'dink' : 'drive') : r < 0.35 ? 'dink' : 'drive';
+    if (depth < COURT.kitchenDepth + 1.4) {
+      if (smp.p.y > 1.2 && r < 0.4 + agg * 0.4) return 'drive'; // speed-up on a high ball
+      return r < 0.9 - agg * 0.15 ? 'dink' : r < 0.97 ? 'drive' : 'lob';
+    }
+    if (oppAtNet) return r < 0.55 ? 'dink' : r < 0.9 ? 'drive' : 'lob';
+    void side;
+    return r < 0.3 ? 'dink' : r < 0.85 ? 'drive' : 'lob';
+  }
+
+  /** Aim away from the nearest opponent, with some variety. */
+  private chooseAim(
+    game: Game,
+    me: PlayerSim,
+    button: ShotButton,
+  ): { right: number; forward: number } {
+    const side = game.sideOf(me.id);
+    const s = sideSign(side);
+    const opp = game.opponentsOf(me.id);
+    // Opponent x in my "right" frame (my right is +x for near, -x for far).
+    const oppRight = opp.length ? opp.reduce((a, o) => a + o.pos.x * s, 0) / opp.length : 0;
+    const away = clamp(-oppRight / HALF_WIDTH, -1, 1);
+    const right = clamp(away * 0.6 + this.rng.range(-0.5, 0.5), -0.9, 0.9);
+    const forward = button === 'dink' ? this.rng.range(-0.6, 0.4) : this.rng.range(-0.4, 0.6);
+    return { right, forward };
+  }
+
+  /** Doubles: the partner closer to the contact point takes it; ties go to whoever it's in front of. */
+  private isMine(game: Game, me: PlayerSim, partner: PlayerSim, plan: Plan): boolean {
+    const mine = Math.hypot(plan.feet.x - me.pos.x, plan.feet.z - me.pos.z);
+    const theirs = Math.hypot(plan.feet.x - partner.pos.x, plan.feet.z - partner.pos.z);
+    if (Math.abs(mine - theirs) > 0.25) return mine < theirs;
+    void game;
+    return me.id < partner.id;
+  }
+
+  /** Where to wait: at the kitchen once the third shot is past, otherwise near the baseline. */
+  private homeSpot(game: Game, me: PlayerSim, side: Side): { x: number; z: number } {
+    const s = sideSign(side);
+    const rally = game.match.rally();
+    const partner = game.partnerOf(me.id);
+    let x = 0;
+    if (partner) {
+      // Split the court with the partner: stay on my half.
+      const myRight = me.pos.x * s >= partner.pos.x * s;
+      x = (myRight ? 1.5 : -1.5) * s;
+    } else if (game.ballLive) {
+      x = clamp(game.ball.p.x * 0.4, -1.5, 1.5);
+    }
+    const servingTeam = game.match.state.servingTeam;
+    const forward = rally.shotsMade >= 3 || (me.team !== servingTeam && rally.shotsMade >= 2);
+    const depth = forward ? COURT.kitchenDepth + 0.35 : HALF_LENGTH - 0.6;
+    return { x, z: s * depth };
+  }
+
+  private moveToward(me: PlayerSim, spot: { x: number; z: number }, urgency: number): Actions {
+    const dx = spot.x - me.pos.x;
+    const dz = spot.z - me.pos.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.05) return { move: { x: 0, z: 0 }, dink: false, drive: false, lob: false };
+    // Ease off as we arrive so we don't overshoot.
+    const k = Math.min(1, d / 0.6) * urgency;
+    return { move: { x: (dx / d) * k, z: (dz / d) * k }, dink: false, drive: false, lob: false };
+  }
+
+  /** World-space move vector that reads as this aim (see aimFromMove). */
+  private worldFromAim(
+    side: Side,
+    aim: { right: number; forward: number },
+  ): { x: number; z: number } {
+    const s = sideSign(side);
+    return { x: aim.right * s, z: -aim.forward * s };
+  }
+}

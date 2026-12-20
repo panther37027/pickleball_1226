@@ -1,0 +1,820 @@
+/**
+ * Menu screens drawn as HTML over the 3D view: title, match setup, pause, results,
+ * options (controls, sound, gameplay), key test and how to play.
+ * Everything is reachable with the keyboard alone (Tab / arrows / Enter / Esc)
+ * and with a gamepad alone (D-pad; A = select, B = back on Xbox pads, the other way round on Switch controllers).
+ */
+import {
+  BIND_ACTIONS,
+  BIND_LABELS,
+  type Binding,
+  bindingProblems,
+  keyName,
+  RESERVED_CODES,
+} from '../input/bindings';
+import type { PadInfo } from '../input/devices';
+import { CAMERA_LABELS, CAMERA_MODES, type CameraMode } from '../render/cameraMath';
+import {
+  type LookChoice,
+  type P2Layout,
+  type Settings,
+  defaultSettings,
+  p2KeysFor,
+} from './settings';
+import {
+  type SetupChoices,
+  type SlotChoice,
+  DEFAULT_SETUP,
+  SLOT_CHOICES,
+  VENUE_CHOICES,
+  positions,
+  setupProblems,
+} from './setup';
+
+const LOOK_BODIES = [
+  { value: 'male', label: 'Male' },
+  { value: 'female', label: 'Female' },
+] as const;
+const LOOK_TONES = [
+  { value: 'light', label: 'Lighter' },
+  { value: 'dark', label: 'Darker' },
+] as const;
+const LOOK_HAIR = [
+  { value: 0, label: 'Short' },
+  { value: 1, label: 'Buzzed' },
+  { value: 2, label: 'Long' },
+  { value: 3, label: 'Buns' },
+  { value: -1, label: 'None' },
+];
+const LOOK_HAIR_COLORS = [
+  { value: 0, label: 'Dark brown' },
+  { value: 1, label: 'Brown' },
+  { value: 2, label: 'Blond' },
+  { value: 3, label: 'Black' },
+  { value: 4, label: 'Auburn' },
+];
+
+export type ScreenId = 'title' | 'setup' | 'pause' | 'results' | 'options' | 'keytest' | 'help';
+
+export interface MenuCallbacks {
+  start(choices: SetupChoices): void;
+  resume(): void;
+  restart(): void;
+  quitToTitle(): void;
+  settingsChanged(s: Settings): void;
+  click(): void;
+  /** Connected controllers, for the setup screen. */
+  pads?(): PadInfo[];
+}
+
+export interface ResultsInfo {
+  headline: string;
+  detail: string;
+}
+
+type Attrs = Record<string, string | boolean | number | ((e: Event) => void)>;
+function h(
+  tag: string,
+  attrs: Attrs = {},
+  ...children: (Node | string | null | undefined)[]
+): HTMLElement {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (typeof v === 'function') el.addEventListener(k.replace(/^on/, ''), v);
+    else if (typeof v === 'boolean') {
+      if (v) el.setAttribute(k, '');
+    } else el.setAttribute(k, String(v));
+  }
+  for (const c of children) if (c !== null && c !== undefined) el.append(c);
+  return el;
+}
+
+const SLOT_NAMES_SINGLES = ['Orange', 'Purple'];
+const SLOT_NAMES_DOUBLES = [
+  'Orange · player 1',
+  'Orange · player 2',
+  'Purple · player 1',
+  'Purple · player 2',
+];
+
+export class Menus {
+  readonly root: HTMLElement;
+  current: ScreenId | null = null;
+  /** True while waiting for a key to bind: the game must ignore key presses. */
+  capturing = false;
+  setup: SetupChoices;
+  private history: ScreenId[] = [];
+  private results: ResultsInfo = { headline: '', detail: '' };
+  private keytestHeld = new Set<string>();
+  private keytestPeak = 0;
+  private keytestList: HTMLElement | null = null;
+
+  constructor(
+    host: HTMLElement,
+    public settings: Settings,
+    private cb: MenuCallbacks,
+  ) {
+    this.root = h('div', { id: 'menus', role: 'dialog', 'aria-modal': 'true' });
+    host.append(this.root);
+    this.setup = { ...DEFAULT_SETUP, slots: [...DEFAULT_SETUP.slots] };
+    this.root.addEventListener('keydown', (e) => this.arrowNav(e));
+  }
+
+  get visible(): boolean {
+    return this.current !== null;
+  }
+
+  show(screen: ScreenId, push = true): void {
+    if (push && this.current && this.current !== screen) this.history.push(this.current);
+    this.current = screen;
+    this.root.hidden = false;
+    this.root.replaceChildren(this.build(screen));
+    document.body.classList.add('menu-open');
+    const first =
+      this.root.querySelector<HTMLElement>('[data-autofocus]') ??
+      this.root.querySelector<HTMLElement>('button, select, input');
+    first?.focus();
+  }
+
+  hide(): void {
+    this.current = null;
+    this.history = [];
+    this.root.hidden = true;
+    this.root.replaceChildren();
+    document.body.classList.remove('menu-open');
+  }
+
+  /** Esc / gamepad B. Returns false when there's nowhere to go back to. */
+  back(): boolean {
+    if (this.capturing) return true;
+    if (this.current === 'pause') {
+      this.cb.resume();
+      return true;
+    }
+    const prev = this.history.pop();
+    if (!prev) return false;
+    this.show(prev, false);
+    return true;
+  }
+
+  showResults(info: ResultsInfo): void {
+    this.results = info;
+    this.history = [];
+    this.show('results', false);
+  }
+
+  /** Feed key events in for the key-test screen. */
+  keyEvent(code: string, down: boolean): void {
+    if (this.current !== 'keytest') return;
+    if (down) this.keytestHeld.add(code);
+    else this.keytestHeld.delete(code);
+    this.keytestPeak = Math.max(this.keytestPeak, this.keytestHeld.size);
+    this.renderKeytest();
+  }
+
+  /** Gamepad navigation: move focus, select, back. */
+  padNav(dir: 'up' | 'down' | 'left' | 'right' | 'select' | 'back'): void {
+    if (!this.visible) return;
+    if (dir === 'back') {
+      this.back();
+      return;
+    }
+    const active = document.activeElement as HTMLElement | null;
+    if (dir === 'select') {
+      active?.click();
+      return;
+    }
+    if ((dir === 'left' || dir === 'right') && active instanceof HTMLSelectElement) {
+      const n = active.options.length;
+      active.selectedIndex = (active.selectedIndex + (dir === 'right' ? 1 : n - 1)) % n;
+      active.dispatchEvent(new Event('change', { bubbles: true }));
+      return;
+    }
+    if (
+      (dir === 'left' || dir === 'right') &&
+      active instanceof HTMLInputElement &&
+      active.type === 'range'
+    ) {
+      active.value = String(Number(active.value) + (dir === 'right' ? 0.1 : -0.1));
+      active.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
+    this.moveFocus(dir === 'up' || dir === 'left' ? -1 : 1);
+  }
+
+  private moveFocus(delta: number): void {
+    const items = [
+      ...this.root.querySelectorAll<HTMLElement>('button:not([disabled]), select, input'),
+    ];
+    if (!items.length) return;
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    items[(i + delta + items.length) % items.length]!.focus();
+  }
+
+  private arrowNav(e: KeyboardEvent): void {
+    if (this.capturing) return;
+    const t = e.target as HTMLElement;
+    if (t instanceof HTMLSelectElement || (t instanceof HTMLInputElement && t.type === 'range'))
+      return;
+    if (e.key === 'ArrowDown') {
+      this.moveFocus(1);
+      e.preventDefault();
+    } else if (e.key === 'ArrowUp') {
+      this.moveFocus(-1);
+      e.preventDefault();
+    }
+  }
+
+  private save(): void {
+    this.cb.settingsChanged(this.settings);
+  }
+
+  // ---------- Screens ----------
+
+  private build(screen: ScreenId): HTMLElement {
+    switch (screen) {
+      case 'title':
+        return this.titleScreen();
+      case 'setup':
+        return this.setupScreen();
+      case 'pause':
+        return this.panel(
+          'Paused',
+          null,
+          this.btn('Resume', () => this.cb.resume(), true),
+          this.btn('Restart match', () => this.cb.restart()),
+          this.btn('Options', () => this.show('options')),
+          this.btn('How to play', () => this.show('help')),
+          this.btn('Quit to title', () => this.cb.quitToTitle()),
+        );
+      case 'results':
+        return this.panel(
+          this.results.headline,
+          h('p', { class: 'lead' }, this.results.detail),
+          this.btn('Rematch', () => this.cb.restart(), true),
+          this.btn('Change setup', () => this.show('setup')),
+          this.btn('Title', () => this.cb.quitToTitle()),
+        );
+      case 'options':
+        return this.optionsScreen();
+      case 'keytest':
+        return this.keytestScreen();
+      case 'help':
+        return this.helpScreen();
+    }
+  }
+
+  private btn(label: string, onClick: () => void, autofocus = false, cls = ''): HTMLElement {
+    return h(
+      'button',
+      {
+        type: 'button',
+        class: cls,
+        'data-autofocus': autofocus,
+        onclick: () => {
+          this.cb.click();
+          onClick();
+        },
+      },
+      label,
+    );
+  }
+
+  private panel(title: string, intro: Node | null, ...body: (Node | null)[]): HTMLElement {
+    return h(
+      'div',
+      { class: 'panel' },
+      h('h2', {}, title),
+      intro,
+      h('div', { class: 'stack' }, ...body),
+    );
+  }
+
+  private titleScreen(): HTMLElement {
+    return h(
+      'div',
+      { class: 'panel title' },
+      h('h1', {}, 'Pickleball 1226'),
+      h('p', { class: 'lead' }, 'Singles or doubles, against friends or the computer.'),
+      h(
+        'div',
+        { class: 'stack' },
+        this.btn('Play', () => this.show('setup'), true, 'primary'),
+        this.btn('How to play', () => this.show('help')),
+        this.btn('Options', () => this.show('options')),
+      ),
+    );
+  }
+
+  private select<T extends string | number>(
+    label: string,
+    value: T,
+    options: readonly { value: T; label: string }[],
+    onChange: (v: T) => void,
+  ): HTMLElement {
+    const sel = h('select', {
+      onchange: (e: Event) => {
+        const raw = (e.target as HTMLSelectElement).value;
+        const opt = options.find((o) => String(o.value) === raw);
+        if (opt) onChange(opt.value);
+      },
+    }) as HTMLSelectElement;
+    for (const o of options)
+      sel.append(h('option', { value: String(o.value), selected: o.value === value }, o.label));
+    return h('label', { class: 'field' }, h('span', {}, label), sel);
+  }
+
+  private toggle(label: string, value: boolean, onChange: (v: boolean) => void): HTMLElement {
+    const box = h('input', {
+      type: 'checkbox',
+      checked: value,
+      onchange: (e: Event) => onChange((e.target as HTMLInputElement).checked),
+    });
+    return h('label', { class: 'field check' }, box, h('span', {}, label));
+  }
+
+  private setupScreen(): HTMLElement {
+    const c = this.setup;
+    const rerender = () => this.show('setup', false);
+    const format = h(
+      'div',
+      { class: 'segmented', role: 'radiogroup', 'aria-label': 'Format' },
+      ...(['singles', 'doubles'] as const).map((f) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            role: 'radio',
+            'aria-checked': String(c.format === f),
+            'data-autofocus': c.format === f,
+            onclick: () => {
+              this.cb.click();
+              c.format = f;
+              rerender();
+            },
+          },
+          f === 'singles' ? 'Singles (1 v 1)' : 'Doubles (2 v 2)',
+        ),
+      ),
+    );
+    const names = c.format === 'singles' ? SLOT_NAMES_SINGLES : SLOT_NAMES_DOUBLES;
+    const slotIndex = (i: number) => (c.format === 'singles' ? i : i);
+    // Gamepad options show what's connected ("Gamepad 2 · Joy-Con pair").
+    const pads = this.cb.pads?.() ?? [];
+    const choices = SLOT_CHOICES.map((o) => {
+      if (!o.value.startsWith('pad')) return o;
+      const pad = pads.find((p) => `pad${p.index}` === o.value);
+      return {
+        value: o.value,
+        label: pad ? `${o.label} · ${pad.label}` : `${o.label} (not connected)`,
+      };
+    });
+    const slots = names.map((name, i) =>
+      this.select<SlotChoice>(name, c.slots[slotIndex(i)]!, choices, (v) => {
+        c.slots[slotIndex(i)] = v;
+        rerender();
+      }),
+    );
+    const problems = setupProblems(c);
+    const missingPads = positions(c)
+      .filter((v) => v.startsWith('pad') && !pads.some((p) => `pad${p.index}` === v))
+      .map((v) => SLOT_CHOICES.find((o) => o.value === v)!.label);
+    const start = this.btn(
+      'Start match',
+      () => {
+        if (!setupProblems(c).length) this.cb.start({ ...c, slots: [...c.slots] });
+      },
+      false,
+      'primary',
+    );
+    if (problems.length) start.setAttribute('disabled', '');
+    return h(
+      'div',
+      { class: 'panel wide' },
+      h('h2', {}, 'Match setup'),
+      format,
+      h('div', { class: 'grid' }, ...slots),
+      h(
+        'div',
+        { class: 'grid' },
+        this.select(
+          'Scoring',
+          c.scoring,
+          [
+            { value: 'sideout', label: 'Side-out (classic)' },
+            { value: 'rally', label: 'Rally (every rally scores)' },
+          ],
+          (v) => (c.scoring = v),
+        ),
+        this.select(
+          'Game to',
+          c.pointsToWin,
+          [
+            { value: 11, label: '11 points' },
+            { value: 15, label: '15 points' },
+            { value: 21, label: '21 points' },
+          ],
+          (v) => (c.pointsToWin = v),
+        ),
+        this.select(
+          'Match',
+          c.bestOf,
+          [
+            { value: 1, label: '1 game' },
+            { value: 3, label: 'Best of 3' },
+          ],
+          (v) => (c.bestOf = v),
+        ),
+        this.select('Venue', c.venue, VENUE_CHOICES, (v) => (c.venue = v)),
+      ),
+      problems.length ? h('p', { class: 'warn', role: 'alert' }, problems.join('. ')) : null,
+      missingPads.length
+        ? h(
+            'p',
+            { class: 'warn' },
+            `${missingPads.join(', ')} not connected yet: press a button on it so the browser sees it.`,
+          )
+        : null,
+      h(
+        'p',
+        { class: 'hint' },
+        'Keyboard: up to two people (Player 1 W A S D + V B N, Player 2 the arrows + K L ;). Controllers: up to four, including Switch Pro Controllers and Joy-Cons (see How to play).',
+      ),
+      h(
+        'p',
+        { class: 'hint', 'aria-live': 'polite' },
+        pads.length
+          ? `Connected: ${pads.map((p) => `Gamepad ${p.index + 1} = ${p.label}`).join(' · ')}`
+          : 'No controllers seen yet. Pair them over Bluetooth, then press a button on each.',
+      ),
+      h(
+        'div',
+        { class: 'row' },
+        start,
+        this.btn('Back', () => this.back()),
+      ),
+    );
+  }
+
+  private bindingTable(player: 1 | 2): HTMLElement {
+    const keys = player === 1 ? this.settings.p1Keys : this.settings.p2Keys;
+    const rows = BIND_ACTIONS.map((a) => {
+      const b = this.btn(keyName(keys[a]), () => this.capture(player, a, b));
+      b.setAttribute(
+        'aria-label',
+        `Player ${player} ${BIND_LABELS[a]}: ${keyName(keys[a])}. Press to change`,
+      );
+      return h('div', { class: 'bind' }, h('span', {}, BIND_LABELS[a]), b);
+    });
+    return h('div', { class: 'binds' }, h('h3', {}, `Player ${player}`), ...rows);
+  }
+
+  private capture(player: 1 | 2, action: (typeof BIND_ACTIONS)[number], button: HTMLElement): void {
+    this.capturing = true;
+    button.textContent = 'Press a key…';
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      window.removeEventListener('keydown', onKey, true);
+      this.capturing = false;
+      if (e.code === 'Escape') {
+        this.show('options', false);
+        return;
+      }
+      if (RESERVED_CODES.has(e.code)) {
+        this.show('options', false);
+        this.flash(`${keyName(e.code)} is reserved for the game or the browser`);
+        return;
+      }
+      const keys: Binding =
+        player === 1 ? { ...this.settings.p1Keys } : { ...this.settings.p2Keys };
+      keys[action] = e.code;
+      if (player === 1) this.settings.p1Keys = keys;
+      else {
+        this.settings.p2Keys = keys;
+        this.settings.p2Layout = 'custom';
+      }
+      this.save();
+      this.show('options', false);
+    };
+    window.addEventListener('keydown', onKey, true);
+  }
+
+  private flash(text: string): void {
+    const warn =
+      this.root.querySelector('.warn') ??
+      this.root.querySelector('.panel')?.appendChild(h('p', { class: 'warn', role: 'alert' }));
+    if (warn) warn.textContent = text;
+  }
+
+  /** Figure, skin, hair and hair colour for one human player. */
+  private lookPicker(n: 1 | 2, look: LookChoice): HTMLElement {
+    const save = () => this.save();
+    return h(
+      'div',
+      { class: 'look' },
+      h('h4', {}, `Player ${n}`),
+      this.select('Figure', look.body, LOOK_BODIES, (v) => {
+        look.body = v;
+        save();
+      }),
+      this.select('Skin', look.tone, LOOK_TONES, (v) => {
+        look.tone = v;
+        save();
+      }),
+      this.select('Hair', look.hair, LOOK_HAIR, (v) => {
+        look.hair = v;
+        save();
+      }),
+      this.select('Hair colour', look.hairColor, LOOK_HAIR_COLORS, (v) => {
+        look.hairColor = v;
+        save();
+      }),
+    );
+  }
+
+  private optionsScreen(): HTMLElement {
+    const s = this.settings;
+    const rerender = () => this.show('options', false);
+    const problems = bindingProblems([s.p1Keys, s.p2Keys]);
+    const layout = this.select<P2Layout>(
+      'Player 2 keys',
+      s.p2Layout,
+      [
+        { value: 'laptop', label: 'Laptop: arrows + K L ;' },
+        { value: 'numpad', label: 'Numpad: arrows + Num 1 2 3' },
+        { value: 'custom', label: 'Custom' },
+      ],
+      (v) => {
+        s.p2Layout = v;
+        s.p2Keys = p2KeysFor(v, s.p2Keys);
+        this.save();
+        rerender();
+      },
+    );
+    const volume = h('input', {
+      type: 'range',
+      min: 0,
+      max: 1,
+      step: 0.05,
+      value: s.volume,
+      oninput: (e: Event) => {
+        s.volume = Number((e.target as HTMLInputElement).value);
+        this.save();
+      },
+    });
+    return h(
+      'div',
+      { class: 'panel wide' },
+      h('h2', {}, 'Options'),
+      h('h3', {}, 'Controls'),
+      layout,
+      h('div', { class: 'grid two' }, this.bindingTable(1), this.bindingTable(2)),
+      problems.length
+        ? h('p', { class: 'warn', role: 'alert' }, problems.join('. '))
+        : h('p', { class: 'warn', role: 'alert' }),
+      h(
+        'div',
+        { class: 'row' },
+        this.btn('Key test', () => this.show('keytest')),
+        this.btn('Reset keys', () => {
+          const d = defaultSettings();
+          s.p1Keys = d.p1Keys;
+          s.p2Keys = d.p2Keys;
+          s.p2Layout = d.p2Layout;
+          this.save();
+          rerender();
+        }),
+      ),
+      h('h3', {}, 'Sound'),
+      h('label', { class: 'field' }, h('span', {}, 'Volume'), volume),
+      h(
+        'label',
+        { class: 'field' },
+        h('span', {}, 'Background sound (crowd, waves)'),
+        h('input', {
+          type: 'range',
+          min: 0,
+          max: 1,
+          step: 0.05,
+          value: s.ambienceVolume,
+          oninput: (e: Event) => {
+            s.ambienceVolume = Number((e.target as HTMLInputElement).value);
+            this.save();
+          },
+        }),
+      ),
+      this.toggle('Mute', s.muted, (v) => {
+        s.muted = v;
+        this.save();
+      }),
+      this.toggle('Call the score out loud', s.scoreCalls, (v) => {
+        s.scoreCalls = v;
+        this.save();
+      }),
+      h('h3', {}, 'Players'),
+      h(
+        'div',
+        { class: 'grid two' },
+        this.lookPicker(1, s.looks[0]),
+        this.lookPicker(2, s.looks[1]),
+      ),
+      h(
+        'p',
+        { class: 'hint' },
+        'Computer players get their own looks. Changes show from the next match.',
+      ),
+      h('h3', {}, 'Gameplay'),
+      this.toggle(
+        'Movement assist (steers you toward the ball when you are not steering)',
+        s.movementAssist,
+        (v) => {
+          s.movementAssist = v;
+          this.save();
+        },
+      ),
+      this.toggle('Show where the ball will land', s.landingMarker, (v) => {
+        s.landingMarker = v;
+        this.save();
+      }),
+      this.select<CameraMode>(
+        'Camera',
+        s.camera,
+        CAMERA_MODES.map((m) => ({ value: m, label: CAMERA_LABELS[m] })),
+        (v) => {
+          s.camera = v;
+          this.save();
+        },
+      ),
+      this.toggle(
+        'Reduce motion (no camera shake or slow-motion moments)',
+        s.reducedMotion,
+        (v) => {
+          s.reducedMotion = v;
+          this.save();
+        },
+      ),
+      h(
+        'div',
+        { class: 'row' },
+        this.btn('Done', () => this.back(), true),
+      ),
+    );
+  }
+
+  private keytestScreen(): HTMLElement {
+    this.keytestHeld.clear();
+    this.keytestPeak = 0;
+    this.keytestList = h('div', { class: 'keys', 'aria-live': 'polite' });
+    const panel = this.panel(
+      'Key test',
+      h(
+        'p',
+        { class: 'lead' },
+        'Hold down the keys two players would press at once (for example W + D + B and ↑ + ← + L). ' +
+          'If a key does not light up while others are held, your keyboard cannot read that combination: change the keys in Options, or use a gamepad.',
+      ),
+      this.keytestList,
+      this.btn('Done', () => this.back(), true),
+    );
+    this.renderKeytest();
+    return panel;
+  }
+
+  private renderKeytest(): void {
+    if (!this.keytestList) return;
+    const keys = [...this.keytestHeld].map((c) => h('kbd', {}, keyName(c)));
+    this.keytestList.replaceChildren(
+      ...(keys.length ? keys : [h('span', { class: 'hint' }, 'Press and hold keys…')]),
+      h(
+        'p',
+        { class: 'hint' },
+        `Held now: ${this.keytestHeld.size} · most at once: ${this.keytestPeak}`,
+      ),
+    );
+  }
+
+  private helpScreen(): HTMLElement {
+    const s = this.settings;
+    const k1 = s.p1Keys;
+    const k2 = s.p2Keys;
+    const row = (label: string, a: string, b: string) =>
+      h('tr', {}, h('th', {}, label), h('td', {}, a), h('td', {}, b));
+    const table = h(
+      'table',
+      {},
+      h('tr', {}, h('th', {}, ''), h('th', {}, 'Player 1'), h('th', {}, 'Player 2')),
+      row(
+        'Move',
+        `${keyName(k1.up)} ${keyName(k1.left)} ${keyName(k1.down)} ${keyName(k1.right)}`,
+        `${keyName(k2.up)} ${keyName(k2.left)} ${keyName(k2.down)} ${keyName(k2.right)}`,
+      ),
+      row('Dink / drop', keyName(k1.dink), keyName(k2.dink)),
+      row('Drive / smash', keyName(k1.drive), keyName(k2.drive)),
+      row('Lob', keyName(k1.lob), keyName(k2.lob)),
+    );
+    return h(
+      'div',
+      { class: 'panel wide help' },
+      h('h2', {}, 'How to play'),
+      h(
+        'p',
+        {},
+        'Move toward the ball and press a shot key just before it reaches you. Hold a direction while you hit to aim: toward the net goes deeper, left or right goes that way. The yellow ring shows where the ball will land.',
+      ),
+      table,
+      h(
+        'p',
+        {},
+        'Gamepad: left stick or D-pad to move; bottom button dink, left button drive, top button lob; Start to pause. On an Xbox pad that is A / X / Y; on a Switch controller B / Y / X and + to pause.',
+      ),
+      h('h3', {}, 'Switch controllers (up to four players)'),
+      h(
+        'ul',
+        {},
+        h(
+          'li',
+          {},
+          'Pair each one in your computer’s Bluetooth settings: hold the small sync button (on the rail of a Joy-Con, on top of a Pro Controller) until the lights run.',
+        ),
+        h(
+          'li',
+          {},
+          'Use Chrome or Edge. Press a button on each controller so the browser sees it, then pick “Gamepad 1–4” for each player in Match setup.',
+        ),
+        h(
+          'li',
+          {},
+          'A Pro Controller is one player. A left and right Joy-Con connected together count as one controller (the browser joins them). A Joy-Con on its own is held sideways.',
+        ),
+        h(
+          'li',
+          {},
+          'Menus: A to select, B to go back. In a match, + (or − on a left Joy-Con) pauses.',
+        ),
+        h(
+          'li',
+          {},
+          'Switch 2 Joy-Con don’t pair as ordinary Bluetooth controllers, so they may not work.',
+        ),
+      ),
+      h('h3', {}, 'Shots'),
+      h(
+        'ul',
+        {},
+        h('li', {}, 'Dink: a soft shot into the kitchen. From deep it becomes a drop shot.'),
+        h('li', {}, 'Drive: hard and low. Near the net it is a speed-up; on a high ball, a smash.'),
+        h('li', {}, 'Lob: high and deep, over players at the net.'),
+        h(
+          'li',
+          {},
+          'Timing shows after each shot: perfect, good, early (pulls cross-court) or late (pushes down the line).',
+        ),
+      ),
+      h('h3', {}, 'Rules that catch people out'),
+      h(
+        'ul',
+        {},
+        h('li', {}, 'Serve diagonally, past the kitchen. A serve on the kitchen line is short.'),
+        h(
+          'li',
+          {},
+          'Two-bounce rule: the return of serve and the third shot must bounce before anyone volleys.',
+        ),
+        h(
+          'li',
+          {},
+          'No volleys from the kitchen (the zone by the net), and do not step in right after a volley.',
+        ),
+        h(
+          'li',
+          {},
+          'Only the serving side scores (unless you pick rally scoring). Games go to 11, win by 2.',
+        ),
+      ),
+      h(
+        'p',
+        { class: 'hint' },
+        'Keys during a match: P or Esc pause · C camera · M movement assist.',
+      ),
+      h('h3', {}, 'Credits'),
+      h(
+        'ul',
+        { class: 'credits' },
+        h('li', {}, 'Players, animations and beach plants: Quaternius (quaternius.com), CC0.'),
+        h(
+          'li',
+          {},
+          'Paddle sounds cut from “Pickleball Lincoln Nebraska” by bmccoy2 (freesound.org/s/477653), CC BY 4.0, trimmed and cleaned up.',
+        ),
+        h('li', {}, 'Soft paddle sound: “Ping pong ball hit” by michorvath (Freesound), CC0.'),
+        h('li', {}, 'Everything else: made for this game.'),
+      ),
+      h(
+        'div',
+        { class: 'row' },
+        this.btn('Done', () => this.back(), true),
+      ),
+    );
+  }
+}

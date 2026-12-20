@@ -1,0 +1,418 @@
+/**
+ * Sound effects with the Web Audio API. Paddle hits use short recordings when they've loaded
+ * (public/assets/sfx, see ASSETS.md); everything else, and the paddle until then, is synthesized.
+ * The browser only allows audio after a user gesture, so call unlock() from a key or click handler.
+ */
+export type Surface = 'court' | 'wood';
+export type AmbienceKind = 'gym' | 'tropical';
+
+export class Sfx {
+  private ctx: AudioContext | null = null;
+  private master: GainNode | null = null;
+  private noise: AudioBuffer | null = null;
+  private sfxBus: GainNode | null = null;
+  private ambBus: GainNode | null = null;
+  private reverb: ConvolverNode | null = null;
+  private reverbSend: GainNode | null = null;
+  private ambNodes: AudioNode[] = [];
+  private ambTimer: number | null = null;
+  private ambKind: AmbienceKind | null = null;
+  private sampleUrls: { paddle: string[]; soft: string | null } | null = null;
+  private samples: { paddle: AudioBuffer[]; soft: AudioBuffer | null } = { paddle: [], soft: null };
+  private samplesRequested = false;
+  private lastSample = -1;
+  volume = 0.8;
+  ambienceVolume = 0.6;
+  muted = false;
+
+  /** Create/resume the audio context. Safe to call repeatedly. */
+  unlock(): void {
+    try {
+      if (!this.ctx) {
+        const Ctor =
+          window.AudioContext ??
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!Ctor) return;
+        this.ctx = new Ctor();
+        this.master = this.ctx.createGain();
+        this.master.connect(this.ctx.destination);
+        this.sfxBus = this.ctx.createGain();
+        this.sfxBus.connect(this.master);
+        this.ambBus = this.ctx.createGain();
+        this.ambBus.connect(this.master);
+        // Indoor reverb: a convolver with a short, generated decay. Only the gym sends to it.
+        this.reverb = this.ctx.createConvolver();
+        this.reverb.buffer = this.impulse(1.3);
+        this.reverbSend = this.ctx.createGain();
+        this.reverbSend.gain.value = 0;
+        this.sfxBus.connect(this.reverbSend).connect(this.reverb).connect(this.master);
+        // One second of white noise, reused for every noisy sound.
+        const buf = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+        this.noise = buf;
+      }
+      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      this.decodeSamples();
+    } catch {
+      this.ctx = null;
+    }
+  }
+
+  /** Recorded sounds to use once audio is unlocked (file names relative to base). */
+  loadSamples(base: string, files: { paddle: string[]; paddleSoft: string | null }): void {
+    this.sampleUrls = {
+      paddle: files.paddle.map((f) => `${base}sfx/${f}`),
+      soft: files.paddleSoft ? `${base}sfx/${files.paddleSoft}` : null,
+    };
+    this.decodeSamples();
+  }
+
+  /** How many recorded sounds are ready. */
+  get sampleCount(): number {
+    return this.samples.paddle.length + (this.samples.soft ? 1 : 0);
+  }
+
+  private decodeSamples(): void {
+    const ctx = this.ctx;
+    const urls = this.sampleUrls;
+    if (!ctx || !urls || this.samplesRequested) return;
+    this.samplesRequested = true;
+    const get = (url: string) =>
+      fetch(url)
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(url))))
+        .then((b) => ctx.decodeAudioData(b))
+        .catch(() => null);
+    for (const u of urls.paddle)
+      void get(u).then((b) => {
+        if (b) this.samples.paddle.push(b);
+      });
+    if (urls.soft)
+      void get(urls.soft).then((b) => {
+        if (b) this.samples.soft = b;
+      });
+  }
+
+  private playSample(
+    ctx: AudioContext,
+    buf: AudioBuffer,
+    dest: AudioNode,
+    gain: number,
+    rate: number,
+  ): void {
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = rate;
+    const g = ctx.createGain();
+    g.gain.value = gain;
+    src.connect(g).connect(dest);
+    src.start();
+  }
+
+  get state(): string {
+    return this.ctx?.state ?? 'none';
+  }
+
+  private impulse(seconds: number): AudioBuffer {
+    const ctx = this.ctx!;
+    const len = Math.floor(ctx.sampleRate * seconds);
+    const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+    }
+    return buf;
+  }
+
+  private ready(): AudioContext | null {
+    if (!this.ctx || !this.master || this.muted || this.ctx.state !== 'running') return null;
+    this.master.gain.value = this.volume;
+    return this.ctx;
+  }
+
+  private out(ctx: AudioContext, pan: number): AudioNode {
+    const bus = this.sfxBus ?? this.master!;
+    if (!ctx.createStereoPanner) return bus;
+    const p = ctx.createStereoPanner();
+    p.pan.value = Math.max(-1, Math.min(1, pan));
+    p.connect(bus);
+    return p;
+  }
+
+  /** Apply volume / mute changes to sound that is already playing. */
+  refreshLevels(): void {
+    if (this.master) this.master.gain.value = this.muted ? 0 : this.volume;
+    if (this.ambBus) this.ambBus.gain.value = this.muted ? 0 : this.ambienceVolume;
+  }
+
+  // ---------- Venue ambience ----------
+
+  /** Start the background sound for a venue, or stop it with null (menus, pause). */
+  setAmbience(kind: AmbienceKind | null): void {
+    if (kind === this.ambKind) return;
+    this.stopAmbience();
+    this.ambKind = kind;
+    if (!kind || !this.ctx || !this.ambBus || !this.noise) return;
+    const ctx = this.ctx;
+    this.ambBus.gain.value = this.muted ? 0 : this.ambienceVolume;
+    this.reverbSend!.gain.value = kind === 'gym' ? 0.22 : 0;
+    const loop = (filterType: BiquadFilterType, freq: number, q: number, gain: number) => {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      src.loop = true;
+      const f = ctx.createBiquadFilter();
+      f.type = filterType;
+      f.frequency.value = freq;
+      f.Q.value = q;
+      const g = ctx.createGain();
+      g.gain.value = gain;
+      src.connect(f).connect(g).connect(this.ambBus!);
+      src.start();
+      this.ambNodes.push(src, f, g);
+      return g;
+    };
+    const lfo = (target: AudioParam, rate: number, depth: number) => {
+      const o = ctx.createOscillator();
+      o.frequency.value = rate;
+      const d = ctx.createGain();
+      d.gain.value = depth;
+      o.connect(d).connect(target);
+      o.start();
+      this.ambNodes.push(o, d);
+    };
+    if (kind === 'gym') {
+      loop('lowpass', 180, 0.7, 0.05); // room tone
+      const crowd = loop('bandpass', 550, 0.8, 0.025); // murmur
+      lfo(crowd.gain, 0.15, 0.012);
+    } else {
+      const waves = loop('lowpass', 520, 0.6, 0.09);
+      lfo(waves.gain, 0.16, 0.07);
+      loop('highpass', 3500, 0.5, 0.008); // breeze
+    }
+    // Occasional details: sneaker squeaks in the gym, birds at the beach.
+    const detail = () => {
+      if (this.ambKind !== kind) return;
+      if (kind === 'gym') this.squeak();
+      else this.bird();
+      this.ambTimer = window.setTimeout(detail, 2500 + Math.random() * 5000);
+    };
+    this.ambTimer = window.setTimeout(detail, 1500);
+  }
+
+  private stopAmbience(): void {
+    if (this.ambTimer !== null) window.clearTimeout(this.ambTimer);
+    this.ambTimer = null;
+    for (const n of this.ambNodes) {
+      try {
+        (n as AudioScheduledSourceNode).stop?.();
+      } catch {
+        // already stopped
+      }
+      n.disconnect();
+    }
+    this.ambNodes = [];
+    this.ambKind = null;
+  }
+
+  private squeak(): void {
+    const ctx = this.ready();
+    if (!ctx || !this.ambBus) return;
+    const f = 2200 + Math.random() * 1600;
+    const o = ctx.createOscillator();
+    o.type = 'triangle';
+    const t = ctx.currentTime;
+    o.frequency.setValueAtTime(f, t);
+    o.frequency.exponentialRampToValueAtTime(f * 1.25, t + 0.06);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.025, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+    o.connect(g).connect(this.ambBus);
+    o.start(t);
+    o.stop(t + 0.1);
+  }
+
+  private bird(): void {
+    const ctx = this.ready();
+    if (!ctx || !this.ambBus) return;
+    const base = 2800 + Math.random() * 1500;
+    for (let i = 0; i < 2 + Math.floor(Math.random() * 3); i++) {
+      const o = ctx.createOscillator();
+      const t = ctx.currentTime + i * 0.13;
+      o.frequency.setValueAtTime(base, t);
+      o.frequency.exponentialRampToValueAtTime(base * 1.4, t + 0.07);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.02, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+      o.connect(g).connect(this.ambBus);
+      o.start(t);
+      o.stop(t + 0.1);
+    }
+  }
+
+  /** Crowd applause after a long rally (gym). */
+  applause(seconds = 1.6): void {
+    const ctx = this.ready();
+    if (!ctx || !this.ambBus || !this.noise) return;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 1800;
+    f.Q.value = 0.6;
+    const g = ctx.createGain();
+    const t = ctx.currentTime;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.12, t + 0.15);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+    // Clapping texture: chop the noise with a fast square-wave tremolo.
+    const trem = ctx.createOscillator();
+    trem.type = 'square';
+    trem.frequency.value = 11;
+    const tg = ctx.createGain();
+    tg.gain.value = 0.5;
+    const chop = ctx.createGain();
+    chop.gain.value = 0.5;
+    trem.connect(tg).connect(chop.gain);
+    src.connect(f).connect(chop).connect(g).connect(this.ambBus);
+    src.start(t);
+    trem.start(t);
+    src.stop(t + seconds + 0.05);
+    trem.stop(t + seconds + 0.05);
+  }
+
+  private burst(
+    ctx: AudioContext,
+    dest: AudioNode,
+    opts: { freq: number; q: number; gain: number; decay: number; type?: BiquadFilterType },
+  ): void {
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const f = ctx.createBiquadFilter();
+    f.type = opts.type ?? 'bandpass';
+    f.frequency.value = opts.freq;
+    f.Q.value = opts.q;
+    const g = ctx.createGain();
+    const t = ctx.currentTime;
+    g.gain.setValueAtTime(opts.gain, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + opts.decay);
+    src.connect(f).connect(g).connect(dest);
+    src.start(t, Math.random() * 0.5);
+    src.stop(t + opts.decay + 0.02);
+  }
+
+  private tone(
+    ctx: AudioContext,
+    dest: AudioNode,
+    opts: {
+      freq: number;
+      endFreq?: number;
+      gain: number;
+      decay: number;
+      type?: OscillatorType;
+      delay?: number;
+    },
+  ): void {
+    const o = ctx.createOscillator();
+    o.type = opts.type ?? 'sine';
+    const t = ctx.currentTime + (opts.delay ?? 0);
+    o.frequency.setValueAtTime(opts.freq, t);
+    if (opts.endFreq) o.frequency.exponentialRampToValueAtTime(opts.endFreq, t + opts.decay);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(opts.gain, t + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + opts.decay);
+    o.connect(g).connect(dest);
+    o.start(t);
+    o.stop(t + opts.decay + 0.02);
+  }
+
+  /** The pickleball "pop". strength 0 = soft dink, 1 = hard drive; soft = a dink or drop. */
+  paddle(strength: number, pan = 0, soft = false): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const s = Math.max(0, Math.min(1, strength));
+    const pitch = 1 + (Math.random() - 0.5) * 0.08;
+    const dest = this.out(ctx, pan);
+    // Recorded hits: a different take each time (never the same twice running), harder = louder
+    // and a touch higher. Soft shots use the lighter ping-pong-style tap when there is one.
+    const takes = this.samples.paddle;
+    if (soft && this.samples.soft) {
+      this.playSample(ctx, this.samples.soft, dest, 0.45 + s * 0.3, pitch * 0.92);
+      return;
+    }
+    if (takes.length) {
+      let i = Math.floor(Math.random() * takes.length);
+      if (takes.length > 1 && i === this.lastSample) i = (i + 1) % takes.length;
+      this.lastSample = i;
+      this.playSample(ctx, takes[i]!, dest, 0.4 + s * 0.6, pitch * (0.94 + s * 0.12));
+      return;
+    }
+    this.burst(ctx, dest, {
+      freq: (1700 + s * 900) * pitch,
+      q: 2.5,
+      gain: 0.35 + s * 0.45,
+      decay: 0.05 - s * 0.015,
+    });
+    this.tone(ctx, dest, {
+      freq: (950 + s * 450) * pitch,
+      endFreq: 600 * pitch,
+      gain: 0.25 + s * 0.3,
+      decay: 0.045,
+    });
+  }
+
+  bounce(surface: Surface, strength = 0.6, pan = 0): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const dest = this.out(ctx, pan);
+    const g = 0.15 + 0.35 * Math.max(0, Math.min(1, strength));
+    const wood = surface === 'wood';
+    this.tone(ctx, dest, {
+      freq: wood ? 260 : 210,
+      endFreq: wood ? 140 : 120,
+      gain: g,
+      decay: wood ? 0.09 : 0.06,
+    });
+    this.burst(ctx, dest, { freq: wood ? 900 : 1200, q: 1.2, gain: g * 0.5, decay: 0.035 });
+  }
+
+  net(pan = 0): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const dest = this.out(ctx, pan);
+    this.burst(ctx, dest, { freq: 380, q: 0.8, gain: 0.5, decay: 0.16, type: 'lowpass' });
+    this.tone(ctx, dest, { freq: 120, endFreq: 70, gain: 0.3, decay: 0.12 });
+  }
+
+  whiff(pan = 0): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    this.burst(ctx, this.out(ctx, pan), {
+      freq: 2400,
+      q: 0.7,
+      gain: 0.12,
+      decay: 0.12,
+      type: 'highpass',
+    });
+  }
+
+  /** Short chime when a point or game ends. */
+  point(good: boolean): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const dest = this.out(ctx, 0);
+    const notes = good ? [660, 880] : [440, 330];
+    notes.forEach((f, i) =>
+      this.tone(ctx, dest, { freq: f, gain: 0.12, decay: 0.22, type: 'triangle', delay: i * 0.11 }),
+    );
+  }
+
+  click(): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    this.tone(ctx, this.out(ctx, 0), { freq: 1200, gain: 0.08, decay: 0.03, type: 'square' });
+  }
+}
