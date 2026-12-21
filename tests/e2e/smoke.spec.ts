@@ -1,6 +1,19 @@
 import { type Page, expect, test } from '@playwright/test';
 
-/** From the title screen: Play → (optional setup) → Start match. */
+/** After Start match: close the controls screen (shown when people play), then play. */
+async function letsPlay(page: Page) {
+  await page.waitForFunction(() => {
+    const pb = window.__pickleball!;
+    return pb.screen() === 'ready' || (pb.screen() === null && !pb.paused());
+  });
+  if ((await page.evaluate(() => window.__pickleball!.screen())) === 'ready')
+    await page.getByRole('button', { name: "Let's play" }).click();
+  await page.waitForFunction(
+    () => window.__pickleball!.screen() === null && !window.__pickleball!.paused(),
+  );
+}
+
+/** From the title screen: Play → (optional setup) → Start match → Let's play. */
 async function startMatch(page: Page, setup?: (page: Page) => Promise<void>) {
   await page.goto('./');
   await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
@@ -8,9 +21,7 @@ async function startMatch(page: Page, setup?: (page: Page) => Promise<void>) {
   await page.waitForFunction(() => window.__pickleball!.screen() === 'setup');
   if (setup) await setup(page);
   await page.getByRole('button', { name: 'Start match' }).click();
-  await page.waitForFunction(
-    () => window.__pickleball!.screen() === null && !window.__pickleball!.paused(),
-  );
+  await letsPlay(page);
 }
 
 test('E2E-01 loads with no console errors or 404s', async ({ page }) => {
@@ -39,6 +50,7 @@ test('E2E-02 opens on the title screen without rendering, then renders once a ma
   expect(await page.evaluate(() => window.__pickleball!.frames())).toBe(idle); // saves power
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page.getByRole('button', { name: 'Start match' }).click();
+  await letsPlay(page);
   await page.waitForFunction((n) => window.__pickleball!.frames() > n + 10, idle);
 
   const canvas = page.locator('canvas');
@@ -74,6 +86,9 @@ test('E2E-03 title → setup → singles vs CPU by keyboard only; B serves and t
     if (label === 'Start match') break;
     await page.keyboard.press('Tab');
   }
+  await page.keyboard.press('Enter');
+  // The controls screen: Enter again ("Let's play" has focus).
+  await page.waitForFunction(() => window.__pickleball!.screen() === 'ready');
   await page.keyboard.press('Enter');
   await page.waitForFunction(
     () =>
@@ -121,7 +136,7 @@ test('E2E-06 two players on one keyboard: P1 vs P2 doubles with CPU partners, si
 }) => {
   await startMatch(page, async (p) => {
     await p.getByRole('radio', { name: /Doubles/ }).click();
-    await p.getByLabel('Purple · player 1').selectOption('kb2');
+    await p.getByLabel('Blue team · blue shirt').selectOption('kb2');
   });
   expect(await page.evaluate(() => window.__pickleball!.state().players)).toBe(4);
   expect(await page.evaluate(() => window.__pickleball!.camera().mode)).toBe('broadcast');
@@ -134,7 +149,7 @@ test('E2E-07 the same device can not be picked twice', async ({ page }) => {
   await page.goto('./');
   await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
-  await page.getByLabel('Purple').selectOption('kb1');
+  await page.getByLabel('Blue').selectOption('kb1');
   await expect(page.getByRole('alert')).toContainText('picked for 2 players');
   await expect(page.getByRole('button', { name: 'Start match' })).toBeDisabled();
 });
@@ -144,8 +159,8 @@ test('E2E-08 the full match flow: a CPU-only match ends on the results screen', 
 }) => {
   test.setTimeout(150_000);
   await startMatch(page, async (p) => {
-    await p.getByLabel('Orange').selectOption('cpu-hard');
-    await p.getByLabel('Purple').selectOption('cpu-easy');
+    await p.getByLabel('Red').selectOption('cpu-hard');
+    await p.getByLabel('Blue').selectOption('cpu-easy');
   });
   await page.evaluate(() => window.__pickleball!.speed(10)); // fast-forward
   await page.waitForFunction(() => window.__pickleball!.screen() === 'results', null, {
@@ -284,9 +299,12 @@ test('E2E-16 four Switch controllers: listed in setup, each player moves, + paus
   const selects = page.locator('.panel select');
   for (let i = 0; i < 4; i++) await selects.nth(i).selectOption(`pad${i}`);
   await page.getByRole('button', { name: 'Start match' }).click();
-  await page.waitForFunction(
-    () => window.__pickleball!.screen() === null && !window.__pickleball!.paused(),
-  );
+  // The controls screen shows each controller's own buttons.
+  await page.waitForFunction(() => window.__pickleball!.screen() === 'ready');
+  await expect(page.locator('.ready-card')).toHaveCount(4);
+  await expect(page.locator('.ready-card').nth(0)).toContainText('Pro Controller');
+  await expect(page.locator('.ready-card').nth(2)).toContainText('bottom button');
+  await letsPlay(page);
   type Pads = { __pads: { axes: number[]; buttons: { pressed: boolean }[] }[] };
   const setPad = (i: number, f: (p: Pads['__pads'][number]) => void) =>
     page.evaluate(
@@ -321,4 +339,71 @@ test('E2E-16 four Switch controllers: listed in setup, each player moves, + paus
   await page.waitForTimeout(300);
   await setPad(2, (p) => (p.buttons[9]!.pressed = true));
   await page.waitForFunction(() => !window.__pickleball!.paused());
+});
+
+test('E2E-17 before a match: the controls screen lists each person; Esc or the button starts play', async ({
+  page,
+}) => {
+  await page.goto('./');
+  await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('radio', { name: /Doubles/ }).click();
+  await page.getByLabel('Blue team · blue shirt').selectOption('kb2');
+  await page.getByRole('button', { name: 'Start match' }).click();
+  await page.waitForFunction(() => window.__pickleball!.screen() === 'ready');
+  // Not rendering while it shows.
+  const f = await page.evaluate(() => window.__pickleball!.frames());
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.__pickleball!.frames())).toBe(f);
+  const cards = page.locator('.ready-card');
+  await expect(cards).toHaveCount(2);
+  await expect(cards.nth(0)).toContainText('Player 1 · keyboard');
+  await expect(cards.nth(0)).toContainText('Red team');
+  await expect(cards.nth(0)).toContainText('white ring');
+  await expect(cards.nth(1)).toContainText('Player 2 · keyboard');
+  await expect(cards.nth(1)).toContainText('Blue team');
+  await expect(cards.nth(1)).toContainText('pink ring');
+  await expect(cards.nth(0).locator('kbd')).toContainText(['W A S D', 'V', 'B', 'N', 'P or Esc']);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(
+    () => window.__pickleball!.screen() === null && !window.__pickleball!.paused(),
+  );
+  // A different ring colour under each person, none under the CPUs.
+  expect(await page.evaluate(() => window.__pickleball!.rings())).toEqual([
+    0xffffff,
+    null,
+    0xff4fd8,
+    null,
+  ]);
+});
+
+test('E2E-18 the frame rate shows with F and from Options, and is remembered', async ({ page }) => {
+  await startMatch(page);
+  expect((await page.evaluate(() => window.__pickleball!.perf())).visible).toBe(false);
+  await page.keyboard.press('KeyF');
+  await page.waitForFunction(() => /\d+ fps/.test(window.__pickleball!.perf().text));
+  await expect(page.locator('#perf')).toBeVisible();
+  await page.keyboard.press('KeyF');
+  expect((await page.evaluate(() => window.__pickleball!.perf())).visible).toBe(false);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Options' }).click();
+  await page.getByLabel(/Show frame rate/).check();
+  await page.reload();
+  await page.waitForFunction(() => window.__pickleball?.perf().visible === true);
+});
+
+test('E2E-19 players differ in height and build; Body variety at zero makes them all the same', async ({
+  page,
+}) => {
+  await startMatch(page);
+  const bodies = await page.evaluate(() => window.__pickleball!.bodies());
+  expect(new Set(bodies.map((b) => b.height.toFixed(4))).size).toBe(bodies.length);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Options' }).click();
+  await page.getByLabel(/Body variety/).fill('0');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Restart match' }).click();
+  await letsPlay(page);
+  const same = await page.evaluate(() => window.__pickleball!.bodies());
+  for (const b of same) expect(b).toEqual({ height: 1, width: 1 });
 });

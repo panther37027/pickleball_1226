@@ -169,3 +169,45 @@ describe('swing timing, shot choice and aim', () => {
     expect(farRight.x).toBeLessThan(0);
   });
 });
+
+describe('between points', () => {
+  it('AI-06 CPUs do different things after a point (stay, wander, meet partner, fetch, go home), the same for a seed', () => {
+    const run = (seed: number) => {
+      const cpu = { kind: 'cpu', difficulty: 'medium' } as const;
+      const game = new Game({ seed, slots: [cpu, cpu, cpu, cpu] });
+      const kinds = new Set<string>();
+      const log: string[] = [];
+      let walked = 0;
+      let stood = 0;
+      let from: { x: number; z: number }[] | null = null;
+      for (let i = 0; i < 120 * 600 && game.phase !== 'over'; i++) {
+        if (kinds.size === 5 && log.length >= 40 && walked > 0.5) break;
+        game.step();
+        if (game.phase !== 'dead') {
+          from = null;
+          for (const p of game.players) expect(game.afterPointOf(p.id)).toBeNull();
+          continue;
+        }
+        from ??= game.players.map((p) => ({ x: p.pos.x, z: p.pos.z }));
+        for (const p of game.players) {
+          const k = game.afterPointOf(p.id);
+          if (!k) continue; // the step the point ended on: not decided yet
+          kinds.add(k);
+          if (log.length < 40) log.push(k);
+          // Everyone stays on their own side of the net.
+          expect(p.pos.z * (game.sideOf(p.id) === 'near' ? 1 : -1)).toBeGreaterThan(0);
+          const d = Math.hypot(p.pos.x - from[p.id]!.x, p.pos.z - from[p.id]!.z);
+          if (k === 'stay') stood = Math.max(stood, d);
+          else walked = Math.max(walked, d);
+        }
+      }
+      return { kinds, log, walked, stood };
+    };
+    const a = run(3);
+    expect([...a.kinds].sort()).toEqual(['ball', 'home', 'partner', 'stay', 'wander']);
+    expect(a.walked).toBeGreaterThan(0.5);
+    expect(a.stood).toBeLessThan(0.6); // only the momentum they had when the point ended
+    expect(run(3).log).toEqual(a.log);
+    expect(run(4).log).not.toEqual(a.log);
+  }, 30_000);
+});

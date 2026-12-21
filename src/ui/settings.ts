@@ -31,7 +31,15 @@ export interface Settings {
   reducedMotion: boolean;
   /** Player 1 and player 2. */
   looks: [LookChoice, LookChoice];
+  /** Frame rate and frame time in a corner of the screen. */
+  showPerf: boolean;
+  /** How much players' heights and builds differ: 0 = all the same, 1 = normal, 2 = a lot. */
+  bodyVariety: number;
+  /** Show who plays with which keys or buttons before each match. */
+  controlsPopup: boolean;
 }
+
+export const BODY_VARIETY_MAX = 2;
 
 export const DEFAULT_LOOKS: [LookChoice, LookChoice] = [
   { body: 'male', tone: 'light', hair: 0, hairColor: 1 },
@@ -70,6 +78,9 @@ export function defaultSettings(): Settings {
     camera: 'chase',
     reducedMotion: Boolean(prefersReduced),
     looks: [{ ...DEFAULT_LOOKS[0] }, { ...DEFAULT_LOOKS[1] }],
+    showPerf: false,
+    bodyVariety: 1,
+    controlsPopup: true,
   };
 }
 
@@ -108,6 +119,12 @@ export function parseSettings(raw: string | null): Settings {
         parseLook(Array.isArray(s.looks) ? s.looks[0] : null, DEFAULT_LOOKS[0]),
         parseLook(Array.isArray(s.looks) ? s.looks[1] : null, DEFAULT_LOOKS[1]),
       ],
+      showPerf: typeof s.showPerf === 'boolean' ? s.showPerf : d.showPerf,
+      bodyVariety:
+        typeof s.bodyVariety === 'number' && Number.isFinite(s.bodyVariety)
+          ? Math.min(BODY_VARIETY_MAX, Math.max(0, s.bodyVariety))
+          : d.bodyVariety,
+      controlsPopup: typeof s.controlsPopup === 'boolean' ? s.controlsPopup : d.controlsPopup,
     };
   } catch {
     return d;

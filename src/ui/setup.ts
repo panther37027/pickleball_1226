@@ -8,6 +8,21 @@ import type { Difficulty } from '../sim/ai';
 import type { Slot } from '../sim/game';
 import type { MatchConfig } from '../sim/rules';
 
+/** Team names, and each team's shirt colours (first player, second player in doubles). */
+export const TEAM_NAMES = ['Red', 'Blue'] as const;
+export const TEAM_COLORS: readonly (readonly [number, number])[] = [
+  [0xd7263d, 0xf5c518], // red, yellow
+  [0x1f6fd1, 0x2fa84f], // blue, green
+];
+/** Labels for each position on the setup screen. */
+export const SLOT_NAMES_SINGLES = ['Red', 'Blue'];
+export const SLOT_NAMES_DOUBLES = [
+  'Red team · red shirt',
+  'Red team · yellow shirt',
+  'Blue team · blue shirt',
+  'Blue team · green shirt',
+];
+
 /** What sits in a player position: a person on a device, or the CPU at a level. */
 export type SlotChoice = DeviceId | `cpu-${Difficulty}`;
 
@@ -31,7 +46,7 @@ export const VENUE_CHOICES: readonly { value: VenueId; label: string }[] = [
 
 export interface SetupChoices {
   format: 'singles' | 'doubles';
-  /** Singles: [orange, purple]. Doubles: [orange A, orange B, purple A, purple B]. */
+  /** Singles: [red, blue]. Doubles: [red team A, red team B, blue team A, blue team B]. */
   slots: SlotChoice[];
   scoring: MatchConfig['scoring'];
   pointsToWin: 11 | 15 | 21;

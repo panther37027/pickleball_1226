@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## v1.3.0 — 2026-12-20
+
+### Added
+
+- Frame rate on screen, in the public game and in local builds: Options → "Show frame rate", or F during a match. Shows fps, frame time, the worst frame, the game's own work per frame, draw calls and triangles.
+- A coloured ring under each person (white, pink, cyan, lavender, in player order), so everyone can find themselves. CPUs have none.
+- Body variety: players' heights and builds differ a little each match. Options → "Body variety" sets how much (all the way left = everyone the same). Only looks change: everyone reaches and runs the same.
+- A controls screen before each match: each person's keyboard keys or controller buttons, team and ring colour. "Let's play", Enter, A or Esc starts; it can be turned off there or in Options.
+- Between points the CPUs no longer all trot back in step: each one waits a moment, then stands, wanders, meets its partner, steps toward the ball or heads back, at a walk. Reactions to a point vary too: a dance, a fist pump or both arms up; a slump, a shake of the head or a look up at the sky.
+- Tests: AI-06, CHR-06..07, PRF-01, SET-09..10, E2E-17..19.
+
+### Changed
+
+- Teams are red/yellow vs blue/green (were orange vs purple). Setup names the positions "Red", "Blue" (singles) or by team and shirt colour (doubles).
+- Slow movement uses a walk animation instead of a slowed-down jog.
+- The dev-only stats.js meter is replaced by the new frame-rate overlay.
+
 ## v1.2.1 — 2026-12-19
 
 ### Fixed

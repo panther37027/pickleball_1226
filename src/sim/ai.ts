@@ -6,7 +6,7 @@
 import { COURT, HALF_LENGTH, HALF_WIDTH, type Side, sideOf, sideSign } from './court';
 import type { Actions, BallSample, Game, PlayerSim, ShotButton } from './game';
 import { CPU_SERVE_DELAY, IDEAL_CONTACT, PLAYER_MAX_SPEED } from './game';
-import type { Rng } from './rng';
+import { type Rng, createRng } from './rng';
 import type { TimingGrade } from './shots';
 
 export type Difficulty = 'easy' | 'medium' | 'hard';
@@ -46,11 +46,29 @@ interface Plan {
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
+/** What a CPU does between the end of a point and the next serve. */
+export type AfterPoint = 'stay' | 'wander' | 'partner' | 'ball' | 'home';
+
+/** One after-point plan: wait, then stroll somewhere at an easy pace. */
+interface AfterPlan {
+  kind: AfterPoint;
+  start: number;
+  delay: number;
+  target: { x: number; z: number };
+  urgency: number;
+}
+
 export class AIController {
   readonly params: AIParams;
   private plan: Plan | null = null;
   private serveDelay: number;
   private noPlanFor = -1;
+  private after: AfterPlan | null = null;
+  /**
+   * Its own random numbers for what to do between points, so that choice never changes how
+   * rallies play out (seeded from the main stream without drawing from it).
+   */
+  private idleRng: Rng;
 
   constructor(
     readonly player: number,
@@ -59,6 +77,7 @@ export class AIController {
   ) {
     this.params = AI_LEVELS[level];
     this.serveDelay = CPU_SERVE_DELAY;
+    this.idleRng = createRng((rng.state ^ 0x9e3779b9) >>> 0);
   }
 
   get errorScale(): number {
@@ -74,9 +93,16 @@ export class AIController {
     return r < perfect ? 'perfect' : 'good';
   }
 
+  /** What this CPU chose to do after the last point (null during play). For tests. */
+  get afterPoint(): AfterPoint | null {
+    return this.after?.kind ?? null;
+  }
+
   decide(game: Game, me: PlayerSim): Actions {
     const side = game.sideOf(me.id);
     const none: Actions = { move: { x: 0, z: 0 }, dink: false, drive: false, lob: false };
+    if (game.phase === 'dead') return this.betweenPoints(game, me, side, none);
+    this.after = null;
 
     if (game.phase === 'preServe') {
       this.plan = null;
@@ -94,7 +120,7 @@ export class AIController {
       }
       return none;
     }
-    if (game.phase !== 'inPlay') return this.moveToward(me, this.homeSpot(game, me, side), 0.6);
+    if (game.phase !== 'inPlay') return none;
 
     const rally = game.match.rally();
     const incoming = rally.hitterTeam !== null && rally.hitterTeam !== me.team;
@@ -140,6 +166,65 @@ export class AIController {
       return { move: this.worldFromAim(side, plan.aim), dink: false, drive: false, lob: false };
     }
     return this.moveToward(me, plan.feet, 1);
+  }
+
+  /**
+   * Between points, people don't all trot back to the same spots in step. Each CPU picks
+   * something to do (stand still, wander a few steps, go to its partner, step toward where the
+   * ball ended up, or head back to position), after a short random pause, at an easy pace.
+   */
+  private betweenPoints(game: Game, me: PlayerSim, side: Side, none: Actions): Actions {
+    if (!this.after) {
+      const s = sideSign(side);
+      const partner = game.partnerOf(me.id);
+      const ball = game.ball.p;
+      const ballMine = ball.y > -1 && sideOf(ball.z) === side;
+      const r = this.idleRng.next();
+      let kind: AfterPoint;
+      let target = { x: me.pos.x, z: me.pos.z };
+      if (r < 0.2) kind = 'stay';
+      else if (r < 0.45) {
+        kind = 'wander';
+        target = {
+          x: me.pos.x + this.idleRng.range(-1.5, 1.5),
+          z: me.pos.z + this.idleRng.range(-1.2, 1.2),
+        };
+      } else if (r < 0.62 && partner) {
+        // Meet the partner (a word, a paddle tap): stop a little short of them.
+        kind = 'partner';
+        const dx = partner.pos.x - me.pos.x;
+        const dz = partner.pos.z - me.pos.z;
+        const d = Math.hypot(dx, dz);
+        const k = d > 0.8 ? (d - 0.7) / (2 * d) : 0; // meet in the middle
+        target = { x: me.pos.x + dx * k, z: me.pos.z + dz * k };
+      } else if (r < 0.78 && ballMine) {
+        // A few steps toward where the ball ended up, as if to fetch it.
+        kind = 'ball';
+        const dx = ball.x - me.pos.x;
+        const dz = ball.z - me.pos.z;
+        const d = Math.hypot(dx, dz);
+        const k = d > 0.1 ? Math.min(3, d * 0.6) / d : 0;
+        target = { x: me.pos.x + dx * k, z: me.pos.z + dz * k };
+      } else {
+        kind = 'home';
+        target = this.homeSpot(game, me, side);
+      }
+      // Stay on my own side, clear of the net, near the court.
+      target = {
+        x: clamp(target.x, -HALF_WIDTH - 1.5, HALF_WIDTH + 1.5),
+        z: s * clamp(target.z * s, 0.8, HALF_LENGTH + 2),
+      };
+      this.after = {
+        kind,
+        start: game.t,
+        delay: this.idleRng.range(0.05, 0.6),
+        target,
+        urgency: this.idleRng.range(0.2, 0.55),
+      };
+    }
+    const a = this.after;
+    if (a.kind === 'stay' || game.t < a.start + a.delay) return none;
+    return this.moveToward(me, a.target, a.urgency);
   }
 
   /** Pick a contact point on the ball's predicted path that we can reach in time. */

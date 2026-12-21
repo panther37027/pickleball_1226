@@ -113,6 +113,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID becomes a named Vit
 - `AI-03` Reaction delay per difficulty matches config ±1 tick
 - `AI-04` Doubles partners never both commit to the same ball (ownership exclusive)
 - `AI-05` Hard beats Easy in > 85% of 200 seeded games
+- `AI-06` Between points CPUs do different things (stay, wander, meet their partner, step toward the ball, go back to position) on their own side, the same for a seed; this never changes how rallies play out (own random numbers)
 
 ### 2.7b Rendering — `tests/unit/camera.test.ts`
 
@@ -159,6 +160,9 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID becomes a named Vit
 - `CHR-03` Model swings are smooth: unit-length arm directions, no jumps, through the contact pose
 - `CHR-04` Clothes are painted by bone: shirt, shorts, socks, shoes; skin elsewhere
 - `CHR-05` The paddle is real-sized and legal (~16 × 7.5 in; length ≤ 17 in; length + width ≤ 24 in)
+- `CHR-06` Body variety: heights within ±7% and builds within ±12% at variety 1, twice that at 2, everyone the same at 0
+- `CHR-07` Each person in a match gets their own ring colour, unlike any team shirt
+- `PRF-01` Frame-rate overlay: fps, frame time, worst frame and own work per window; a pause is not counted as a slow frame (`tests/unit/perf.test.ts`)
 - `VEN-04` Every file in `public/` has an `ASSETS.md` row (`tests/unit/assets.test.ts`)
 - `AST-01` The asset manifest only names files that exist; `public/assets` stays under 3 MB
 
@@ -172,6 +176,8 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID becomes a named Vit
 - `SET-06` Missing or broken saved settings fall back to defaults
 - `SET-07` Picking the numpad layout gives Player 2 the numpad keys
 - `SET-08` Saved player looks: valid ones are kept, broken ones fall back
+- `SET-09` Frame rate, body variety and the controls screen settings: saved values kept, broken ones fall back
+- `SET-10` Teams are red/yellow and blue/green, every position named
 
 ### 2.10 End-to-end — `tests/e2e/smoke.spec.ts`
 
@@ -190,6 +196,9 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID becomes a named Vit
 - `E2E-14` The character models load and the players use them, with no errors
 - `E2E-15` Recorded paddle sounds are ready after the first key press
 - `E2E-16` Four Switch controllers (faked): listed in setup, the server serves with B, every stick moves its own player, + pauses (and stays paused while held), a second + resumes
+- `E2E-17` Before a match the controls screen lists each person (device, team, ring colour, keys); nothing renders while it shows; Esc or Let's play starts; a ring of a different colour under each person, none under CPUs
+- `E2E-18` The frame rate shows with F and from Options, and is remembered after a reload
+- `E2E-19` Players differ in height; Body variety at zero makes them all the same
 
 ---
 
@@ -239,6 +248,9 @@ Record build/commit, browser, OS, keyboard model, date, tester.
 - [ ] Sideways shuffles and backpedals look natural enough (hips turn, chest stays on the ball)
 - [ ] Real Switch controllers over Bluetooth (Chrome/Edge): a Pro Controller, a Joy-Con pair and a single sideways Joy-Con each control one player; A/B work in menus; + / − pause
 - [ ] Look picker: each figure, skin, hair and hair colour shows in the next match; team shirts stay clear
+- [ ] Red/yellow vs blue/green shirts are easy to tell apart on both venues; the ring under each person is visible on both courts and never flickers
+- [ ] Body variety: tall and short, broad and slim players look natural (no stretched arms, the paddle stays in the hand); at the top of the slider too
+- [ ] Between points: CPUs stroll, wait, meet their partner or fetch the ball (walking, not jogging in slow motion); reactions vary (dance, fist pump, arms up; slump, head shake, look up)
 - [ ] Gym crowd sits on the bleachers (no one floating or sunk into a seat)
 - [ ] Each venue: lighting, sky, shadows look right; no z-fighting on court lines
 - [ ] Window resize and fullscreen keep the correct aspect; HUD stays readable at 1280×720 and 4K
@@ -256,6 +268,8 @@ Record build/commit, browser, OS, keyboard model, date, tester.
 - [ ] Every screen is reachable with keyboard only, and with gamepad only
 - [ ] Rematch keeps settings; quit to menu fully resets the match
 - [ ] Pause → options → back resumes correctly
+- [ ] The controls screen before a match shows the right keys or buttons for each person (keyboard, Xbox pad, Switch controllers) and starts with Enter, A, or Esc
+- [ ] Frame rate overlay (F, or Options) reads sensibly on the public site and in `npm run dev`
 
 ### 3.8 Accessibility
 
