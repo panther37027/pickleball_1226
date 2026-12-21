@@ -245,8 +245,8 @@ body.menu-open #prompt {
 /* Frame rate overlay (Options → Show frame rate, or F) */
 #perf {
   position: fixed;
-  top: 12px;
   right: 12px;
+  bottom: 12px;
   z-index: 15;
   padding: 6px 10px;
   border-radius: 8px;
