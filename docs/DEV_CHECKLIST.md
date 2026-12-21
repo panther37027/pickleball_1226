@@ -195,6 +195,19 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 
 ---
 
+## v1.3 — Telling players apart, and livelier points
+
+- [x] Frame-rate overlay in every build (Options → Show frame rate, or F): fps, frame time, worst frame, own work, draw calls, triangles (replaces the dev-only stats.js meter)
+- [x] A coloured ring under each person (white, pink, cyan, lavender in player order); none under CPUs
+- [x] Body variety: random heights and builds per match, with an Options slider (0 = everyone the same, up to 2× the normal range); looks only
+- [x] Controls screen before each match: each person's device, team, ring colour and keys or buttons; can be turned off
+- [x] Teams recoloured: red/yellow vs blue/green
+- [x] Between points: CPUs stay, wander, meet their partner, step toward the ball or go back, after a random pause and at an easy walk (own random numbers, so rallies are unchanged); reactions vary (dance, fist pump, arms up; slump, head shake, look up); a walk clip for slow movement
+- [x] Tests: AI-06, CHR-06..07, PRF-01, SET-09..10, E2E-17..19
+- [ ] Hands-on: colours, rings, body variety and between-point behaviour on both venues
+
+---
+
 ## Ongoing (every change)
 
 - [ ] Branch per feature → PR → CI green → merge to `main` (auto-deploys)

@@ -58,7 +58,8 @@ export interface PlayerView {
     ball: Vec3,
     reducedMotion?: boolean,
   ): void;
-  celebrate(win: boolean, simT: number): void;
+  /** React to the end of a point; `style` picks one of CELEBRATE_STYLES reactions. */
+  celebrate(win: boolean, simT: number, style?: number): void;
   dispose(): void;
 }
 
@@ -86,6 +87,7 @@ export class Character implements PlayerView {
   private swingKind: SwingKind = 'forehand';
   private celebrateStart = -Infinity;
   private celebrateWin = true;
+  private celebrateStyle = 0;
 
   constructor(look: Look) {
     const shirt = mat(look.shirt);
@@ -192,9 +194,10 @@ export class Character implements PlayerView {
   }
 
   /** React to a point: arms up for the winners, a slump for the losers. */
-  celebrate(win: boolean, simT: number): void {
+  celebrate(win: boolean, simT: number, style = 0): void {
     this.celebrateStart = simT;
     this.celebrateWin = win;
+    this.celebrateStyle = style % 3;
   }
 
   /**
@@ -245,6 +248,7 @@ export class Character implements PlayerView {
     this.torso.rotation.x = -0.08 - 0.12 * run - crouch * 0.4;
     this.torso.rotation.y = 0;
     this.head.rotation.x = 0;
+    this.head.rotation.y = 0;
 
     // --- Arms: ready position, counter-swing when running ---
     this.shoulderL.rotation.set(0.45 - s * 0.6 * run, 0, -0.25);
@@ -275,12 +279,26 @@ export class Character implements PlayerView {
     const c = (simT - this.celebrateStart) / CELEBRATE_TIME;
     if (c >= 0 && c <= 1) {
       const k = Math.sin(c * Math.PI);
+      const style = this.celebrateStyle;
       if (this.celebrateWin) {
+        // 0: both arms up with a hop · 1: a fist pump · 2: both arms up, no hop
         this.shoulderR.rotation.set(mix(this.shoulderR.rotation.x, 2.9, k), 0, 0.3);
-        this.shoulderL.rotation.set(mix(this.shoulderL.rotation.x, 2.9, k), 0, -0.3);
-        this.elbowR.rotation.x = 0.2;
-        this.elbowL.rotation.x = 0.2;
-        if (!reducedMotion) this.body.position.y += Math.abs(Math.sin(c * Math.PI * 2)) * 0.18;
+        this.elbowR.rotation.x =
+          style === 1 && !reducedMotion ? 0.2 + 0.6 * Math.abs(Math.sin(c * Math.PI * 3)) : 0.2;
+        if (style !== 1) {
+          this.shoulderL.rotation.set(mix(this.shoulderL.rotation.x, 2.9, k), 0, -0.3);
+          this.elbowL.rotation.x = 0.2;
+        }
+        if (style === 0 && !reducedMotion)
+          this.body.position.y += Math.abs(Math.sin(c * Math.PI * 2)) * 0.18;
+      } else if (style === 1) {
+        // A shake of the head
+        this.torso.rotation.x += 0.15 * k;
+        this.head.rotation.y = reducedMotion ? 0 : Math.sin(c * Math.PI * 6) * 0.4 * k;
+      } else if (style === 2) {
+        // A look up at the sky
+        this.torso.rotation.x -= 0.1 * k;
+        this.head.rotation.x = -0.45 * k;
       } else {
         this.torso.rotation.x += 0.35 * k;
         this.head.rotation.x = 0.5 * k;

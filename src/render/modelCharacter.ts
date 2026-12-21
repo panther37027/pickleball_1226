@@ -35,7 +35,8 @@ export const MODEL_HAIR_COLORS = [0x2b1b0e, 0x6b4423, 0xc9a050, 0x141414, 0x8a3a
 const FACE_FIX = Math.PI;
 const SWING_TIME = 0.32;
 const CELEBRATE_TIME = 1.2;
-/** Speed at which the jog clip's feet don't slide (m/s). */
+/** Speeds at which the walk and jog clips' feet don't slide (m/s). */
+const WALK_SPEED = 1.4;
 const JOG_SPEED = 3.2;
 const SPRINT_SPEED = 5.2;
 
@@ -232,6 +233,9 @@ const UP = new THREE.Vector3(0, 1, 0);
 
 // ------------------------------------------------------------------ the player
 
+/** How many reactions there are to a point, won or lost (picked at random each point). */
+export const CELEBRATE_STYLES = 3;
+
 type SwingKind = 'forehand' | 'backhand' | 'overhead';
 /** Arm directions in the player's own frame: x = right, y = up, z = forward. [upper arm, forearm]. */
 type Dir = [number, number, number];
@@ -321,6 +325,8 @@ export class ModelCharacter implements PlayerView {
   private swingKind: SwingKind = 'forehand';
   private celebrateStart = -Infinity;
   private celebrateWin = true;
+  /** Which reaction: see CelebrateStyle. */
+  private celebrateStyle = 0;
   private hipYaw = 0;
 
   constructor(assets: GameAssets, fig: Figure) {
@@ -332,6 +338,7 @@ export class ModelCharacter implements PlayerView {
     for (const name of [
       'Idle_Loop',
       'Crouch_Idle_Loop',
+      'Walk_Loop',
       'Jog_Fwd_Loop',
       'Sprint_Loop',
       'Dance_Loop',
@@ -384,9 +391,10 @@ export class ModelCharacter implements PlayerView {
     for (const o of this.fig.owned) o.dispose();
   }
 
-  celebrate(win: boolean, simT: number): void {
+  celebrate(win: boolean, simT: number, style = 0): void {
     this.celebrateStart = simT;
     this.celebrateWin = win;
+    this.celebrateStyle = style % CELEBRATE_STYLES;
   }
 
   /** Player-frame direction → world direction. */
@@ -435,23 +443,32 @@ export class ModelCharacter implements PlayerView {
     const side = local.x;
     const speed = Math.hypot(fwd, side);
 
-    // --- Clip weights: idle (with a little crouch), jog, sprint; a dance after winning a point ---
+    // --- Clip weights: idle (with a little crouch), walk, jog, sprint; after winning a point,
+    // a dance, a fist pump or both arms up (see CELEBRATE_STYLES) ---
     const c = (simT - this.celebrateStart) / CELEBRATE_TIME;
-    const dancing = this.celebrateWin && c >= 0 && c <= 1 && !reducedMotion && speed < 1;
+    const celebrating = this.celebrateWin && c >= 0 && c <= 1 && speed < 1;
+    const dancing = celebrating && this.celebrateStyle === 0 && !reducedMotion;
     const dance = dancing
       ? Math.sin(Math.min(1, c * 4) * Math.PI * 0.5) * (c > 0.8 ? (1 - c) / 0.2 : 1)
       : 0;
+    const armsUp = celebrating && this.celebrateStyle !== 0 ? Math.sin(c * Math.PI) : 0;
     const run = clamp((speed - 0.25) / (JOG_SPEED - 0.25), 0, 1);
+    const moving = clamp((speed - 0.2) / 0.4, 0, 1);
+    const jogMix = clamp((speed - 1.3) / 1.0, 0, 1);
     const sprint = clamp((speed - JOG_SPEED) / (SPRINT_SPEED - JOG_SPEED), 0, 1);
     const set = (n: string, w: number) => this.actions.get(n)?.setEffectiveWeight(w);
-    const still = (1 - run) * (1 - dance);
+    const still = (1 - moving) * (1 - dance);
+    const walking = this.actions.has('Walk_Loop') ? 1 - jogMix : 0;
     set('Idle_Loop', still * 0.6);
     set('Crouch_Idle_Loop', still * 0.4);
-    set('Jog_Fwd_Loop', run * (1 - sprint) * (1 - dance));
-    set('Sprint_Loop', run * sprint * (1 - dance));
+    set('Walk_Loop', moving * walking * (1 - dance));
+    set('Jog_Fwd_Loop', moving * (1 - walking) * (1 - sprint) * (1 - dance));
+    set('Sprint_Loop', moving * (1 - walking) * sprint * (1 - dance));
     set('Dance_Loop', dance);
-    // Backpedal: the jog runs backwards when moving away from the ball.
+    // Backpedal: the walk and jog run backwards when moving away from the ball.
     const backwards = fwd < -0.3 * speed;
+    const walk = this.actions.get('Walk_Loop');
+    if (walk) walk.timeScale = (backwards ? -1 : 1) * clamp(speed / WALK_SPEED, 0.5, 1.4);
     const jog = this.actions.get('Jog_Fwd_Loop');
     if (jog) jog.timeScale = (backwards ? -1 : 1) * clamp(speed / JOG_SPEED, 0.55, 1.4);
     const spr = this.actions.get('Sprint_Loop');
@@ -468,12 +485,32 @@ export class ModelCharacter implements PlayerView {
     turnBone(this.bone('spine_01'), UP, -this.hipYaw * 0.6);
     turnBone(this.bone('spine_02'), UP, -this.hipYaw * 0.4);
 
-    // --- Losing a point: a slump ---
+    // --- Losing a point: a slump, a shake of the head, or a look up at the sky ---
     if (!this.celebrateWin && c >= 0 && c <= 1) {
       const k = Math.sin(c * Math.PI);
       const right = this.dirWorld([1, 0, 0]);
-      turnBone(this.bone('spine_02'), right, -0.35 * k);
-      turnBone(this.bone('Head'), right, -0.45 * k);
+      if (this.celebrateStyle === 0) {
+        turnBone(this.bone('spine_02'), right, -0.35 * k);
+        turnBone(this.bone('Head'), right, -0.45 * k);
+      } else if (this.celebrateStyle === 1) {
+        turnBone(this.bone('spine_02'), right, -0.15 * k);
+        const shake = reducedMotion ? 0 : Math.sin(c * Math.PI * 6) * 0.4 * k;
+        turnBone(this.bone('Head'), UP, shake);
+      } else {
+        turnBone(this.bone('spine_02'), right, 0.12 * k);
+        turnBone(this.bone('Head'), right, 0.4 * k);
+      }
+    }
+
+    // --- Winning a point (not dancing): left arm up too for "both arms up" ---
+    if (armsUp > 0 && this.celebrateStyle === 2) {
+      const ul = this.bone('upperarm_l');
+      const fl = this.bone('lowerarm_l');
+      const hl = this.bone('hand_l');
+      if (ul && fl && hl) {
+        aimBone(ul, fl, this.dirWorld([-0.35, 1, 0.1]), armsUp);
+        aimBone(fl, hl, this.dirWorld([-0.2, 1, 0]), armsUp);
+      }
     }
 
     // --- Right arm: paddle ready in front, or a swing ---
@@ -483,7 +520,13 @@ export class ModelCharacter implements PlayerView {
     if (!upper || !fore || !hand || dance > 0.5) return;
     const p = (simT - this.swingStart) / SWING_TIME;
     const swinging = p >= 0 && p <= 1;
-    const pose = swinging ? swingPose(this.swingKind, p) : READY;
+    // A fist pump: the paddle arm goes up (twice, unless motion is reduced).
+    const pump = reducedMotion ? 1 : 0.75 + 0.25 * Math.abs(Math.cos(c * Math.PI * 3));
+    const pose: ArmPose = swinging
+      ? swingPose(this.swingKind, p)
+      : armsUp > 0
+        ? blendPose(READY, { upper: [0.3, 1, 0.1], fore: [0.15, pump, 0.1], yaw: 0 }, armsUp)
+        : READY;
     const w = swinging ? 1 : 1 - 0.5 * sprint;
     if (swinging) turnBone(this.bone('spine_03'), UP, pose.yaw);
     aimBone(upper, fore, this.dirWorld(pose.upper), w);

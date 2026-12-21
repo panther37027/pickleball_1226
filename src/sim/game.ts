@@ -5,7 +5,7 @@
  * Pure logic. Human players are driven by `Actions` supplied each step (from the
  * keyboard or a gamepad); CPU players by `AIController`s owned by the game.
  */
-import { AIController, type Difficulty } from './ai';
+import { type AfterPoint, AIController, type Difficulty } from './ai';
 import {
   COURT,
   HALF_LENGTH,
@@ -286,6 +286,12 @@ export class Game {
     if (bouncesNow > 0) return null;
     const s = this.predict().find((x) => x.bounces > bouncesNow);
     return s ? { x: s.p.x, y: 0, z: s.p.z } : null;
+  }
+
+  /** What a CPU chose to do after the last point (null for people, and during play). */
+  afterPointOf(p: PlayerId): AfterPoint | null {
+    if (this.phase !== 'dead') return null;
+    return this.ai[p]?.afterPoint ?? null;
   }
 
   /** The player whose serve it is, if we're waiting on a serve. */

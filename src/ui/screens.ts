@@ -15,6 +15,7 @@ import {
 import type { PadInfo } from '../input/devices';
 import { CAMERA_LABELS, CAMERA_MODES, type CameraMode } from '../render/cameraMath';
 import {
+  BODY_VARIETY_MAX,
   type LookChoice,
   type P2Layout,
   type Settings,
@@ -26,6 +27,8 @@ import {
   type SlotChoice,
   DEFAULT_SETUP,
   SLOT_CHOICES,
+  SLOT_NAMES_DOUBLES,
+  SLOT_NAMES_SINGLES,
   VENUE_CHOICES,
   positions,
   setupProblems,
@@ -54,12 +57,15 @@ const LOOK_HAIR_COLORS = [
   { value: 4, label: 'Auburn' },
 ];
 
-export type ScreenId = 'title' | 'setup' | 'pause' | 'results' | 'options' | 'keytest' | 'help';
+export type ScreenId =
+  'title' | 'setup' | 'ready' | 'pause' | 'results' | 'options' | 'keytest' | 'help';
 
 export interface MenuCallbacks {
   start(choices: SetupChoices): void;
   resume(): void;
   restart(): void;
+  /** Leave the "ready" (controls) screen and start playing. */
+  begin(): void;
   quitToTitle(): void;
   settingsChanged(s: Settings): void;
   click(): void;
@@ -70,6 +76,21 @@ export interface MenuCallbacks {
 export interface ResultsInfo {
   headline: string;
   detail: string;
+}
+
+/** The controls screen before a match: one card per person. */
+export interface ReadyInfo {
+  players: {
+    /** "Player 1 · keyboard", "Gamepad 2 · Pro Controller", "You (…)". */
+    name: string;
+    team: string;
+    /** CSS colours of their shirt and of the ring under them. */
+    shirt: string;
+    ring: string;
+    ringName: string;
+    /** (action, key or button) */
+    rows: [string, string][];
+  }[];
 }
 
 type Attrs = Record<string, string | boolean | number | ((e: Event) => void)>;
@@ -89,14 +110,6 @@ function h(
   return el;
 }
 
-const SLOT_NAMES_SINGLES = ['Orange', 'Purple'];
-const SLOT_NAMES_DOUBLES = [
-  'Orange · player 1',
-  'Orange · player 2',
-  'Purple · player 1',
-  'Purple · player 2',
-];
-
 export class Menus {
   readonly root: HTMLElement;
   current: ScreenId | null = null;
@@ -105,6 +118,7 @@ export class Menus {
   setup: SetupChoices;
   private history: ScreenId[] = [];
   private results: ResultsInfo = { headline: '', detail: '' };
+  private ready: ReadyInfo = { players: [] };
   private keytestHeld = new Set<string>();
   private keytestPeak = 0;
   private keytestList: HTMLElement | null = null;
@@ -151,10 +165,21 @@ export class Menus {
       this.cb.resume();
       return true;
     }
+    if (this.current === 'ready') {
+      this.cb.begin();
+      return true;
+    }
     const prev = this.history.pop();
     if (!prev) return false;
     this.show(prev, false);
     return true;
+  }
+
+  /** Before a match: who plays with which keys or buttons. */
+  showReady(info: ReadyInfo): void {
+    this.ready = info;
+    this.history = [];
+    this.show('ready', false);
   }
 
   showResults(info: ResultsInfo): void {
@@ -237,6 +262,8 @@ export class Menus {
         return this.titleScreen();
       case 'setup':
         return this.setupScreen();
+      case 'ready':
+        return this.readyScreen();
       case 'pause':
         return this.panel(
           'Paused',
@@ -456,6 +483,62 @@ export class Menus {
     );
   }
 
+  private readyScreen(): HTMLElement {
+    const cards = this.ready.players.map((p) =>
+      h(
+        'div',
+        { class: 'ready-card' },
+        h(
+          'div',
+          { class: 'ready-who' },
+          h('span', {
+            class: 'ring-swatch',
+            style: `border-color:${p.ring}`,
+            title: `${p.ringName} ring`,
+          }),
+          h(
+            'div',
+            {},
+            h('strong', {}, p.name),
+            h(
+              'div',
+              { class: 'hint' },
+              h('span', { class: 'shirt-swatch', style: `background:${p.shirt}` }),
+              ` ${p.team} · ${p.ringName.toLowerCase()} ring`,
+            ),
+          ),
+        ),
+        h(
+          'table',
+          { class: 'ready-keys' },
+          ...p.rows.map(([action, key]) =>
+            h('tr', {}, h('th', {}, action), h('td', {}, h('kbd', {}, key))),
+          ),
+        ),
+      ),
+    );
+    return h(
+      'div',
+      { class: 'panel wide ready' },
+      h('h2', {}, 'Ready?'),
+      h(
+        'p',
+        { class: 'lead' },
+        'Press a shot just before the ball reaches you. Hold a direction while you hit to aim. On a serve: dink = soft, drive = deep, lob = high.',
+      ),
+      h('div', { class: 'grid two' }, ...cards),
+      this.toggle('Show this before every match', this.settings.controlsPopup, (v) => {
+        this.settings.controlsPopup = v;
+        this.save();
+      }),
+      h(
+        'div',
+        { class: 'row' },
+        this.btn("Let's play", () => this.cb.begin(), true, 'primary'),
+      ),
+    );
+  }
+
   private bindingTable(player: 1 | 2): HTMLElement {
     const keys = player === 1 ? this.settings.p1Keys : this.settings.p2Keys;
     const rows = BIND_ACTIONS.map((a) => {
@@ -620,9 +703,29 @@ export class Menus {
         this.lookPicker(2, s.looks[1]),
       ),
       h(
+        'label',
+        { class: 'field' },
+        h(
+          'span',
+          {},
+          'Body variety: how much heights and builds differ (left = everyone the same)',
+        ),
+        h('input', {
+          type: 'range',
+          min: 0,
+          max: BODY_VARIETY_MAX,
+          step: 0.25,
+          value: s.bodyVariety,
+          oninput: (e: Event) => {
+            s.bodyVariety = Number((e.target as HTMLInputElement).value);
+            this.save();
+          },
+        }),
+      ),
+      h(
         'p',
         { class: 'hint' },
-        'Computer players get their own looks. Changes show from the next match.',
+        'Computer players get their own looks. Changes show from the next match. Body variety only changes looks: everyone reaches and runs the same.',
       ),
       h('h3', {}, 'Gameplay'),
       this.toggle(
@@ -646,6 +749,14 @@ export class Menus {
           this.save();
         },
       ),
+      this.toggle('Show the controls before each match', s.controlsPopup, (v) => {
+        s.controlsPopup = v;
+        this.save();
+      }),
+      this.toggle('Show frame rate (F during a match)', s.showPerf, (v) => {
+        s.showPerf = v;
+        this.save();
+      }),
       this.toggle(
         'Reduce motion (no camera shake or slow-motion moments)',
         s.reducedMotion,
@@ -720,7 +831,7 @@ export class Menus {
       h(
         'p',
         {},
-        'Move toward the ball and press a shot key just before it reaches you. Hold a direction while you hit to aim: toward the net goes deeper, left or right goes that way. The yellow ring shows where the ball will land.',
+        'Move toward the ball and press a shot key just before it reaches you. Hold a direction while you hit to aim: toward the net goes deeper, left or right goes that way. The yellow ring shows where the ball will land. Each person has a coloured ring under their feet (white for the first, then pink, cyan, lavender).',
       ),
       table,
       h(
@@ -795,7 +906,7 @@ export class Menus {
       h(
         'p',
         { class: 'hint' },
-        'Keys during a match: P or Esc pause · C camera · M movement assist.',
+        'Keys during a match: P or Esc pause · C camera · M movement assist · F frame rate.',
       ),
       h('h3', {}, 'Credits'),
       h(

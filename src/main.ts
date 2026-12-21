@@ -1,4 +1,5 @@
 import './ui/ui.css';
+import type * as THREE from 'three';
 import { Sfx } from './audio/sfx';
 import { type Binding, keyName, screenToCourt } from './input/bindings';
 import {
@@ -20,22 +21,41 @@ import {
 import { assetBase, getAssets, loadAssets } from './render/assets';
 import { Character, HAIR_COLORS, type PlayerView, SKIN_TONES } from './render/character';
 import {
+  CELEBRATE_STYLES,
   HAIRSTYLES,
   MODEL_HAIR_COLORS,
   type ModelLook,
   ModelCharacter,
   buildFigure,
 } from './render/modelCharacter';
+import {
+  RING_COLOR_NAMES,
+  applyBodyShape,
+  bodyShape,
+  disposeRing,
+  makeRing,
+  ringColor,
+  ringCss,
+} from './render/playerMarks';
 import { createScene } from './render/scene';
 import { type VenueHandle, loadVenue } from './render/venues';
 import { HALF_WIDTH, type Side } from './sim/court';
 import { type Actions, Game } from './sim/game';
 import { DEFAULT_PHYSICS, SIM_DT } from './sim/physics';
+import { createRng } from './sim/rng';
 import type { TeamId } from './sim/rules';
 import { type Vec3, lerp } from './sim/vec';
-import { Menus } from './ui/screens';
+import { PerfOverlay } from './ui/perf';
+import { type ReadyInfo, Menus } from './ui/screens';
 import { loadSettings, saveSettings } from './ui/settings';
-import { type GameSetup, type SetupChoices, DEFAULT_SETUP, buildGameSetup } from './ui/setup';
+import {
+  type GameSetup,
+  type SetupChoices,
+  DEFAULT_SETUP,
+  TEAM_COLORS,
+  TEAM_NAMES,
+  buildGameSetup,
+} from './ui/setup';
 
 const $ = (id: string) => {
   const el = document.getElementById(id);
@@ -45,6 +65,7 @@ const $ = (id: string) => {
 const hud = $('hud');
 const promptEl = $('prompt');
 const { renderer, scene, camera } = createScene($('app'));
+const perf = new PerfOverlay(document.body);
 
 // ---------- Settings, input, sound ----------
 const settings = loadSettings();
@@ -58,15 +79,11 @@ const applySettings = () => {
   sfx.muted = settings.muted;
   sfx.refreshLevels();
   game.setMovementAssist(settings.movementAssist);
+  if (perf.visible !== settings.showPerf) perf.setVisible(settings.showPerf);
 };
 
 // ---------- Game ----------
 const params = { ...DEFAULT_PHYSICS };
-const TEAM_COLORS = [
-  [0xf28c28, 0xf5b041],
-  [0x8e44ad, 0xbb8fce],
-];
-const TEAM_NAMES = ['Orange', 'Purple'];
 let choices: SetupChoices = { ...DEFAULT_SETUP, slots: [...DEFAULT_SETUP.slots] };
 let setup: GameSetup = buildGameSetup(choices);
 let seed = 1226;
@@ -79,11 +96,15 @@ const makeGame = () =>
     movementAssist: settings.movementAssist,
   });
 let game = makeGame();
+/** Ids of the people (not CPUs) in this match, in player order. */
+const humanIds = () => Object.keys(setup.humanDevices).map(Number);
 
 let venue: VenueHandle = loadVenue(scene, setup.venue, null, getAssets());
 const ballView = new BallView(params.ballRadius);
 scene.add(ballView.root);
 let playerViews: PlayerView[] = [];
+/** The coloured ring under each person (null for CPUs). */
+let rings: (THREE.Mesh | null)[] = [];
 
 /** CPU looks: a fixed mix of figures, skin tones and hair, different from player to player. */
 const CPU_LOOKS: Omit<ModelLook, 'shirt' | 'shorts' | 'shoes'>[] = [
@@ -117,30 +138,54 @@ function modelLookFor(id: number, shirt: number): ModelLook {
   return { ...CPU_LOOKS[id % CPU_LOOKS.length]!, ...clothes };
 }
 
+/** Shirt colour for a player: the team's first colour, or its second for the second player. */
+function shirtOf(id: number): number {
+  const p = game.players[id]!;
+  const nth = game.players.filter((q) => q.team === p.team && q.id < p.id).length;
+  return TEAM_COLORS[p.team]![nth]!;
+}
+
 function buildPlayers(): void {
   for (const v of playerViews) {
     scene.remove(v.root);
     v.dispose();
   }
+  for (const r of rings) {
+    if (!r) continue;
+    scene.remove(r);
+    disposeRing(r);
+  }
+  // A ring under each person, a different colour for each.
+  const people = humanIds();
+  rings = game.players.map((p) => {
+    const n = people.indexOf(p.id);
+    if (n < 0) return null;
+    const r = makeRing(ringColor(n));
+    scene.add(r);
+    return r;
+  });
   const assets = getAssets();
+  // Heights and builds vary from player to player (the same for a given match seed).
+  const shapeRng = createRng(seed * 7919 + 17);
   playerViews = game.players.map((p) => {
-    const nth = game.players.filter((q) => q.team === p.team && q.id < p.id).length;
-    const fig = assets ? buildFigure(assets, modelLookFor(p.id, TEAM_COLORS[p.team]![nth]!)) : null;
-    if (assets && fig) {
-      const view = new ModelCharacter(assets, fig);
-      scene.add(view.root);
-      return view;
-    }
-    const view = new Character({
-      shirt: TEAM_COLORS[p.team]![nth]!,
-      shorts: 0x23262d,
-      skin: SKIN_TONES[(p.id * 3 + 1) % SKIN_TONES.length]!,
-      hair: HAIR_COLORS[(p.id * 2 + p.team) % HAIR_COLORS.length]!,
-      shoes: 0xf2f2f2,
-      style: ((p.id + p.team) % 3) as 0 | 1 | 2,
-    });
+    const view = makePlayerView(p.id, assets);
+    applyBodyShape(view.root, bodyShape(shapeRng, settings.bodyVariety));
     scene.add(view.root);
     return view;
+  });
+}
+
+function makePlayerView(id: number, assets: ReturnType<typeof getAssets>): PlayerView {
+  const p = game.players[id]!;
+  const fig = assets ? buildFigure(assets, modelLookFor(p.id, shirtOf(p.id))) : null;
+  if (assets && fig) return new ModelCharacter(assets, fig);
+  return new Character({
+    shirt: shirtOf(p.id),
+    shorts: 0x23262d,
+    skin: SKIN_TONES[(p.id * 3 + 1) % SKIN_TONES.length]!,
+    hair: HAIR_COLORS[(p.id * 2 + p.team) % HAIR_COLORS.length]!,
+    shoes: 0xf2f2f2,
+    style: ((p.id + p.team) % 3) as 0 | 1 | 2,
   });
 }
 buildPlayers();
@@ -160,7 +205,6 @@ const capture = (): Frame => ({
 let prev = capture();
 let curr = prev;
 
-const humanIds = () => Object.keys(setup.humanDevices).map(Number);
 /** The human the chase camera follows (the first one), or player 0 when only CPUs play. */
 const focusId = () => humanIds()[0] ?? 0;
 
@@ -177,8 +221,62 @@ function startMatch(next: SetupChoices): void {
   lastPhase = '';
   rallyShots = 0;
   setCamera(setup.camera ?? settings.camera);
-  menus.hide();
-  setPaused(false);
+  if (settings.controlsPopup && humanIds().length) {
+    // Who plays with which keys or buttons, over a still frame of the court.
+    setPaused(true);
+    draw(0, 0);
+    menus.showReady(readyInfo());
+  } else {
+    menus.hide();
+    setPaused(false);
+  }
+}
+
+/** The controls for one device, as rows of (action, key or button). */
+function controlRows(dev: DeviceId): [string, string][] {
+  if (dev.startsWith('pad')) {
+    const b = padButtonNames(devices.kindOf(dev));
+    return [
+      ['Move and aim', 'Left stick or D-pad'],
+      ['Dink / drop', b.dink],
+      ['Drive / smash', b.drive],
+      ['Lob', b.lob],
+      ['Pause', b.pause],
+    ];
+  }
+  const k: Binding = dev === 'kb1' ? settings.p1Keys : settings.p2Keys;
+  return [
+    ['Move and aim', `${keyName(k.up)} ${keyName(k.left)} ${keyName(k.down)} ${keyName(k.right)}`],
+    ['Dink / drop', keyName(k.dink)],
+    ['Drive / smash', keyName(k.drive)],
+    ['Lob', keyName(k.lob)],
+    ['Pause', 'P or Esc'],
+  ];
+}
+
+function readyInfo(): ReadyInfo {
+  const pads = devices.padInfo();
+  return {
+    players: humanIds().map((id, n) => {
+      const dev = setup.humanDevices[id]!;
+      const pad = pads.find((p) => `pad${p.index}` === dev);
+      const device =
+        dev === 'kb1'
+          ? 'Player 1 · keyboard'
+          : dev === 'kb2'
+            ? 'Player 2 · keyboard'
+            : `Gamepad ${Number(dev.slice(3)) + 1}${pad ? ` · ${pad.label}` : ''}`;
+      const team = game.players[id]!.team;
+      return {
+        name: soloHuman() ? `You (${device})` : device,
+        team: `${TEAM_NAMES[team]} team`,
+        shirt: `#${shirtOf(id).toString(16).padStart(6, '0')}`,
+        ring: ringCss(n),
+        ringName: RING_COLOR_NAMES[n % RING_COLOR_NAMES.length]!,
+        rows: controlRows(dev),
+      };
+    }),
+  };
 }
 
 function humanActions(): (Actions | undefined)[] {
@@ -264,7 +362,14 @@ function playSounds(): void {
       const myTeam = humans.length ? game.players[humans[0]!]!.team : 0;
       sfx.point(e.event.team !== myTeam);
       const faultTeam = e.event.team;
-      game.players.forEach((p, i) => playerViews[i]?.celebrate(p.team !== faultTeam, game.t));
+      // Everyone reacts a little differently: a random reaction, a moment apart.
+      game.players.forEach((p, i) =>
+        playerViews[i]?.celebrate(
+          p.team !== faultTeam,
+          game.t + Math.random() * 0.3,
+          Math.floor(Math.random() * CELEBRATE_STYLES),
+        ),
+      );
       if (rallyShots >= 8 && venue.ambience === 'gym') sfx.applause();
       rallyShots = 0;
     }
@@ -392,7 +497,6 @@ function checkPhase(): void {
 let frames = 0;
 let lastMs: number | null = null;
 let acc = 0;
-let stats: { begin(): void; end(): void } | null = null;
 let shots = 0;
 
 function draw(frameDt: number, alpha: number): void {
@@ -410,6 +514,7 @@ function draw(frameDt: number, alpha: number): void {
   game.players.forEach((p, i) => {
     const face = live ? ballPos : { x: feet[i]!.x * 0.5, y: 0, z: 0 };
     playerViews[i]?.update(feet[i]!, face, simT, p.swingStart, ballPos, settings.reducedMotion);
+    rings[i]?.position.set(feet[i]!.x, 0.015, feet[i]!.z);
   });
   venue.update(performance.now() / 1000);
   const target = cameraTarget(cameraMode, camInputs({ ball: ballPos, players: feet }));
@@ -426,7 +531,7 @@ function draw(frameDt: number, alpha: number): void {
 }
 
 function frame(timeMs: number): void {
-  stats?.begin();
+  const workStart = performance.now();
   const frameDt = lastMs === null ? 0 : Math.min((timeMs - lastMs) / 1000, 0.25);
   lastMs = timeMs;
   devices.pollPads();
@@ -443,7 +548,8 @@ function frame(timeMs: number): void {
   }
   draw(frameDt || 1 / 60, acc / SIM_DT);
   checkPhase();
-  stats?.end();
+  const info = renderer.info.render;
+  perf.frame(timeMs, performance.now() - workStart, info.calls, info.triangles);
 }
 
 // ---------- Play / pause (paused = not rendering, to save power) ----------
@@ -453,6 +559,7 @@ function setLoop(on: boolean): void {
   if (on === looping) return;
   looping = on;
   lastMs = null;
+  if (!on) perf.paused();
   renderer.setAnimationLoop(on ? frame : null);
 }
 function setPaused(paused: boolean): void {
@@ -503,6 +610,10 @@ const menus = new Menus(document.body, settings, {
     setPaused(false);
   },
   restart: () => startMatch(choices),
+  begin: () => {
+    menus.hide();
+    setPaused(false);
+  },
   quitToTitle: () => {
     setPaused(true);
     game = makeGame();
@@ -537,6 +648,13 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
   if (e.code === 'KeyC') nextCamera();
+  // F: frame rate on or off (unless someone plays with F).
+  const bound = [settings.p1Keys, settings.p2Keys].some((k) => Object.values(k).includes('KeyF'));
+  if (e.code === 'KeyF' && !bound) {
+    settings.showPerf = !settings.showPerf;
+    saveSettings(settings);
+    perf.setVisible(settings.showPerf);
+  }
   if (e.code === 'KeyM') {
     settings.movementAssist = !settings.movementAssist;
     saveSettings(settings);
@@ -606,7 +724,7 @@ void loadAssets().then((a) => {
   if (!looping) draw(0, 0);
 });
 
-// ---------- Dev: tuning panel and FPS meter ----------
+// ---------- Dev: tuning panel (the frame rate is in Options, or F, in every build) ----------
 if (import.meta.env.DEV) {
   void import('lil-gui').then(({ default: GUI }) => {
     const gui = new GUI({ title: 'Tuning' });
@@ -618,13 +736,6 @@ if (import.meta.env.DEV) {
     phys.add(params, 'bounceFriction', 0.3, 1, 0.01);
     gui.addFolder('Time').add(sim, 'timeScale', 0.1, 2, 0.05).name('speed');
     gui.close();
-  });
-  void import('stats.js').then(({ default: Stats }) => {
-    const s = new Stats();
-    s.dom.style.cssText =
-      'position:fixed;right:12px;bottom:12px;cursor:pointer;opacity:0.85;z-index:10';
-    document.body.appendChild(s.dom);
-    stats = s;
   });
 }
 
@@ -654,6 +765,14 @@ declare global {
       positions: () => { x: number; z: number }[];
       /** Draw calls and triangles in the last frame (performance checks). */
       renderInfo: () => { calls: number; triangles: number };
+      /** Ring colours under each player (null for CPUs). */
+      rings: () => (number | null)[];
+      /** Each player's figure scale (height, width). */
+      bodies: () => { height: number; width: number }[];
+      /** Whether the frame-rate overlay is showing, and its text. */
+      perf: () => { visible: boolean; text: string };
+      /** What each CPU chose to do after the last point (null during play, and for people). */
+      afterPoint: () => (string | null)[];
       /** Fast-forward for tests (1 = normal). */
       speed: (x: number) => void;
     };
@@ -689,6 +808,11 @@ window.__pickleball = {
     calls: renderer.info.render.calls,
     triangles: renderer.info.render.triangles,
   }),
+  rings: () =>
+    rings.map((r) => (r ? (r.material as THREE.MeshBasicMaterial).color.getHex() : null)),
+  bodies: () => playerViews.map((v) => ({ height: v.root.scale.y, width: v.root.scale.x })),
+  perf: () => ({ visible: perf.visible, text: perf.el.textContent ?? '' }),
+  afterPoint: () => game.players.map((p) => game.afterPointOf(p.id)),
   speed: (x) => {
     sim.timeScale = Math.min(20, Math.max(0.1, x));
   },

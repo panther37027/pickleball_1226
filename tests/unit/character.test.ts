@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { Character } from '../../src/render/character';
-import { clothingColors, swingPose } from '../../src/render/modelCharacter';
+import { CELEBRATE_STYLES, clothingColors, swingPose } from '../../src/render/modelCharacter';
+import {
+  BODY_RANGE,
+  RING_COLORS,
+  applyBodyShape,
+  bodyShape,
+  ringColor,
+} from '../../src/render/playerMarks';
+import { createRng } from '../../src/sim/rng';
+import { TEAM_COLORS } from '../../src/ui/setup';
 import { buildPaddle } from '../../src/render/paddle';
 import { vec } from '../../src/sim/vec';
 
@@ -50,10 +59,15 @@ describe('character', () => {
         expect(finitePose(c)).toBe(true);
       }
     }
-    c.celebrate(true, t);
-    for (let i = 0; i < 70; i++)
-      c.update(vec(0, 0, 5), vec(0, 1, 0), (t += 1 / 60), -1, vec(0, 1, 0));
-    expect(finitePose(c)).toBe(true);
+    // Every reaction to a point, won or lost, with and without reduced motion.
+    for (const win of [true, false])
+      for (let style = 0; style < CELEBRATE_STYLES; style++)
+        for (const reduced of [false, true]) {
+          c.celebrate(win, t, style);
+          for (let i = 0; i < 70; i++)
+            c.update(vec(0, 0, 5), vec(0, 1, 0), (t += 1 / 60), -1, vec(0, 1, 0), reduced);
+          expect(finitePose(c)).toBe(true);
+        }
   });
 
   it('CHR-02 faces what it is looking at', () => {
@@ -187,5 +201,35 @@ describe('character', () => {
     expect(size.x / inch).toBeGreaterThan(7);
     expect((size.x + size.y) / inch).toBeLessThanOrEqual(24);
     expect(size.z).toBeLessThan(0.04); // thickest part is the handle's butt cap
+  });
+});
+
+describe('player marks', () => {
+  it('CHR-06 body variety: heights and builds differ within range; variety 0 makes everyone the same', () => {
+    const rng = createRng(5);
+    const shapes = Array.from({ length: 400 }, () => bodyShape(rng, 1));
+    for (const s of shapes) {
+      expect(Math.abs(s.height - 1)).toBeLessThanOrEqual(BODY_RANGE.height + 1e-9);
+      expect(Math.abs(s.build - 1)).toBeLessThanOrEqual(BODY_RANGE.build + 1e-9);
+    }
+    expect(new Set(shapes.map((s) => s.height.toFixed(4))).size).toBeGreaterThan(300);
+    // Twice the variety, twice the spread (same random draws).
+    const a = bodyShape(createRng(9), 1);
+    const b = bodyShape(createRng(9), 2);
+    expect(b.height - 1).toBeCloseTo((a.height - 1) * 2, 9);
+    expect(bodyShape(createRng(9), 0)).toEqual({ height: 1, build: 1 });
+    expect(bodyShape(createRng(9), 50)).toEqual(b); // capped at 2
+    const g = new THREE.Group();
+    applyBodyShape(g, { height: 1.05, build: 1.1 });
+    expect(g.scale.y).toBeCloseTo(1.05);
+    expect(g.scale.x).toBeCloseTo(1.155);
+    expect(g.scale.z).toBeCloseTo(1.155);
+  });
+
+  it('CHR-07 each person in a match gets their own ring colour, unlike any team shirt', () => {
+    const four = [0, 1, 2, 3].map(ringColor);
+    expect(new Set(four).size).toBe(4);
+    expect(four).toEqual([...RING_COLORS]);
+    for (const c of four) expect(TEAM_COLORS.flat()).not.toContain(c);
   });
 });
