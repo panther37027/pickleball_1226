@@ -3,6 +3,8 @@
 A 3D browser pickleball game (Three.js + TypeScript + Vite) for Dan (GitHub `panther37027`).
 Design, decisions and controls: `docs/PLAN.md`. Work through `docs/DEV_CHECKLIST.md` in order.
 Test IDs and the manual QA list: `docs/QA_CHECKLIST.md`.
+Project layout: see `README.md`. Menus, HUD and settings are in `src/ui/`; tests are in `tests/unit`,
+`tests/soak` and `tests/e2e`.
 
 ## Commands
 
