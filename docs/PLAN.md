@@ -42,7 +42,7 @@ Status: **v0.2 (2026-12-18)**: decisions recorded in §11; Phase 0 under way.
 | Physics          | **Custom ballistic sim** (no physics engine)                    | A pickleball only needs gravity, drag, bounce, net, and paddle contact. Custom code is deterministic, testable, and tunable; a general rigid-body engine adds jitter and nondeterminism. |
 | Audio            | **Web Audio API** (Howler.js was planned; not needed)           | Built into every browser; sounds generated or decoded from small files                                                                                                                   |
 | UI / HUD         | HTML/CSS overlay                                                | Faster to build and style than in-canvas UI; easy to test with Playwright                                                                                                                |
-| Debug            | lil-gui, stats.js, three.js devtools extension                  | Live tuning of shot/physics constants                                                                                                                                                    |
+| Debug            | lil-gui, built-in frame-rate overlay (F)                        | Live tuning of shot/physics constants                                                                                                                                                    |
 | Tests            | **Vitest** (unit/sim), **Playwright** (end-to-end, screenshots) | See `QA_CHECKLIST.md`                                                                                                                                                                    |
 | CI/CD            | GitHub Actions → GitHub Pages                                   | Free, builds on every push                                                                                                                                                               |
 
@@ -187,6 +187,15 @@ Score bug (score + server number + whose serve), call text ("Fault – Kitchen")
 - The gym crowd is seated Quaternius figures, each baked into a still pose and merged by material (a handful of draw calls). Beach palms, bushes, plants and rocks come from the Ultimate Nature Pack.
 - Paddle hits are short recordings (cut from a CC BY recording of a real game, plus a CC0 ping-pong tap for dinks and drops); bounces, net, ambience and applause stay synthesized. Everything falls back to the built-in versions if a file fails to load.
 - `npm run assets` turns the raw downloads (git-ignored) into `public/assets/` (about 1.4 MB). Howler.js was never needed and is removed.
+
+### 6.11 As built (v1.2.0–v1.3.0)
+
+- Paddles are real-shaped (about 16 × 7.5 in). Up to four controllers, including Switch Pro Controllers, Joy-Con pairs and single sideways Joy-Cons; button names on screen follow the controller.
+- Teams are red/yellow vs blue/green. Each person has a coloured ring underneath (white, pink, cyan, lavender); CPUs have none.
+- Heights and builds vary a little each match, with an Options slider. Looks only: reach and speed are the same for everyone.
+- A controls screen shows each person's keys or buttons before a match (can be turned off).
+- Between points each CPU stays, wanders, meets its partner, steps toward the ball or goes back. These choices use their own random numbers, so rallies play out the same. Reactions to a point vary too.
+- A frame-rate overlay (F, or Options) is in every build and replaces the dev-only stats.js meter.
 
 ## 7. Controls
 

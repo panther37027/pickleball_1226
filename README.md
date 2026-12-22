@@ -20,7 +20,6 @@ npm run e2e        # browser smoke tests (first time: npx playwright install chr
 ## Docs
 
 - [`docs/RELEASE.md`](docs/RELEASE.md) — tagging a release and publishing on itch.io
-
 - [`docs/PLAN.md`](docs/PLAN.md) — game design, tech stack, assets, hosting, sound, controls, architecture, decisions
 - [`docs/DEV_CHECKLIST.md`](docs/DEV_CHECKLIST.md) — phased development checklist
 - [`docs/QA_CHECKLIST.md`](docs/QA_CHECKLIST.md) — automated test specs and manual QA checklist
@@ -49,6 +48,14 @@ Up to four gamepads, including Nintendo Switch controllers over Bluetooth (use C
 ```
 src/sim/      pure game logic (no three.js, no DOM) — unit-tested
 src/render/   three.js scene
+src/ui/       menus, HUD, settings, frame-rate overlay
 src/main.ts   entry point
-tests/unit/   Vitest   ·   tests/e2e/   Playwright
+tests/        unit/ (Vitest) · soak/ (long CPU games) · e2e/ (Playwright)
+public/       files served as they are, including the built models and sounds
+scripts/      asset and preview-page builds
+docs/         plan, checklists, release steps
 ```
+
+## License
+
+The code is under the [MIT License](LICENSE). Third-party models and sounds in `public/assets/` keep their own licences (CC0, and CC BY 4.0 for the recorded paddle hits, which must be credited): see [`ASSETS.md`](ASSETS.md).

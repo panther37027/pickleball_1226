@@ -60,7 +60,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 - [x] Fixed-timestep loop with render interpolation
 - [x] Ball shadow decal, ball trail, optional landing marker
 - [x] Camera modes with frame-rate-independent smoothing: chase (behind the near player), broadcast (side view for head-to-head), overview; C key / Camera button
-- [x] stats.js FPS panel (dev only)
+- [x] stats.js FPS panel (dev only; replaced by the frame-rate overlay in v1.3)
 - **Done when:** ✅ an AI-vs-AI rally renders smoothly from scripted sim inputs.
 
 ## Phase 4 — Input and human control, 1v1 (MVP)
@@ -151,7 +151,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 - [x] Smash: brief slow-motion and a small camera nudge; expanding ring where the ball bounces; celebrations (all motion effects off with Reduce motion)
 - [x] Performance: static scenery merged by material (beach 346 → 196 draw calls); shared materials; players freed between matches; rendering stops in menus, pause and hidden tabs
 - [x] Load size: ~163 KB gzipped JavaScript, no other downloads
-- [x] Team colours orange vs purple (distinct in common colour-blindness types); every call shown as text; reduced motion option
+- [x] Team colours orange vs purple (distinct in common colour-blindness types; changed to red/yellow vs blue/green in v1.3); every call shown as text; reduced motion option
 - [ ] Hands-on playtest notes from real players (`docs/playtests/`)
 - [ ] Cross-browser pass on real machines: Chrome, Edge, Firefox, Safari (CI covers Chromium only)
 - **Done when:** the manual QA checklist passes on your machine.
@@ -161,7 +161,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 - [x] `CHANGELOG.md` v1.0.0, version 1.0.0 in `package.json`
 - [x] GitHub Pages deploy from `main`
 - [x] `docs/RELEASE.md`: tagging, GitHub release and itch.io steps
-- [ ] Tag `v1.0.0` (needs to be pushed from your machine; see `docs/RELEASE.md`)
+- [ ] Tag the current release, `v1.3.0` (needs to be pushed from your machine; see `docs/RELEASE.md`)
 - [ ] itch.io page (needs your itch.io account; see `docs/RELEASE.md`)
 
 > ### 🏁 Milestone M2 — v1.0 ✅ (tag and itch.io page pending)
@@ -205,13 +205,16 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 - [x] Between points: CPUs stay, wander, meet their partner, step toward the ball or go back, after a random pause and at an easy walk (own random numbers, so rallies are unchanged); reactions vary (dance, fist pump, arms up; slump, head shake, look up); a walk clip for slow movement
 - [x] Tests: AI-06, CHR-06..07, PRF-01, SET-09..10, E2E-17..19
 - [ ] Hands-on: colours, rings, body variety and between-point behaviour on both venues
+- [x] MIT licence; docs brought back in line with the code and tests
 
 ---
 
 ## Ongoing (every change)
 
-- [ ] Branch per feature → PR → CI green → merge to `main` (auto-deploys)
-- [ ] Add or adjust tests with every rules/physics change
-- [ ] Run `npm run check` before pushing
-- [ ] Log new third-party assets in `ASSETS.md`
-- [ ] Note user-visible changes in `CHANGELOG.md`
+Standing rules for every change.
+
+- Branch per feature → PR → CI green → merge to `main` (auto-deploys)
+- Add or adjust tests with every rules/physics change
+- Run `npm run check` before pushing
+- Log new third-party assets in `ASSETS.md`
+- Note user-visible changes in `CHANGELOG.md`
