@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added
+
+- MIT licence for the code. Third-party models and sounds keep their own licences (`ASSETS.md`).
+
+### Changed
+
+- Docs match the code again: release steps, test IDs and where each test lives, "as built" notes for v1.2–v1.3.
+
+### Removed
+
+- The unused `stats.js` development dependency.
+
 ## v1.3.0 — 2026-12-20
 
 ### Added

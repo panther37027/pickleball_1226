@@ -1,20 +1,20 @@
 # pickleball_1226 — Test Plan and QA Checklist
 
 Use this file during development and for every update or release.
-Automated tests are listed with IDs (e.g. `RUL-07`). Each ID becomes a named Vitest/Playwright test, so failures trace back here.
+Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vitest/Playwright test, so failures trace back here. IDs marked _(not automated yet)_ have no test.
 
 ---
 
 ## 1. Strategy
 
-| Layer           | Tool                                                       | What it covers                                                                                      | When it runs                                     |
-| --------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| Unit            | Vitest                                                     | `src/sim/**` (physics, shots, rules, scoring, AI decisions), input mapping, venue config validation | Every save (`test:watch`), every push (CI)       |
-| Simulation soak | Vitest (long-running, seeded)                              | Thousands of AI-vs-AI points checking invariants                                                    | CI on `main` and nightly; locally before release |
-| End-to-end      | Playwright (Chromium in CI; Firefox/WebKit before release) | Boots the real build, drives menus/keys, reads state through the test hook                          | Every push (CI)                                  |
-| Visual snapshot | Playwright screenshots                                     | Each venue/camera renders as expected (tolerance threshold)                                         | CI; update baselines on intentional art changes  |
-| Performance     | Playwright + in-game FPS counter / CDP metrics             | FPS, frame time, load size, memory                                                                  | Before release                                   |
-| Manual QA       | This checklist                                             | Feel, fun, audio, visuals, devices, edge cases                                                      | Before each release / significant update         |
+| Layer           | Tool                                                       | What it covers                                                                                      | When it runs                                    |
+| --------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| Unit            | Vitest                                                     | `src/sim/**` (physics, shots, rules, scoring, AI decisions), input mapping, venue config validation | Every save (`test:watch`), every push (CI)      |
+| Simulation soak | Vitest (long-running, seeded)                              | Thousands of AI-vs-AI points checking invariants                                                    | Locally, before a release                       |
+| End-to-end      | Playwright (Chromium in CI; Firefox/WebKit before release) | Boots the real build, drives menus/keys, reads state through the test hook                          | Every push (CI)                                 |
+| Visual snapshot | Playwright screenshots                                     | Each venue/camera renders as expected (tolerance threshold)                                         | CI; update baselines on intentional art changes |
+| Performance     | Playwright + in-game FPS counter / CDP metrics             | FPS, frame time, load size, memory                                                                  | Before release                                  |
+| Manual QA       | This checklist                                             | Feel, fun, audio, visuals, devices, edge cases                                                      | Before each release / significant update        |
 
 **Key principle:** game logic lives in the pure, deterministic `src/sim` layer. Most behavior is tested headlessly, fast and without a browser, by feeding inputs and asserting on state and events.
 
@@ -80,7 +80,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID becomes a named Vit
 - `RUL-17` The same team hitting twice in a row is a fault
 - `RUL-08b` Stepping into the kitchen after the momentum window (0.75 s) is legal
 
-### 2.5 Scoring — `tests/unit/scoring.test.ts`
+### 2.5 Scoring — `tests/unit/rules.test.ts`
 
 - `SCR-01` Singles: server serves from the right on an even score, left on odd
 - `SCR-02` Singles: receiving team wins rally → side-out, no point
@@ -94,25 +94,25 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID becomes a named Vit
 - `SCR-10` Rally scoring: every rally scores; either team can win game point
 - `SCR-11` Team end-switching between games (best-of-3) correct
 
-### 2.6 Player and input — `tests/unit/player.test.ts`, `input.test.ts`
+### 2.6 Player and input — `tests/unit/input.test.ts`, `tests/unit/game.test.ts`
 
-- `PLY-01` Player speed never exceeds max; accelerates and decelerates per constants
-- `PLY-02` Player is clamped to the allowed area (can't cross the net)
-- `PLY-03` Shot press with the ball outside the hit zone during the window → whiff (no contact)
-- `PLY-04` Timing grades assigned at the correct window boundaries
+- `PLY-01` Player speed never exceeds max; accelerates and decelerates per constants _(not automated yet)_
+- `PLY-02` Player is clamped to the allowed area (can't cross the net) — covered by `GAME-01`
+- `PLY-03` Shot press with the ball outside the hit zone during the window → whiff (no contact) _(not automated yet)_
+- `PLY-04` Timing grades assigned at the correct window boundaries — covered by `GAME-07`
 - `INP-01` Default bindings for P1/P2 contain no duplicate codes
-- `INP-02` Rebinding to a key used by the other player is rejected or swapped
-- `INP-03` Blur clears all held keys (no stuck movement)
-- `INP-04` Gamepad deadzone: stick input below the threshold → zero movement
+- `INP-02` Rebinding to a key used by the other player is reported
+- `INP-03` Blur clears all held keys (no stuck movement) _(not automated yet)_
+- `INP-04` Gamepad deadzone: stick input below the threshold → zero movement _(not automated yet)_
 - `INP-05` Reserved keys (Ctrl/Alt/Meta/Shift) cannot be bound
 
-### 2.7 AI — `tests/unit/ai.test.ts`
+### 2.7 AI — `tests/soak/soak.test.ts`, `tests/unit/game.test.ts`
 
-- `AI-01` CPU serves legally ≥ 98% of the time on Medium, ≥ 99.5% on Hard (1,000 serves)
-- `AI-02` CPU moves to the kitchen after the third shot in ≥ 80% of rallies (Medium+)
-- `AI-03` Reaction delay per difficulty matches config ±1 tick
-- `AI-04` Doubles partners never both commit to the same ball (ownership exclusive)
-- `AI-05` Hard beats Easy in > 85% of 200 seeded games
+- `AI-01` CPU serves legally > 90% of the time on Medium (three seeded games; soak)
+- `AI-02` CPU moves to the kitchen after the third shot in ≥ 80% of rallies (Medium+) _(not automated yet)_
+- `AI-03` Reaction delay per difficulty matches config ±1 tick _(not automated yet)_
+- `AI-04` Doubles partners never both commit to the same ball (ownership exclusive) — partly covered by `GAME-06` (partners never both hit it)
+- `AI-05` Hard beats Easy in at least 8 of 10 seeded games (soak)
 - `AI-06` Between points CPUs do different things (stay, wander, meet their partner, step toward the ball, go back to position) on their own side, the same for a seed; this never changes how rallies play out (own random numbers)
 
 ### 2.7b Rendering — `tests/unit/camera.test.ts`
@@ -139,16 +139,23 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID becomes a named Vit
 - `INP-08` Switch controllers are recognised from their ids (Pro Controller, Joy-Con pair, single Joy-Con L/R; Chrome and Firefox id styles)
 - `INP-09` Button names and menu buttons follow the controller (Switch: B / Y / X, A selects, B goes back)
 
+### 2.7d Random numbers — `tests/unit/rng.test.ts`
+
+- `RNG-01` Same seed → same sequence
+- `RNG-02` Different seeds → different sequences
+- `RNG-03` `next()` stays in [0, 1) and `int()` stays in bounds
+- `RNG-04` `gaussian` has roughly zero mean and the requested spread
+
 ### 2.8 Simulation soak — `tests/soak/soak.test.ts`
 
 `npm run soak` (about 2 minutes). Runs whole games: singles Medium vs Medium, Hard vs Easy with rally scoring, and four-CPU doubles, several seeds each.
 
-- `SOK-01` Every rally terminates (≤ 200 shots, ≤ 120 s sim time)
-- `SOK-02` No NaN/Infinity in any state
+- `SOK-01` Every rally terminates (< 200 shots)
+- `SOK-02` No NaN/Infinity in the ball position
 - `SOK-03` Score is always valid (non-negative; server # ∈ {1,2}; game ends exactly at the win condition)
-- `SOK-04` Each point emits exactly one `pointWon` or `sideOut`
-- `SOK-05` Average rally length within design range (4–10 shots at Medium vs. Medium)
-- `SOK-06` Deterministic: re-running seed k reproduces an identical event log
+- `SOK-04` Each point emits exactly one `pointWon` or `rallyLost`
+- `SOK-05` Average rally length within design range (4–16 shots at Medium vs. Medium)
+- `SOK-06` Deterministic: re-running seed k reproduces an identical event log — covered by `GAME-02` (same end state after a minute of play)
 
 ### 2.9 Venues and characters — `tests/unit/venues.test.ts`, `tests/unit/character.test.ts`
 

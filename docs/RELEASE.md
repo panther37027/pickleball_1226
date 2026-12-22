@@ -11,19 +11,19 @@ The steps below are the extra bits a release needs, done from your own machine
 cd C:\repos\pickleball_1226
 git switch main
 git pull
-git tag -a v1.1.0 -m "v1.1.0 — character models and recorded sounds"
-git push origin v1.1.0
+git tag -a v1.3.0 081d904 -m "v1.3.0 — player rings, body variety, controls screen"
+git push origin v1.3.0
 ```
 
-v1.0.0 (first full release) is the merge commit `acd8027`:
-`git tag -a v1.0.0 acd8027 -m "v1.0.0 — first full release" ; git push origin v1.0.0`
+`081d904` is the commit that brought v1.3.0 into `main`. For a later release, use its own version
+and message, and leave the commit out to tag the latest `main`.
 
-Earlier milestone: the MVP was commit `699a649` (v0.1.0). To tag it too:
-`git tag -a v0.1.0 699a649 -m "v0.1.0 — MVP" ; git push origin v0.1.0`
+Versions before v1.3.0 can't be tagged: this repository's history starts just before it, so their
+commits aren't here. `CHANGELOG.md` still describes them.
 
 ## 2. GitHub release (optional)
 
-On GitHub: **Releases → Draft a new release**, choose the tag (for example `v1.1.0`), title it the same,
+On GitHub: **Releases → Draft a new release**, choose the tag (for example `v1.3.0`), title it the same,
 paste that version's section of `CHANGELOG.md`, and attach the zip from step 3 if you like.
 
 ## 3. itch.io
