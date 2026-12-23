@@ -49,6 +49,7 @@ import type { TeamId } from './sim/rules';
 import { type Vec3, lerp } from './sim/vec';
 import { PerfOverlay } from './ui/perf';
 import { type ReadyInfo, Menus } from './ui/screens';
+import { locationFromUrl, randomLocation } from './ui/location';
 import { loadSettings, saveSettings } from './ui/settings';
 import {
   type GameSetup,
@@ -86,7 +87,13 @@ const applySettings = () => {
 
 // ---------- Game ----------
 const params = { ...DEFAULT_PHYSICS };
-let choices: SetupChoices = { ...DEFAULT_SETUP, slots: [...DEFAULT_SETUP.slots] };
+/** The link's location (…/gym), or a random one: behind the title, and first in Match setup. */
+const firstVenue = locationFromUrl(window.location) ?? randomLocation(Math.random());
+let choices: SetupChoices = {
+  ...DEFAULT_SETUP,
+  slots: [...DEFAULT_SETUP.slots],
+  venue: firstVenue,
+};
 let setup: GameSetup = buildGameSetup(choices);
 let seed = 1226;
 const makeGame = () =>
@@ -698,6 +705,7 @@ const menus = new Menus(document.body, settings, {
   },
   pads: () => devices.padInfo(),
 });
+menus.setup.venue = firstVenue;
 devices.onKey = (code, down) => menus.keyEvent(code, down);
 
 window.addEventListener('keydown', (e) => {

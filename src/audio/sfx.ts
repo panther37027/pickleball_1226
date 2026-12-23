@@ -3,8 +3,10 @@
  * (public/assets/sfx, see ASSETS.md); everything else, and the paddle until then, is synthesized.
  * The browser only allows audio after a user gesture, so call unlock() from a key or click handler.
  */
+import { HAWAIIAN_BIRDS } from './birds';
+
 export type Surface = 'court' | 'wood';
-export type AmbienceKind = 'gym' | 'tropical';
+export type AmbienceKind = 'gym' | 'tropical' | 'wailupe' | 'campus';
 
 export class Sfx {
   private ctx: AudioContext | null = null;
@@ -21,6 +23,8 @@ export class Sfx {
   private samples: { paddle: AudioBuffer[]; soft: AudioBuffer | null } = { paddle: [], soft: null };
   private samplesRequested = false;
   private lastSample = -1;
+  private lastBird = 0;
+  private birdEcho = 0;
   volume = 0.8;
   ambienceVolume = 0.6;
   muted = false;
@@ -156,6 +160,8 @@ export class Sfx {
     const ctx = this.ctx;
     this.ambBus.gain.value = this.muted ? 0 : this.ambienceVolume;
     this.reverbSend!.gain.value = kind === 'gym' ? 0.22 : 0;
+    // The valley walls send birdsong back a little.
+    this.birdEcho = kind === 'wailupe' ? 0.35 : 0;
     const loop = (filterType: BiquadFilterType, freq: number, q: number, gain: number) => {
       const src = ctx.createBufferSource();
       src.buffer = this.noise;
@@ -184,6 +190,14 @@ export class Sfx {
       loop('lowpass', 180, 0.7, 0.05); // room tone
       const crowd = loop('bandpass', 550, 0.8, 0.025); // murmur
       lfo(crowd.gain, 0.15, 0.012);
+    } else if (kind === 'wailupe') {
+      const breeze = loop('bandpass', 900, 0.4, 0.014); // wind in the trees
+      lfo(breeze.gain, 0.09, 0.009);
+      loop('highpass', 4200, 0.5, 0.005); // leaves
+    } else if (kind === 'campus') {
+      loop('lowpass', 140, 0.8, 0.06); // rooftop fans
+      const breeze = loop('bandpass', 800, 0.4, 0.01);
+      lfo(breeze.gain, 0.11, 0.006);
     } else {
       const waves = loop('lowpass', 520, 0.6, 0.09);
       lfo(waves.gain, 0.16, 0.07);
@@ -193,6 +207,7 @@ export class Sfx {
     const detail = () => {
       if (this.ambKind !== kind) return;
       if (kind === 'gym') this.squeak();
+      else if (kind === 'wailupe') this.nativeBird();
       else this.bird();
       this.ambTimer = window.setTimeout(detail, 2500 + Math.random() * 5000);
     };
@@ -230,6 +245,58 @@ export class Sfx {
     o.connect(g).connect(this.ambBus);
     o.start(t);
     o.stop(t + 0.1);
+  }
+
+  /** One of Hawaiʻi's native birds, somewhere off to one side (see birds.ts). */
+  private nativeBird(): void {
+    const ctx = this.ready();
+    if (!ctx || !this.ambBus) return;
+    let i = Math.floor(Math.random() * (HAWAIIAN_BIRDS.length - 1));
+    if (i >= this.lastBird) i++; // never the same bird twice running
+    this.lastBird = i;
+    const level = 0.018 + Math.random() * 0.03; // near or far
+    const out = ctx.createGain();
+    out.gain.value = level;
+    let to: AudioNode = this.ambBus;
+    if (ctx.createStereoPanner) {
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = Math.random() * 1.6 - 0.8;
+      pan.connect(this.ambBus);
+      to = pan;
+    }
+    out.connect(to);
+    const echo = ctx.createGain();
+    echo.gain.value = this.birdEcho;
+    if (this.reverb) out.connect(echo).connect(this.reverb);
+    const start = ctx.currentTime + 0.02;
+    let end = start;
+    for (const n of HAWAIIAN_BIRDS[i]!.call(Math.random)) {
+      const o = ctx.createOscillator();
+      const t = start + n.at;
+      const [a, b, c] = n.pitch;
+      o.frequency.setValueAtTime(a, t);
+      o.frequency.linearRampToValueAtTime(b, t + n.length / 2);
+      o.frequency.linearRampToValueAtTime(c, t + n.length);
+      if (n.wobble) {
+        const w = ctx.createOscillator();
+        w.frequency.value = n.wobble[0];
+        const depth = ctx.createGain();
+        depth.gain.value = n.wobble[1];
+        w.connect(depth).connect(o.frequency);
+        w.start(t);
+        w.stop(t + n.length + 0.02);
+      }
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(n.loud, t + Math.min(0.02, n.length / 3));
+      g.gain.setValueAtTime(n.loud, t + n.length * 0.6);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + n.length);
+      o.connect(g).connect(out);
+      o.start(t);
+      o.stop(t + n.length + 0.02);
+      end = Math.max(end, t + n.length);
+    }
+    window.setTimeout(() => out.disconnect(), (end - ctx.currentTime + 0.2) * 1000);
   }
 
   private bird(): void {

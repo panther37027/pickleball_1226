@@ -207,6 +207,14 @@ Score bug (score + server number + whose serve), call text ("Fault – Kitchen")
 - Beach (`src/render/island.ts`): the sun's path, sky, light, sea and clouds all follow one 240 s day (40 s of it night, lit brightly enough to play). The sea is one shader that mirrors the sky. Whales appear every three to seven minutes, on the side the camera is looking.
 - Scoreboards are one canvas texture, redrawn only when the score or server changes.
 
+### 6.13 As built (v1.5.0)
+
+- Location links: `src/ui/location.ts` reads `?location=`, the end of the path, or the hash. GitHub Pages only serves real files, so the build writes a copy of `index.html` for each name (`vite.config.ts`).
+- Google Maps' 3D models can't be extracted under its terms, so both new courts are modelled by hand from looking at it. Wailupe's mountains are real: heights on 30 rings out to 4.2 km from the USGS 3D Elevation Program, turned 17° so the court looks straight up the valley.
+- Leaves are small cards rather than solid lumps (`src/render/foliage.ts`).
+- Bird calls are synthesized from descriptions (`src/audio/birds.ts`): Oʻahu ʻelepaio, ʻapapane, Oʻahu ʻamakihi and kōlea.
+- Shared venue parts (materials, scoreboard, hoops, fences) are in `src/render/venueKit.ts`.
+
 ## 7. Controls
 
 ### 7.1 Keyboard bindings (defaults; all rebindable)

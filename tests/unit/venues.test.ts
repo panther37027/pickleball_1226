@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { cameraTarget } from '../../src/render/cameraMath';
+import { ORBIT_TIME, cameraTarget, orbitPose } from '../../src/render/cameraMath';
+import { terrainHeights } from '../../src/render/wailupe';
+import { WAILUPE_TERRAIN } from '../../src/render/wailupeTerrain';
 import type { GameAssets } from '../../src/render/assets';
 import { VENUES, type VenueId, loadVenue } from '../../src/render/venues';
 import { DAY_LENGTH, buildIsland, dayState } from '../../src/render/island';
@@ -41,15 +43,18 @@ describe('venues', () => {
       expect(v.id).toBe(id);
       expect(v.name.length).toBeGreaterThan(2);
       expect(['wood', 'court']).toContain(v.surface);
-      expect(['gym', 'tropical']).toContain(v.ambience);
+      expect(['gym', 'tropical', 'wailupe', 'campus']).toContain(v.ambience);
       expect(scene.children).toContain(v.group);
       v.update(1.5); // animation runs without errors
     }
   });
 
-  it('VEN-05 the gym has a scoreboard under the windows at each end, and shows the score', () => {
-    const v = loadVenue(new THREE.Scene(), 'gym', null);
-    expect(v.name).toBe('Hillside Gymnasium');
+  it.each([
+    ['gym', 'Hillside Gymnasium'],
+    ['ronler', 'Intel Ronler Acres'],
+  ] as const)('VEN-05 %s has a scoreboard at each end, and shows the score', (id, name) => {
+    const v = loadVenue(new THREE.Scene(), id, null);
+    expect(v.name).toBe(name);
     const boards: THREE.Vector3[] = [];
     v.group.updateMatrixWorld(true);
     v.group.traverse((o) => {
@@ -133,20 +138,72 @@ describe('venues', () => {
     expect(DAY_LENGTH).toBeGreaterThanOrEqual(180); // slowly
   });
 
-  it.each(IDS)('VEN-09 the %s spectators cheer when asked, then settle', (id) => {
-    const v = loadVenue(new THREE.Scene(), id, null);
-    const cheer = crowdMotion.crowdCheer;
-    let t = 0;
-    const run = (s: number) => {
-      for (let i = 0; i < s * 60; i++) v.update((t += 1 / 60));
+  it.each(['gym', 'tropical'] as const)(
+    'VEN-09 the %s spectators cheer when asked, then settle',
+    (id) => {
+      const v = loadVenue(new THREE.Scene(), id, null);
+      const cheer = crowdMotion.crowdCheer;
+      let t = 0;
+      const run = (s: number) => {
+        for (let i = 0; i < s * 60; i++) v.update((t += 1 / 60));
+      };
+      run(1);
+      expect(cheer.value).toBe(0);
+      v.cheer!();
+      run(1);
+      expect(cheer.value).toBe(1);
+      run(5);
+      expect(cheer.value).toBe(0);
+    },
+  );
+
+  it('VEN-11 Wailupe has its real ridges: high ground on both sides, a gap up the valley, the sea behind', () => {
+    const { azimuths, radii } = WAILUPE_TERRAIN;
+    const h = terrainHeights();
+    expect(h.length).toBe(azimuths * radii.length);
+    const scene = new THREE.Scene();
+    loadVenue(scene, 'wailupe', null);
+    scene.updateMatrixWorld(true);
+    const valley = scene.getObjectByName('valley') as THREE.Mesh;
+    const pos = valley.geometry.attributes.position!;
+    /** The skyline's height in degrees, looking `deg` right of straight up the valley. */
+    const skyline = (deg: number) => {
+      let best = -90;
+      for (let i = 0; i < pos.count; i++) {
+        const [x, y, z] = [pos.getX(i), pos.getY(i), pos.getZ(i)];
+        const a = (Math.atan2(x, -z) * 180) / Math.PI;
+        if (Math.abs(((a - deg + 540) % 360) - 180) > 2) continue;
+        best = Math.max(best, (Math.atan2(y - 2, Math.hypot(x, z)) * 180) / Math.PI);
+      }
+      return best;
     };
-    run(1);
-    expect(cheer.value).toBe(0);
-    v.cheer!();
-    run(1);
-    expect(cheer.value).toBe(1);
-    run(5);
-    expect(cheer.value).toBe(0);
+    const ahead = skyline(0);
+    expect(skyline(-80)).toBeGreaterThan(ahead + 6);
+    expect(skyline(80)).toBeGreaterThan(ahead + 6);
+    expect(skyline(-170)).toBeLessThan(3); // down to the water
+    expect(Math.min(...h)).toBeLessThan(-40);
+    // Flat where the lawn is.
+    for (let i = 0; i < pos.count; i++)
+      if (Math.hypot(pos.getX(i), pos.getZ(i)) < 55)
+        expect(Math.abs(pos.getY(i))).toBeLessThan(0.6);
+  });
+
+  it('VEN-12 the title view never passes through anything, at any location', () => {
+    const ray = new THREE.Raycaster();
+    for (const id of IDS) {
+      const v = loadVenue(new THREE.Scene(), id, null);
+      const meshes = blockers(v.group);
+      const pts = Array.from({ length: 90 }, (_, i) => {
+        const p = orbitPose((i / 90) * ORBIT_TIME).pos;
+        return new THREE.Vector3(p.x, p.y, p.z);
+      });
+      pts.forEach((p, i) => {
+        const dir = pts[(i + 1) % pts.length]!.clone().sub(p);
+        ray.set(p, dir.clone().normalize());
+        ray.far = dir.length() + 0.4;
+        expect(ray.intersectObjects(meshes, false).length, `${id} at step ${i}`).toBe(0);
+      });
+    }
   });
 
   it('VEN-02 switching venues removes the old one', () => {

@@ -2,7 +2,7 @@
   "name": "pickleball_1226",
   "private": true,
   "license": "MIT",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "type": "module",
   "description": "3D browser pickleball game (Three.js + TypeScript)",
   "engines": {
@@ -21,7 +21,8 @@
     "check": "npm run lint && npm run typecheck && npm run test && npm run build",
     "preview:page": "node scripts/build-preview.mjs",
     "soak": "vitest run --config vitest.soak.config.ts",
-    "assets": "node scripts/build-assets.mjs"
+    "assets": "node scripts/build-assets.mjs",
+    "terrain": "node scripts/build-terrain.mjs"
   },
   "dependencies": {
     "three": "^0.187.0"

@@ -1,10 +1,23 @@
 # pickleball_1226
 
-A 3D browser pickleball game: singles or doubles, any mix of human and CPU players, multiple venues (gymnasium, tropical resort).
+A 3D browser pickleball game: singles or doubles, any mix of human and CPU players, multiple venues (a gymnasium, a tropical beach, Wailupe Valley and Intel Ronler Acres).
 
 **Play:** https://panther37027.github.io/pickleball_1226/ (updates on every push to `main`)
 
-> Status: **v1.4.0** — singles and doubles (red/yellow vs blue/green), any mix of people (keyboard for one or two, up to four controllers including Nintendo Switch Pro Controllers and Joy-Cons) and CPUs, full rules, a drop serve, Quaternius character models with animation and varied body shapes, a coloured ring under each person, a controls screen before each match, a frame-rate overlay (F), Hillside Gymnasium (with a live scoreboard and a seated crowd) and a tropical beach (ocean, sunrise and sunset, the odd whale), recorded paddle sounds.
+> Status: **v1.5.0** — singles and doubles (red/yellow vs blue/green), any mix of people (keyboard for one or two, up to four controllers including Nintendo Switch Pro Controllers and Joy-Cons) and CPUs, full rules, a drop serve, Quaternius character models with animation and varied body shapes, a coloured ring under each person, a controls screen before each match, a frame-rate overlay (F), Hillside Gymnasium (with a live scoreboard and a seated crowd) and a tropical beach (ocean, sunrise and sunset, the odd whale), recorded paddle sounds.
+
+### Links to a location
+
+Add a name to the address to open the game there, on the title screen and as the first choice in Match setup. Without one, each visit starts at a random location.
+
+| Location                     | Links                                |
+| ---------------------------- | ------------------------------------ |
+| Hillside Gymnasium           | `/gym`, `/hillside`                  |
+| Tropical resort              | `/tropical`, `/beach`, `/hawaii`     |
+| Wailupe Valley (singles)     | `/wailupe`                           |
+| Intel Ronler Acres (singles) | `/ronler`, `/ronler-acres`, `/intel` |
+
+For example https://panther37027.github.io/pickleball_1226/wailupe. `?location=wailupe` works everywhere, including itch.io and the preview page.
 
 ## Run it locally
 
