@@ -18,7 +18,7 @@ export function createScene(container: HTMLElement): SceneParts {
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 400);
+  const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 9000); // far enough for real mountains
 
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;

@@ -62,8 +62,8 @@ try {
 const indexPath = resolve(outDir, 'index.html');
 const description =
   'Preview build of a 3D browser pickleball game in development: singles or doubles against ' +
-  'the computer or a friend, in a gym with a crowd or at a tropical beach, with animated ' +
-  'character models. It opens on the title screen and draws nothing until a match starts.';
+  'the computer or a friend, in a gym, at a beach or on two real-world courts, with animated ' +
+  'character models. It opens on the title screen, whose background slowly circles the court.';
 const html = readFileSync(indexPath, 'utf8').replace(
   /<title>[^<]*<\/title>/,
   `<title>Pickleball 1226 preview</title>\n    <meta name="claude:search" content="${description}" />`,

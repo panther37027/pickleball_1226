@@ -32,7 +32,10 @@ import {
   VENUE_CHOICES,
   positions,
   setupProblems,
+  chooseFormat,
+  chooseVenue,
 } from './setup';
+import { CREDITS, LICENCE_URLS, MADE_BY } from './credits';
 
 const LOOK_BODIES = [
   { value: 'male', label: 'Male' },
@@ -58,7 +61,7 @@ const LOOK_HAIR_COLORS = [
 ];
 
 export type ScreenId =
-  'title' | 'setup' | 'ready' | 'pause' | 'results' | 'options' | 'keytest' | 'help';
+  'title' | 'setup' | 'ready' | 'pause' | 'results' | 'options' | 'keytest' | 'help' | 'credits';
 
 export interface MenuCallbacks {
   /** A screen opened or the menus closed (the title screen's background moves). */
@@ -119,6 +122,8 @@ export class Menus {
   capturing = false;
   setup: SetupChoices;
   private history: ScreenId[] = [];
+  /** Something the setup screen changed on its own, shown once. */
+  private note: string | null = null;
   private results: ResultsInfo = { headline: '', detail: '' };
   private ready: ReadyInfo = { players: [] };
   private keytestHeld = new Set<string>();
@@ -293,6 +298,8 @@ export class Menus {
         return this.keytestScreen();
       case 'help':
         return this.helpScreen();
+      case 'credits':
+        return this.creditsScreen();
     }
   }
 
@@ -334,6 +341,7 @@ export class Menus {
         this.btn('Play', () => this.show('setup'), true, 'primary'),
         this.btn('How to play', () => this.show('help')),
         this.btn('Options', () => this.show('options')),
+        this.btn('Credits', () => this.show('credits')),
       ),
     );
   }
@@ -368,6 +376,8 @@ export class Menus {
   private setupScreen(): HTMLElement {
     const c = this.setup;
     const rerender = () => this.show('setup', false);
+    const note = this.note;
+    this.note = null;
     const format = h(
       'div',
       { class: 'segmented', role: 'radiogroup', 'aria-label': 'Format' },
@@ -381,7 +391,7 @@ export class Menus {
             'data-autofocus': c.format === f,
             onclick: () => {
               this.cb.click();
-              c.format = f;
+              this.note = chooseFormat(c, f);
               rerender();
             },
           },
@@ -457,9 +467,13 @@ export class Menus {
           ],
           (v) => (c.bestOf = v),
         ),
-        this.select('Venue', c.venue, VENUE_CHOICES, (v) => (c.venue = v)),
+        this.select('Venue', c.venue, VENUE_CHOICES, (v) => {
+          this.note = chooseVenue(c, v);
+          rerender();
+        }),
       ),
       problems.length ? h('p', { class: 'warn', role: 'alert' }, problems.join('. ')) : null,
+      note ? h('p', { class: 'hint note', role: 'status' }, note) : null,
       missingPads.length
         ? h(
             'p',
@@ -810,6 +824,42 @@ export class Menus {
     );
   }
 
+  private creditsScreen(): HTMLElement {
+    const link = (text: string, url?: string) =>
+      url ? h('a', { href: url, target: '_blank', rel: 'noreferrer' }, text) : text;
+    return h(
+      'div',
+      { class: 'panel wide help' },
+      h('h2', {}, 'Credits'),
+      h('p', { class: 'made-by' }, 'Pickleball 1226, made by ', h('strong', {}, MADE_BY)),
+      h('h3', {}, 'With thanks to'),
+      h(
+        'ul',
+        { class: 'credits' },
+        ...CREDITS.map((c) =>
+          h(
+            'li',
+            {},
+            `${c.what}: `,
+            link(c.who, c.url),
+            ...(c.licence ? [' (', link(c.licence, LICENCE_URLS[c.licence]), ')'] : []),
+            c.note ? `, ${c.note}` : '',
+          ),
+        ),
+      ),
+      h(
+        'p',
+        { class: 'hint' },
+        'The bird calls are synthesized imitations. The courts are inspired by real places, which don’t sponsor or endorse this game.',
+      ),
+      h(
+        'div',
+        { class: 'row' },
+        this.btn('Done', () => this.back(), true),
+      ),
+    );
+  }
+
   private helpScreen(): HTMLElement {
     const s = this.settings;
     const k1 = s.p1Keys;
@@ -912,19 +962,6 @@ export class Menus {
         'p',
         { class: 'hint' },
         'Keys during a match: P or Esc pause · C camera · M movement assist · F frame rate.',
-      ),
-      h('h3', {}, 'Credits'),
-      h(
-        'ul',
-        { class: 'credits' },
-        h('li', {}, 'Players, animations and beach plants: Quaternius (quaternius.com), CC0.'),
-        h(
-          'li',
-          {},
-          'Paddle sounds cut from “Pickleball Lincoln Nebraska” by bmccoy2 (freesound.org/s/477653), CC BY 4.0, trimmed and cleaned up.',
-        ),
-        h('li', {}, 'Soft paddle sound: “Ping pong ball hit” by michorvath (Freesound), CC0.'),
-        h('li', {}, 'Everything else: made for this game.'),
       ),
       h(
         'div',

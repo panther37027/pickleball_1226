@@ -38,11 +38,43 @@ export const SLOT_CHOICES: readonly { value: SlotChoice; label: string }[] = [
   { value: 'cpu-hard', label: 'CPU · Hard' },
 ];
 
-export type VenueId = 'gym' | 'tropical';
-export const VENUE_CHOICES: readonly { value: VenueId; label: string }[] = [
+export type VenueId = 'gym' | 'tropical' | 'wailupe' | 'jones-farm';
+export const VENUE_CHOICES: readonly {
+  value: VenueId;
+  label: string;
+  /** One singles court: no doubles here. */
+  singlesOnly?: boolean;
+}[] = [
   { value: 'gym', label: 'Hillside Gymnasium' },
   { value: 'tropical', label: 'Tropical resort' },
+  { value: 'wailupe', label: 'Wailupe Valley (singles)', singlesOnly: true },
+  { value: 'jones-farm', label: 'Intel Jones Farm (singles)', singlesOnly: true },
 ];
+
+export const singlesOnly = (venue: VenueId): boolean =>
+  VENUE_CHOICES.find((v) => v.value === venue)?.singlesOnly ?? false;
+
+const venueName = (venue: VenueId) =>
+  VENUE_CHOICES.find((v) => v.value === venue)!.label.replace(' (singles)', '');
+
+/**
+ * Change the format or the venue, keeping the two compatible: picking a singles-only venue
+ * switches to singles, and picking doubles moves to a venue that has it. Returns what else
+ * changed, to tell the player, or null.
+ */
+export function chooseFormat(c: SetupChoices, format: SetupChoices['format']): string | null {
+  c.format = format;
+  if (format === 'singles' || !singlesOnly(c.venue)) return null;
+  const from = venueName(c.venue);
+  c.venue = VENUE_CHOICES.find((v) => !v.singlesOnly)!.value;
+  return `${from} is singles only, so the venue is now ${venueName(c.venue)}.`;
+}
+export function chooseVenue(c: SetupChoices, venue: VenueId): string | null {
+  c.venue = venue;
+  if (c.format === 'singles' || !singlesOnly(venue)) return null;
+  c.format = 'singles';
+  return `${venueName(venue)} is singles only, so this is now a singles match.`;
+}
 
 export interface SetupChoices {
   format: 'singles' | 'doubles';
@@ -80,6 +112,8 @@ export const positions = (c: SetupChoices): SlotChoice[] =>
 /** Problems that stop the match from starting (empty = fine). */
 export function setupProblems(c: SetupChoices): string[] {
   const problems: string[] = [];
+  if (c.format === 'doubles' && singlesOnly(c.venue))
+    problems.push(`${venueName(c.venue)} is singles only`);
   const used = new Map<string, number>();
   for (const s of positions(c)) {
     if (s.startsWith('cpu-')) continue;

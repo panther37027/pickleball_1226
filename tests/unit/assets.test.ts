@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { CREDITS, LICENCE_URLS, MADE_BY } from '../../src/ui/credits';
 
 const ROOT = path.resolve(__dirname, '../..');
 const PUBLIC = path.join(ROOT, 'public');
@@ -26,6 +27,25 @@ describe('assets', () => {
     );
     const missing = files(PUBLIC).filter((f) => !patterns.some((p) => p.test(f)));
     expect(missing).toEqual([]);
+  });
+
+  it('CRD-01 everyone in ASSETS.md is on the Credits screen, with the licence and a link for CC BY', () => {
+    expect(MADE_BY).toBe('Claude and Dan');
+    const md = fs.readFileSync(path.join(ROOT, 'ASSETS.md'), 'utf8');
+    const rows = [
+      ...md.matchAll(/^\|\s*((?:public|src)\/[^|]+)\|([^|]+)\|([^|]+)\|([^|]+)\|/gm),
+    ].map((m) => m.slice(1).map((c) => c.trim()));
+    expect(rows.length).toBeGreaterThan(5);
+    for (const [file, source, author, licence] of rows) {
+      if (author === '—') continue;
+      const credit = CREDITS.find((c) => c.who === author);
+      expect(credit, `${author} (${file})`).toBeDefined();
+      if (!licence!.startsWith('CC BY')) continue;
+      const by = CREDITS.find((c) => c.who === author && c.licence === licence)!;
+      expect(source).toContain(by.url);
+      expect(LICENCE_URLS[licence!]).toMatch(/^https:/);
+      expect(by.note).toBeTruthy(); // CC BY asks you to say what was changed
+    }
   });
 
   it('AST-01 the asset manifest only names files that exist, and assets stay under 3 MB', () => {

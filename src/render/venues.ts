@@ -10,9 +10,23 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { COURT, HALF_LENGTH } from '../sim/court';
-import type { Surface } from '../audio/sfx';
+import type { AmbienceKind, Surface } from '../audio/sfx';
 import type { GameAssets } from './assets';
 import { buildCourt } from './court';
+import {
+  type ScoreboardTeam,
+  box,
+  canvasTexture,
+  ground,
+  isSharedMaterial,
+  palm,
+  scoreboard,
+  std,
+  sunLight,
+} from './venueKit';
+import type { Jets } from './jets';
+import { buildJonesFarm } from './jonesFarm';
+import { buildWailupe } from './wailupe';
 import { type IslandScene, buildIsland, isYuccaMaterial, yucca } from './island';
 import {
   CROWD_ATTRIBUTES,
@@ -23,8 +37,8 @@ import {
   isCrowdMaterial,
 } from './modelCharacter';
 
-export type VenueId = 'gym' | 'tropical';
-export type Ambience = 'gym' | 'tropical';
+export type VenueId = 'gym' | 'tropical' | 'wailupe' | 'jones-farm';
+export type Ambience = AmbienceKind;
 
 export interface VenueHandle {
   id: VenueId;
@@ -42,94 +56,10 @@ export interface VenueHandle {
   cheer?(): void;
   /** The beach's sky, sea and whales. */
   island?: IslandScene;
+  /** Planes that fly over now and then. */
+  jets?: Jets;
   /** Show the score on the venue's scoreboard, if it has one. Cheap to call every frame. */
   setScore?(teams: readonly ScoreboardTeam[]): void;
-}
-
-export interface ScoreboardTeam {
-  name: string;
-  score: number;
-  serving: boolean;
-  /** CSS colour. */
-  color: string;
-}
-
-const canDraw = () =>
-  typeof document !== 'undefined' && typeof document.createElement === 'function';
-
-/** Materials are shared by colour and settings, which keeps the number of draw state changes down. */
-const materialCache = new Map<string, THREE.MeshStandardMaterial>();
-function std(color: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) {
-  const key = `${color}|${JSON.stringify(extra)}`;
-  let m = materialCache.get(key);
-  if (!m) {
-    m = new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true, ...extra });
-    materialCache.set(key, m);
-  }
-  return m;
-}
-
-function box(
-  w: number,
-  h: number,
-  d: number,
-  m: THREE.Material,
-  x: number,
-  y: number,
-  z: number,
-): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-  mesh.position.set(x, y, z);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return mesh;
-}
-
-function ground(size: number, material: THREE.Material): THREE.Mesh {
-  const g = new THREE.Mesh(new THREE.PlaneGeometry(size, size), material);
-  g.rotation.x = -Math.PI / 2;
-  g.receiveShadow = true;
-  return g;
-}
-
-function sunLight(
-  color: number,
-  intensity: number,
-  pos: [number, number, number],
-): THREE.DirectionalLight {
-  const sun = new THREE.DirectionalLight(color, intensity);
-  sun.position.set(...pos);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.bias = -0.0005;
-  Object.assign(sun.shadow.camera, {
-    left: -14,
-    right: 14,
-    top: 14,
-    bottom: -14,
-    near: 1,
-    far: 120,
-  });
-  return sun;
-}
-
-/** A canvas texture, or null where there's no DOM (unit tests). */
-function canvasTexture(
-  w: number,
-  h: number,
-  draw: (ctx: CanvasRenderingContext2D) => void,
-): THREE.CanvasTexture | null {
-  if (!canDraw()) return null;
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext('2d');
-  if (!ctx) return null;
-  draw(ctx);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
 }
 
 // ---------------------------------------------------------------- Spectators
@@ -214,55 +144,6 @@ function crowdDriver(): { update: (t: number) => void; cheer: () => void } {
 
 /** Half width, half length, wall height and roof height of the gym (metres). */
 const GYM = { W: 13, L: 17, EAVE: 7, RIDGE: 10.8 } as const;
-
-/** The gym's scoreboard: one picture, shown at both ends, redrawn when the score changes. */
-function scoreboard(): {
-  material: THREE.MeshBasicMaterial;
-  set: (teams: readonly ScoreboardTeam[]) => void;
-} {
-  let ctx: CanvasRenderingContext2D | null = null;
-  const tex = canvasTexture(1472, 400, (c) => (ctx = c));
-  const material = new THREE.MeshBasicMaterial({ color: tex ? 0xffffff : 0x12211c, map: tex });
-  let shown = '';
-  const set = (teams: readonly ScoreboardTeam[]) => {
-    const key = JSON.stringify(teams);
-    if (!ctx || !tex || key === shown) return;
-    shown = key;
-    const c = ctx;
-    c.fillStyle = '#10241d';
-    c.fillRect(0, 0, 1472, 400);
-    c.strokeStyle = '#e9e6dc';
-    c.lineWidth = 8;
-    c.strokeRect(10, 10, 1452, 380);
-    c.textBaseline = 'middle';
-    c.textAlign = 'center';
-    c.fillStyle = '#fff6dc';
-    c.font = 'bold 126px system-ui, sans-serif';
-    c.fillText('HILLSIDE GYMNASIUM', 736, 98, 1400);
-    teams.slice(0, 2).forEach((t, i) => {
-      const x = i ? 1090 : 382;
-      c.fillStyle = t.color;
-      c.fillRect(x - 330, 180, 660, 190);
-      c.fillStyle = '#ffffff';
-      c.font = 'bold 96px system-ui, sans-serif';
-      c.fillText(t.name.toUpperCase(), x - 130, 280, 330);
-      c.fillStyle = '#090d0b';
-      c.fillRect(x + 80, 192, 236, 166);
-      c.fillStyle = '#ffc83d';
-      c.font = 'bold 160px ui-monospace, Consolas, monospace';
-      c.fillText(String(t.score), x + 198, 283, 220);
-      if (t.serving) {
-        c.beginPath();
-        c.arc(x - 296, 214, 16, 0, Math.PI * 2);
-        c.fillStyle = '#ffe14d';
-        c.fill();
-      }
-    });
-    tex.needsUpdate = true;
-  };
-  set([]);
-  return { material, set };
-}
 
 function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueHandle {
   const group = new THREE.Group();
@@ -413,7 +294,7 @@ function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueHandle {
   };
 
   // Both ends are alike, so whichever end you play from, the far wall is the one in the photos.
-  const board = scoreboard();
+  const board = scoreboard('HILLSIDE GYMNASIUM');
   for (const s of [1, -1]) {
     // Built as the far wall (z = -L, facing +z); the second copy is turned round.
     const at = (u: number, y: number): [number, number, number] => [u * s, y, -L * s];
@@ -609,48 +490,6 @@ function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueHandle {
 
 // ---------------------------------------------------------------- Tropical resort
 
-function palm(x: number, z: number, height: number, lean: number, angle: number): THREE.Group {
-  const g = new THREE.Group();
-  const trunk = std(0x8b6b43);
-  const segs = 7;
-  let px = 0;
-  let py = 0;
-  for (let i = 0; i < segs; i++) {
-    const t = i / segs;
-    const seg = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.17 - t * 0.06, 0.2 - t * 0.06, height / segs + 0.05, 6),
-      trunk,
-    );
-    const dx = lean * (2 * t + 1 / segs);
-    seg.position.set(px + dx * 0.5, py + height / segs / 2, 0);
-    seg.rotation.z = -lean * 0.9 * (t + 0.2);
-    seg.castShadow = true;
-    g.add(seg);
-    px += lean * (2 * t + 1 / segs) * 0.5;
-    py += height / segs;
-  }
-  const leaf = std(0x2e8b3a);
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    const frond = new THREE.Mesh(new THREE.ConeGeometry(0.35, 2.8, 4), leaf);
-    frond.scale.set(1, 1, 0.25);
-    frond.position.set(px + Math.cos(a) * 1.1, py - 0.25, Math.sin(a) * 1.1);
-    frond.rotation.set(0, -a, Math.PI / 2 + 0.55);
-    frond.rotation.order = 'YXZ';
-    frond.castShadow = true;
-    g.add(frond);
-  }
-  const coconuts = std(0x5a3d1e);
-  for (let i = 0; i < 3; i++) {
-    const c = new THREE.Mesh(new THREE.IcosahedronGeometry(0.13, 0), coconuts);
-    c.position.set(px + Math.cos(i * 2.1) * 0.22, py - 0.25, Math.sin(i * 2.1) * 0.22);
-    g.add(c);
-  }
-  g.position.set(x, 0, z);
-  g.rotation.y = angle;
-  return g;
-}
-
 /** Height of the beach chairs' seats, metres. */
 const SEAT = 0.42;
 
@@ -810,6 +649,20 @@ export const VENUES: Readonly<
 > = {
   gym: buildGym,
   tropical: buildTropical,
+  wailupe: (scene, assets) => ({
+    id: 'wailupe',
+    name: 'Wailupe Valley',
+    surface: 'court',
+    ambience: 'wailupe',
+    ...buildWailupe(scene, assets),
+  }),
+  'jones-farm': (scene) => ({
+    id: 'jones-farm',
+    name: 'Intel Jones Farm',
+    surface: 'court',
+    ambience: 'campus',
+    ...buildJonesFarm(scene),
+  }),
 };
 
 type PlainMaterial =
@@ -895,7 +748,7 @@ export function loadVenue(
       m.geometry?.dispose();
       const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
       for (const mat of mats) {
-        if ([...materialCache.values()].includes(mat as THREE.MeshStandardMaterial)) continue; // shared, reused
+        if (isSharedMaterial(mat)) continue; // shared, reused
         if (isCrowdMaterial(mat) || isYuccaMaterial(mat) || mat.userData.fromAssets) continue; // shared with loaded models
         (mat as THREE.MeshStandardMaterial).map?.dispose();
         mat.dispose();

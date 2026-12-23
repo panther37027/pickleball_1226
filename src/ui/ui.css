@@ -60,6 +60,12 @@ body:has(#menus[data-screen='title']:not([hidden])) #hud {
   font-size: 18px;
   color: #f5b041;
 }
+.panel a {
+  color: #8ec5ff;
+}
+.panel .made-by {
+  font-size: 19px;
+}
 .panel .lead {
   margin: 0 0 18px;
   color: #c9d1e0;

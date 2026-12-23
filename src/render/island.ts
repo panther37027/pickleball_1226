@@ -81,7 +81,7 @@ const blend = (out: THREE.Color, c: THREE.Color[], s: DayState) =>
   out.copy(c[0]!).lerp(c[1]!, s.day).lerp(c[2]!, s.dusk);
 
 /** Uniforms shared by the sky and the sea, so the water always mirrors the sky above it. */
-interface SkyUniforms {
+export interface SkyUniforms {
   [name: string]: THREE.IUniform;
   top: { value: THREE.Color };
   mid: { value: THREE.Color };
@@ -103,7 +103,7 @@ const SKY_GLSL = /* glsl */ `
     return c + sunColor * (0.22 * pow(s, 14.0) + 0.35 * pow(s, 220.0));
   }`;
 
-function buildSky(u: SkyUniforms): THREE.Mesh {
+export function buildSky(u: SkyUniforms): THREE.Mesh {
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(200, 32, 16),
     new THREE.ShaderMaterial({
@@ -293,7 +293,18 @@ function cloudTexture(rand: () => number): THREE.CanvasTexture | null {
   return t;
 }
 
-function buildClouds(rand: () => number): { group: THREE.Group; tint: (c: THREE.Color) => void } {
+export interface CloudOptions {
+  count: number;
+  /** Distance from the court, metres; the clouds grow with it, so they look the same size. */
+  radius: number;
+  /** Lowest and highest, as seen from the court (metres up at 300 m away). */
+  heights: readonly [number, number];
+}
+
+export function buildClouds(
+  rand: () => number,
+  { count, radius, heights }: CloudOptions = { count: 16, radius: 300, heights: [24, 86] },
+): { group: THREE.Group; tint: (c: THREE.Color) => void } {
   const group = new THREE.Group();
   group.name = 'clouds';
   group.userData.dynamic = true;
@@ -308,13 +319,13 @@ function buildClouds(rand: () => number): { group: THREE.Group; tint: (c: THREE.
       toneMapped: false,
     });
   });
-  const COUNT = 16;
-  for (let i = 0; i < COUNT; i++) {
-    const a = ((i + rand() * 0.7) / COUNT) * Math.PI * 2;
-    const w = 55 + rand() * 70;
+  const k = radius / 300;
+  for (let i = 0; i < count; i++) {
+    const a = ((i + rand() * 0.7) / count) * Math.PI * 2;
+    const w = (55 + rand() * 70) * k;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.34), mats[i % 3]);
-    const y = 24 + rand() * 62;
-    m.position.set(Math.sin(a) * 300, y, Math.cos(a) * 300);
+    const y = (heights[0] + rand() * (heights[1] - heights[0])) * k;
+    m.position.set(Math.sin(a) * radius, y, Math.cos(a) * radius);
     m.lookAt(0, y * 0.4, 0);
     if (rand() < 0.5) m.scale.x = -1;
     (m.material as THREE.MeshBasicMaterial).side = THREE.DoubleSide;
@@ -732,5 +743,62 @@ export function buildIsland(scene: THREE.Scene): IslandScene {
       whale: whales.showing,
       clouds: clouds.group.rotation.y,
     }),
+  };
+}
+
+// ------------------------------------------------------------------ steady daylight
+
+/** A fair day that doesn't change: sky, sun, light and slowly drifting clouds. */
+export function fairDay(
+  scene: THREE.Scene,
+  o: {
+    sun: readonly [number, number, number];
+    top: number;
+    mid: number;
+    low: number;
+    ground: number;
+    clouds: CloudOptions;
+    /** Haze: where it starts and where it hides everything, metres. */
+    haze: readonly [number, number];
+  },
+): { group: THREE.Group; update: (t: number) => void } {
+  let seed = 977;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const group = new THREE.Group();
+  const dir = new THREE.Vector3(...o.sun).normalize();
+  scene.background = null;
+  scene.fog = new THREE.Fog(o.low, o.haze[0], o.haze[1]);
+  const sky = buildSky({
+    top: { value: new THREE.Color(o.top) },
+    mid: { value: new THREE.Color(o.mid) },
+    low: { value: new THREE.Color(o.low) },
+    sun: { value: dir },
+    sunColor: { value: new THREE.Color(0xfff1da) },
+    night: { value: 0 },
+    time: { value: 0 },
+  });
+  const sun = new THREE.DirectionalLight(0xfff4e2, 2.2);
+  sun.position.copy(dir).multiplyScalar(45);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.bias = -0.0005;
+  sun.shadow.intensity = 0.5;
+  Object.assign(sun.shadow.camera, {
+    left: -16,
+    right: 16,
+    top: 16,
+    bottom: -16,
+    near: 1,
+    far: 120,
+  });
+  const clouds = buildClouds(rand, o.clouds);
+  group.add(new THREE.HemisphereLight(0xf0f6ff, o.ground, 1.6), sun, sky, clouds.group);
+  let last: number | null = null;
+  return {
+    group,
+    update: (t) => {
+      if (last !== null) clouds.group.rotation.y += clamp(t - last, 0, 0.1) * 0.0025;
+      last = t;
+    },
   };
 }

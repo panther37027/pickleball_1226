@@ -15,6 +15,7 @@ npm run check          # lint + typecheck + unit tests + build — run before ev
 npm run e2e            # Playwright browser tests (needs: npx playwright install chromium)
 npm run preview:page   # build the shareable preview page into .preview/ (see below)
 npm run soak           # ~2 min CPU-vs-CPU games; run after changing physics, shots or AI
+npm run terrain        # re-sample Wailupe's mountains from USGS (only to change the area or detail)
 npm run assets         # rebuild public/assets from the raw downloads in quaternius/ and downloads/
 ```
 
@@ -38,6 +39,10 @@ In a cloud session with no Playwright browser download, run e2e with an existing
 - Every rules/physics change gets a test with an ID from `docs/QA_CHECKLIST.md` (add new IDs there).
 - Keep docs current with each change: tick `docs/DEV_CHECKLIST.md`, add to `CHANGELOG.md`,
   update the README status line.
+- Credits: whenever something made by someone else is added, changed or removed (models, sounds,
+  textures, fonts, data, code we ship), update `src/ui/credits.ts` in the same change. It fills the
+  title screen's Credits, which always says "Claude and Dan". CC BY work needs the author, a link,
+  the licence and what was changed. `CRD-01` checks it against `ASSETS.md`.
 - New third-party assets get a row in `ASSETS.md`. Never commit raw Mixamo files (`assets-private/`).
 - Raw downloads (`quaternius/`, `downloads/`) are git-ignored; only `npm run assets` output in
   `public/assets/` is committed. In a cloud session, stage the downloads from Dan's folder and run

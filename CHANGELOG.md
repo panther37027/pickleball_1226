@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## v1.5.0 — 2026-12-23
+
+### Added
+
+- Two new singles courts:
+  - Wailupe Valley, Oʻahu: a neighbourhood court on the lawn between the valley's real ridges, with native Hawaiian bird calls (ʻelepaio, ʻapapane, ʻamakihi and kōlea).
+  - Intel Jones Farm, Oregon: a blue court between white campus buildings and maples, with a live scoreboard at each end, Oregon bird calls, and now and then a jet from the airport next door.
+- Links to a location: add `/gym`, `/tropical`, `/wailupe` or `/jones-farm` to the address (or `?location=gym`).
+- Credits on the title screen.
+- Fuller background sounds, kept quiet: a far-off dribble, rally and whistle in the gym, and waves rolling in at the beach.
+- Tests: LOC-01..03, SET-11, SND-01, CRD-01, VEN-11..13, E2E-24..28.
+
+### Changed
+
+- Without a link, the title screen shows a random location, which is also the first choice in Match setup.
+- Picking doubles at a singles-only court moves the match to the gym, and picking such a court switches to singles.
+- The credits moved from How to play to their own screen.
+
 ## v1.4.0 — 2026-12-23
 
 ### Added

@@ -15,7 +15,7 @@ async function letsPlay(page: Page) {
 
 /** From the title screen: Play → (optional setup) → Start match → Let's play. */
 async function startMatch(page: Page, setup?: (page: Page) => Promise<void>) {
-  await page.goto('./');
+  await page.goto('./?location=gym');
   await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page.waitForFunction(() => window.__pickleball!.screen() === 'setup');
@@ -33,7 +33,7 @@ test('E2E-01 loads with no console errors or 404s', async ({ page }) => {
   page.on('response', (res) => {
     if (res.status() >= 400) errors.push(`${res.status()} ${res.url()}`);
   });
-  await page.goto('./');
+  await page.goto('./?location=gym');
   await page.waitForFunction(() => window.__pickleball?.ready === true);
   expect(errors).toEqual([]);
 });
@@ -42,7 +42,7 @@ test('E2E-02 the title screen circles the court; menus stop rendering; a match s
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.goto('./');
+  await page.goto('./?location=gym');
   await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
   await page.waitForFunction(() => window.__pickleball!.assets().state !== 'loading');
   const from = await page.evaluate(() => window.__pickleball!.camera().pos);
@@ -82,7 +82,7 @@ test('E2E-02 the title screen circles the court; menus stop rendering; a match s
 test('E2E-03 title → setup → singles vs CPU by keyboard only; B serves and the CPU plays it', async ({
   page,
 }) => {
-  await page.goto('./');
+  await page.goto('./?location=gym');
   await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
   await page.keyboard.press('Enter'); // "Play" has focus
   await page.waitForFunction(() => window.__pickleball!.screen() === 'setup');
@@ -152,7 +152,7 @@ test('E2E-06 two players on one keyboard: P1 vs P2 doubles with CPU partners, si
 });
 
 test('E2E-07 the same device can not be picked twice', async ({ page }) => {
-  await page.goto('./');
+  await page.goto('./?location=gym');
   await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page.getByLabel('Blue').selectOption('kb1');
@@ -178,7 +178,7 @@ test('E2E-08 the full match flow: a CPU-only match ends on the results screen', 
 });
 
 test('E2E-10 a rebound key persists across a reload', async ({ page }) => {
-  await page.goto('./');
+  await page.goto('./?location=gym');
   await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
   await page.getByRole('button', { name: 'Options' }).click();
   await page.getByRole('button', { name: /Player 1 Lob/ }).click();
@@ -191,14 +191,14 @@ test('E2E-10 a rebound key persists across a reload', async ({ page }) => {
 });
 
 test('E2E-11 audio starts after the first key press', async ({ page }) => {
-  await page.goto('./');
+  await page.goto('./?location=gym');
   await page.waitForFunction(() => window.__pickleball?.ready === true);
   await page.keyboard.press('KeyW');
   await page.waitForFunction(() => window.__pickleball!.audio() === 'running');
 });
 
 test('E2E-12 the key test screen shows held keys', async ({ page }) => {
-  await page.goto('./');
+  await page.goto('./?location=gym');
   await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
   await page.getByRole('button', { name: 'Options' }).click();
   await page.getByRole('button', { name: 'Key test' }).click();
@@ -239,7 +239,7 @@ test('E2E-14 the character models load and the players use them, with no errors'
   page.on('response', (res) => {
     if (res.status() >= 400) errors.push(`${res.status()} ${res.url()}`);
   });
-  await page.goto('./');
+  await page.goto('./?location=gym');
   await page.waitForFunction(() => window.__pickleball?.assets().state === 'loaded', null, {
     timeout: 30_000,
   });
@@ -254,7 +254,7 @@ test('E2E-14 the character models load and the players use them, with no errors'
 });
 
 test('E2E-15 recorded paddle sounds are ready after the first key press', async ({ page }) => {
-  await page.goto('./');
+  await page.goto('./?location=gym');
   await page.waitForFunction(() => window.__pickleball?.assets().state === 'loaded', null, {
     timeout: 30_000,
   });
@@ -292,7 +292,7 @@ test('E2E-16 four Switch controllers: listed in setup, each player moves, + paus
     (window as unknown as { __pads: typeof pads }).__pads = pads;
     Object.defineProperty(navigator, 'getGamepads', { value: () => pads, configurable: true });
   });
-  await page.goto('./');
+  await page.goto('./?location=gym');
   await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
   // Let the models finish loading first, so they don't rebuild the scene mid-test.
   await page.waitForFunction(() => window.__pickleball!.assets().state !== 'loading', null, {
@@ -350,7 +350,7 @@ test('E2E-16 four Switch controllers: listed in setup, each player moves, + paus
 test('E2E-17 before a match: the controls screen lists each person; Esc or the button starts play', async ({
   page,
 }) => {
-  await page.goto('./');
+  await page.goto('./?location=gym');
   await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page.getByRole('radio', { name: /Doubles/ }).click();
@@ -439,7 +439,7 @@ test('E2E-20 the server steps sideways holding the ball, then one key drops and 
 });
 
 test('E2E-21 with reduced motion the title screen stays still', async ({ page }) => {
-  await page.goto('./');
+  await page.goto('./?location=gym');
   await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
   await page.waitForFunction(() => window.__pickleball!.assets().state !== 'loading');
   const idle = await page.evaluate(() => window.__pickleball!.frames());
@@ -479,5 +479,86 @@ test('E2E-23 on the beach whales show and the sun moves, without errors', async 
     const i = window.__pickleball!.venue().island!;
     return i.whale === 'breach' && i.phase > 0.75;
   });
+  expect(errors).toEqual([]);
+});
+
+for (const [link, venue] of [
+  ['wailupe', 'wailupe'],
+  ['intel', 'jones-farm'],
+] as const)
+  test(`E2E-24 the /${link} link opens there, and a singles match plays without errors`, async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await page.goto(`./${link}/`);
+    await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
+    expect(await page.evaluate(() => window.__pickleball!.venue().id)).toBe(venue);
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(page.getByLabel('Venue')).toHaveValue(venue); // the default choice too
+    await page.getByRole('button', { name: 'Start match' }).click();
+    await letsPlay(page);
+    const n = await page.evaluate(() => window.__pickleball!.frames());
+    await page.keyboard.press('KeyB');
+    await page.waitForFunction((f) => window.__pickleball!.frames() > f + 5, n);
+    expect(errors).toEqual([]);
+  });
+
+test('E2E-25 without a link the title is at one of the locations, and setup starts with it', async ({
+  page,
+}) => {
+  await page.goto('./');
+  await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
+  const venue = await page.evaluate(() => window.__pickleball!.venue().id);
+  expect(['gym', 'tropical', 'wailupe', 'jones-farm']).toContain(venue);
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.getByLabel('Venue')).toHaveValue(venue);
+});
+
+test('E2E-26 picking doubles leaves a singles-only court, and says so', async ({ page }) => {
+  await page.goto('./?location=wailupe');
+  await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('radio', { name: /Doubles/ }).click();
+  await expect(page.getByLabel('Venue')).toHaveValue('gym');
+  await expect(page.getByRole('status').filter({ hasText: 'singles only' })).toBeVisible();
+  await page.getByLabel('Venue').selectOption('jones-farm');
+  await expect(page.getByRole('radio', { name: /Singles/ })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+});
+
+test('E2E-27 the title has a Credits screen with everyone on it', async ({ page }) => {
+  await page.goto('./?location=gym');
+  await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
+  await page.getByRole('button', { name: 'Credits' }).click();
+  const panel = page.locator('.panel');
+  for (const name of ['Claude and Dan', 'bmccoy2', 'CC BY 4.0', 'Quaternius', 'Geological Survey'])
+    await expect(panel).toContainText(name);
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.waitForFunction(() => window.__pickleball!.screen() === 'title');
+});
+
+test('E2E-28 the location can change in the middle of a match, which carries on', async ({
+  page,
+}) => {
+  const errors = watchErrors(page);
+  await startMatch(page);
+  const venue = () => page.evaluate(() => window.__pickleball!.venue().id);
+  expect(await venue()).toBe('gym');
+  const before = await page.evaluate(() => window.__pickleball!.state());
+  await page.keyboard.press('BracketLeft');
+  expect(await venue()).toBe('jones-farm');
+  const after = await page.evaluate(() => window.__pickleball!.state());
+  expect([after.phase, after.score, after.server]).toEqual([
+    before.phase,
+    before.score,
+    before.server,
+  ]);
+  expect(await page.evaluate(() => window.__pickleball!.paused())).toBe(false);
+  await page.evaluate(() => window.__pickleball!.scenery('jet'));
+  await page.waitForFunction(() => window.__pickleball!.venue().jet);
+  await page.keyboard.press('BracketRight');
+  expect(await venue()).toBe('gym');
   expect(errors).toEqual([]);
 });
