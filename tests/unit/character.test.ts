@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { Character } from '../../src/render/character';
+import { Character, holdWeight } from '../../src/render/character';
 import { CELEBRATE_STYLES, clothingColors, swingPose } from '../../src/render/modelCharacter';
 import {
   BODY_RANGE,
@@ -70,6 +70,25 @@ describe('character', () => {
         }
   });
 
+  it('CHR-08 serving: the free hand holds the ball, then lets go; every pose is finite', () => {
+    const hold = vec(0.2, 1.08, 6.7);
+    expect(holdWeight(null)).toBe(0);
+    expect(holdWeight({ hold, dropped: null })).toBe(1);
+    expect(holdWeight({ hold, dropped: 0.1 })).toBeLessThan(1);
+    expect(holdWeight({ hold, dropped: 0.5 })).toBe(0);
+    const c = new Character(look);
+    const pose = (dropped: number | null, t: number, swing = -Infinity) => {
+      c.setServe({ hold, dropped });
+      c.update(vec(0, 0, 7.1), vec(0, 0, 0), t, swing, hold);
+      expect(finitePose(c)).toBe(true);
+    };
+    for (let i = 0; i < 30; i++) pose(null, i / 60);
+    for (let i = 0; i < 20; i++) pose(i / 60, 0.5 + i / 60, 0.62);
+    c.setServe(null);
+    c.update(vec(0, 0, 7.1), vec(0, 0, 0), 1, 0.62, hold);
+    expect(finitePose(c)).toBe(true);
+  });
+
   it('CHR-02 faces what it is looking at', () => {
     const c = new Character(look);
     c.update(vec(0, 0, 5), vec(0, 1, 0), 0.1, -Infinity, vec(0, 1, 0));
@@ -80,7 +99,7 @@ describe('character', () => {
   });
 
   it('CHR-03 model swings are smooth: finite, no jumps, and through the contact pose', () => {
-    for (const kind of ['forehand', 'backhand', 'overhead'] as const) {
+    for (const kind of ['forehand', 'backhand', 'overhead', 'serve'] as const) {
       let prev = swingPose(kind, 0);
       for (let i = 1; i <= 100; i++) {
         const pose = swingPose(kind, i / 100);

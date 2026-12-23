@@ -40,7 +40,7 @@ export const SLOT_CHOICES: readonly { value: SlotChoice; label: string }[] = [
 
 export type VenueId = 'gym' | 'tropical';
 export const VENUE_CHOICES: readonly { value: VenueId; label: string }[] = [
-  { value: 'gym', label: 'Gymnasium' },
+  { value: 'gym', label: 'Hillside Gymnasium' },
   { value: 'tropical', label: 'Tropical resort' },
 ];
 

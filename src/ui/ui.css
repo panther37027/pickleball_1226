@@ -20,6 +20,20 @@ body.menu-open #controls,
 body.menu-open #prompt {
   visibility: hidden;
 }
+/* The title screen sits to one side of the slowly turning view of the court. */
+#menus[data-screen='title'] {
+  background: linear-gradient(90deg, #0b1220a6, #0b122000 60%);
+  backdrop-filter: none;
+}
+@media (min-width: 900px) {
+  #menus[data-screen='title'] {
+    justify-items: start;
+    padding-left: 6vw;
+  }
+}
+body:has(#menus[data-screen='title']:not([hidden])) #hud {
+  visibility: hidden;
+}
 .panel {
   width: min(420px, 100%);
   padding: 28px;

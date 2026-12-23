@@ -120,6 +120,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `RND-01` Camera smoothing is frame-rate independent (two half-steps = one full step) and converges
 - `RND-02` Chase camera stays behind the near baseline, follows the player side to side, looks toward the far side
 - `RND-03` Broadcast camera sits off the sideline looking at the middle of the court
+- `RND-05` The title view circles the court once, looking at it, inside the gym's walls and clear of the palms
 - `RND-04` Every camera mode gives a finite pose
 
 ### 2.7c Game loop — `tests/unit/game.test.ts`, `tests/unit/input.test.ts`
@@ -134,6 +135,8 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `GAME-08` Buttons become dink/drop, drive/speed-up/smash, lob by context
 - `GAME-09` Holding a direction aims the same way from both ends
 - `GAME-10` Movement assist steers an idle human toward the ball; off = no movement
+- `GAME-11` The server holds the ball in front, above the paddle, until a shot button drops it; it falls straight down and is struck below the waist, a quarter of a second later, by the first button pressed
+- `GAME-12` Before the serve the server (within their half) and the receiver move left and right; nobody else moves
 - `INP-06` Screen "up" moves toward the net from either end; broadcast view maps sideways
 - `INP-07` Key names read naturally (V, ↑, Num 2, ;)
 - `INP-08` Switch controllers are recognised from their ids (Pro Controller, Joy-Con pair, single Joy-Con L/R; Chrome and Firefox id styles)
@@ -168,8 +171,16 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `CHR-04` Clothes are painted by bone: shirt, shorts, socks, shoes; skin elsewhere
 - `CHR-05` The paddle is real-sized and legal (~16 × 7.5 in; length ≤ 17 in; length + width ≤ 24 in)
 - `CHR-06` Body variety: heights within ±7% and builds within ±12% at variety 1, twice that at 2, everyone the same at 0
+- `CHR-09` The chest stays toward the net while the server or receiver steps side to side (real models; it used to spin right round) (`tests/unit/model.test.ts`)
+- `CHR-08` Serving: the free hand holds the ball, then lets go; every pose is finite
 - `CHR-07` Each person in a match gets their own ring colour, unlike any team shirt
 - `PRF-01` Frame-rate overlay: fps, frame time, worst frame and own work per window; a pause is not counted as a slow frame (`tests/unit/perf.test.ts`)
+- `VEN-05` The gym is Hillside Gymnasium, with a scoreboard on the centre line at each end
+- `VEN-06` The beach sun rises from the sea on the left, crosses, sets on the right and comes round again with no jumps
+- `VEN-07` The beach has sea, drifting clouds, yuccas and no blob bushes; whales are rare (every three to seven minutes), both kinds; four umbrellas; faint shadows; a pause doesn't move the sky
+- `VEN-08` Spectators are baked with small hand and head movements, and arms that go up to cheer (`tests/unit/model.test.ts`)
+- `VEN-09` Each venue's spectators cheer when asked, then settle
+- `VEN-10` A few people sit under the beach umbrellas, feet on the sand (`tests/unit/model.test.ts`)
 - `VEN-04` Every file in `public/` has an `ASSETS.md` row (`tests/unit/assets.test.ts`)
 - `AST-01` The asset manifest only names files that exist; `public/assets` stays under 3 MB
 
@@ -189,7 +200,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 ### 2.10 End-to-end — `tests/e2e/smoke.spec.ts`
 
 - `E2E-01` App loads with no console errors, unhandled rejections or 404s
-- `E2E-02` Opens on the title screen without rendering (power saving); renders once a match starts (non-blank pixels)
+- `E2E-02` The title screen circles the court; other menus stop rendering (power saving); a match renders (non-blank pixels)
 - `E2E-03` Title → Setup → singles vs CPU by keyboard only; B serves and the CPU plays it
 - `E2E-04` Esc pauses (rendering stops) and opens the pause menu; Resume continues
 - `E2E-05` Camera button and C key cycle chase → broadcast → overview
@@ -206,6 +217,10 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `E2E-17` Before a match the controls screen lists each person (device, team, ring colour, keys); nothing renders while it shows; Esc or Let's play starts; a ring of a different colour under each person, none under CPUs
 - `E2E-18` The frame rate shows with F and from Options, and is remembered after a reload
 - `E2E-19` Players differ in height; Body variety at zero makes them all the same
+- `E2E-20` The server steps sideways holding the ball; one key drops and serves it
+- `E2E-21` With reduced motion the title screen stays still
+- `E2E-22` The gym crowd cheers, without errors
+- `E2E-23` On the beach whales show and the sun moves, without errors
 
 ---
 
@@ -222,6 +237,7 @@ Record build/commit, browser, OS, keyboard model, date, tester.
 ### 3.2 Gameplay feel
 
 - [ ] Serve: all three serve types land where aimed; faults happen when aiming badly
+- [ ] Serve: the ball sits in the free hand over the paddle, drops on the button and meets the paddle; stepping left and right before a serve or a return feels right
 - [ ] Dink, drive, lob are visually and audibly distinct
 - [ ] Aim with direction keys feels predictable on both ends of the court
 - [ ] Timing grades feel fair; Perfect is achievable but not trivial
@@ -258,6 +274,10 @@ Record build/commit, browser, OS, keyboard model, date, tester.
 - [ ] Red/yellow vs blue/green shirts are easy to tell apart on both venues; the ring under each person is visible on both courts and never flickers
 - [ ] Body variety: tall and short, broad and slim players look natural (no stretched arms, the paddle stays in the hand); at the top of the slider too
 - [ ] Between points: CPUs stroll, wait, meet their partner or fetch the ball (walking, not jogging in slow motion); reactions vary (dance, fist pump, arms up; slump, head shake, look up)
+- [ ] Hillside gym: the scoreboard is readable and right from both ends, green ducts, windows and wood walls look like the photos, no rafter shadows on the court
+- [ ] Gym crowd: small hand and head movements, arms up and applause after a rally of 8 or more hits
+- [ ] Beach: sea on every side, slow clouds, sunrise and sunset, court easy to read at night, a whale every three to seven minutes; people under the umbrellas move a little and cheer; shadows are faint
+- [ ] Title screen: the view slowly circles the court and never passes through anything
 - [ ] Gym crowd sits on the bleachers (no one floating or sunk into a seat)
 - [ ] Each venue: lighting, sky, shadows look right; no z-fighting on court lines
 - [ ] Window resize and fullscreen keep the correct aspect; HUD stays readable at 1280×720 and 4K

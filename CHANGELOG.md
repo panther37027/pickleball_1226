@@ -2,6 +2,31 @@
 
 ## [Unreleased]
 
+## v1.4.0 — 2026-12-23
+
+### Added
+
+- A drop serve: the server holds the ball over the paddle in the free hand, and a shot button lets it drop and hits it.
+- The receiver can step left and right before the serve, as the server can. CPUs do too.
+- A live scoreboard in the gym, under the windows at each end: HILLSIDE GYMNASIUM, both scores, and a dot by the serving team.
+- The title screen's background slowly circles the court (it stays still with Reduce motion on).
+- The gym crowd shifts its hands and looks around, and cheers with its arms up after rallies of 8 or more hits.
+- The beach has a real ocean on every side with surf along the sand, slowly drifting clouds, and a sun that rises and sets. Once in a while a whale breaches or shows its tail.
+- A few people watch from beach chairs under umbrellas, and cheer long rallies too.
+- Tests: GAME-11..12, CHR-08..09, RND-05, VEN-05..10, E2E-20..23.
+
+### Fixed
+
+- The serving player's torso no longer spins round while they step from side to side.
+
+### Changed
+
+- The beach's round bushes are now yuccas, the tiki hut is gone, and shadows there are fainter.
+- The gym is now Hillside Gymnasium, after photos of the real one: dark wood walls over white, a pitched timber roof with bell lamps, high windows, big green air ducts, blue wall pads and side hoops. The floor, court and lines are unchanged.
+- The end hoops and the orange banner made way for the scoreboard; the bleachers are three rows, closer to the court.
+- The server stands a little further behind the baseline.
+- On wide screens the serve prompt sits at the very top, clear of the scoreboard.
+
 ### Added
 
 - MIT licence for the code. Third-party models and sounds keep their own licences (`ASSETS.md`).

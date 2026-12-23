@@ -98,6 +98,16 @@ const BODY_HEIGHT = 1.75;
 const DEAD_TIME = 1.6;
 const GAME_OVER_TIME = 3.2;
 export const CPU_SERVE_DELAY = 1.1;
+/** The serve: the ball is held here in front of the server (metres, their own frame), then dropped. */
+export const SERVE_HOLD = { right: 0.2, up: 1.08, forward: 0.4 } as const;
+/** Height at which the paddle meets the dropped ball: below the waist, as the rules ask. */
+export const SERVE_CONTACT_Y = 0.75;
+/** Sideways speed while waiting for the serve, m/s. */
+const SERVER_SLIDE = 2.5;
+const RECEIVER_SLIDE = 3.2;
+/** How far the receiver may stand past the centre line, and outside the sideline. */
+const RECEIVER_PAST_CENTRE = 0.6;
+const RECEIVER_PAST_SIDELINE = 1;
 const NET_GAP = 0.25; // players can't get closer to the net than this
 
 export interface PlayerSim {
@@ -181,6 +191,8 @@ export class Game {
   /** Silent CPU "pilots" for humans, used only for movement assist. */
   private assist: (AIController | null)[];
   private deadTimer = 0;
+  /** The serve under way: the ball has left the server's hand and is falling to the paddle. */
+  private drop: { t: number; button: ShotButton; aim: Aim } | null = null;
   private prediction: { shotId: number; samples: BallSample[] } | null = null;
   private lastHitterTeam: TeamId | null = null;
 
@@ -299,6 +311,23 @@ export class Game {
     return this.phase === 'preServe' ? this.match.state.server : null;
   }
 
+  /** The player who will receive this serve, while we wait for it. */
+  waitingReceiver(): PlayerId | null {
+    return this.phase === 'preServe' ? this.match.receiver() : null;
+  }
+
+  /** Where the server holds the ball: out in front, above the paddle. */
+  serveHold(p: PlayerId): Vec3 {
+    const s = sideSign(this.sideOf(p));
+    const { x, z } = this.players[p]!.pos;
+    return vec(x + SERVE_HOLD.right * s, SERVE_HOLD.up, z - SERVE_HOLD.forward * s);
+  }
+
+  /** Seconds since the server let go of the ball; null while it's still in the hand. */
+  get dropTime(): number | null {
+    return this.drop ? this.t - this.drop.t : null;
+  }
+
   // ---------- Stepping ----------
 
   /** Advance one fixed step. `inputs[id]` supplies actions for human players. */
@@ -351,18 +380,55 @@ export class Game {
     };
   }
 
+  /**
+   * Before the serve: the server and the receiver may move left and right. The server holds the
+   * ball above the paddle; a shot button lets it drop, and the paddle meets it on the way down.
+   */
   private stepPreServe(actions: Actions[], dt: number): void {
     const server = this.players[this.match.state.server]!;
-    const a = actions[server.id]!;
-    // The server may slide along the baseline within their half; everyone else waits.
+    const receiver = this.players[this.match.receiver()]!;
     const side = this.sideOf(server.id);
-    const half = this.match.state.court[server.id]!;
-    const hs = courtHalfSign(side, half);
-    const lo = hs > 0 ? 0.15 : -HALF_WIDTH + 0.15;
-    const hi = hs > 0 ? HALF_WIDTH - 0.15 : -0.15;
-    server.pos.x = clamp(server.pos.x + a.move.x * 2.5 * dt, lo, hi);
-    const button = SHOT_BUTTONS.find((b) => a[b]);
-    if (button) this.serve(server, button, aimFromMove(side, a.move));
+    this.slide(receiver, actions[receiver.id]!.move.x, dt);
+
+    if (!this.drop) {
+      const a = actions[server.id]!;
+      this.slide(server, a.move.x, dt);
+      this.ball = makeBall(this.serveHold(server.id));
+      const button = SHOT_BUTTONS.find((b) => a[b]);
+      if (!button) return;
+      server.vel = vec(); // feet still for the serve
+      this.drop = { t: this.t, button, aim: aimFromMove(side, a.move) };
+      return;
+    }
+
+    const since = this.t - this.drop.t;
+    const hold = this.serveHold(server.id);
+    const y = hold.y - 0.5 * this.params.gravity * since * since;
+    // Start the swing so its ideal moment is when the ball reaches the paddle.
+    const fall = Math.sqrt((2 * (hold.y - SERVE_CONTACT_Y)) / this.params.gravity);
+    if (since >= fall - IDEAL_CONTACT && server.swingButton === null) {
+      server.swingStart = this.drop.t + fall - IDEAL_CONTACT;
+      server.swingButton = this.drop.button;
+      server.swingConnected = true;
+    }
+    this.ball = makeBall({ ...hold, y: Math.max(y, SERVE_CONTACT_Y) });
+    if (since >= fall) this.serve(server, this.drop.button, this.drop.aim);
+  }
+
+  /** Sideways steps along the baseline: the server within their half, the receiver a bit wider. */
+  private slide(p: PlayerSim, moveX: number, dt: number): void {
+    const serving = p.id === this.match.state.server;
+    const side = this.sideOf(p.id);
+    // The receiver stands diagonally opposite: the same-named half as the server's.
+    const hs = courtHalfSign(side, this.match.state.court[this.match.state.server]!);
+    const inner = serving ? 0.15 : -RECEIVER_PAST_CENTRE;
+    const outer = serving ? HALF_WIDTH - 0.15 : HALF_WIDTH + RECEIVER_PAST_SIDELINE;
+    const want = clamp(moveX, -1, 1) * (serving ? SERVER_SLIDE : RECEIVER_SLIDE);
+    p.vel.x += clamp(want - p.vel.x, -PLAYER_ACCEL * dt, PLAYER_ACCEL * dt);
+    p.vel.z = 0;
+    const x = p.pos.x + p.vel.x * dt;
+    p.pos.x = clamp(x, Math.min(hs * inner, hs * outer), Math.max(hs * inner, hs * outer));
+    if (p.pos.x !== x) p.vel.x = 0;
   }
 
   private serve(server: PlayerSim, button: ShotButton, aim: Aim): void {
@@ -370,15 +436,12 @@ export class Game {
     const half = this.match.state.court[server.id]!;
     const type: ShotType =
       button === 'dink' ? 'serveSoft' : button === 'drive' ? 'serveDeep' : 'serveLob';
-    const evs = this.match.serve(server.id);
-    this.handleRule(evs);
+    this.drop = null;
+    this.handleRule(this.match.serve(server.id));
     if (this.phase !== 'preServe') return;
-    const from = vec(server.pos.x, 0.75, server.pos.z);
     const grade: TimingGrade = server.human ? 'good' : this.ai[server.id]!.serveGrade();
-    this.launch(server, from, serveTarget(side, half, type, aim), type, grade);
-    server.swingStart = this.t - IDEAL_CONTACT;
-    server.swingButton = button;
-    server.swingConnected = true;
+    const target = serveTarget(side, half, type, aim);
+    this.launch(server, { ...this.ball.p }, target, type, grade);
     this.phase = 'inPlay';
   }
 
@@ -564,7 +627,7 @@ export class Game {
     this.lastHit = null;
     this.lastHitterTeam = null;
     this.prediction = null;
-    this.ball = makeBall(vec(0, -10, 0));
+    this.drop = null;
     const server = st.server;
     const sSide = this.sideOf(server);
     const half = st.court[server]!;
@@ -580,15 +643,14 @@ export class Game {
       const myHalf = st.court[p.id]!;
       const hx = courtHalfSign(side, myHalf);
       if (p.id === server)
-        p.pos = vec(courtHalfSign(sSide, half) * 1.3, 0, s * (HALF_LENGTH + 0.25));
+        p.pos = vec(courtHalfSign(sSide, half) * 1.3, 0, s * (HALF_LENGTH + 0.45));
       else if (p.id === receiver)
         p.pos = vec(courtHalfSign(rSide, half) * 1.5, 0, s * (HALF_LENGTH - 0.1));
       else if (side === sSide) p.pos = vec(hx * 1.6, 0, s * (HALF_LENGTH - 0.3));
       else p.pos = vec(hx * 1.5, 0, s * (COURT.kitchenDepth + 0.3));
     }
     // Show the ball in the server's hand.
-    const sp = this.players[server]!.pos;
-    this.ball = makeBall(vec(sp.x, 0.9, sp.z));
+    this.ball = makeBall(this.serveHold(server));
     this.message = '';
   }
 

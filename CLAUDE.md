@@ -25,7 +25,14 @@ In a cloud session with no Playwright browser download, run e2e with an existing
 
 - One branch per phase or feature (`phase-3`, …) → pull request into `main` → CI must be green.
   Merging `main` deploys to GitHub Pages: https://panther37027.github.io/pickleball_1226/
-- Ask Dan before merging a pull request.
+- Merge pull requests without asking once CI passes (Dan's standing OK, 2026-12-23): wait for the
+  whole CI run on the PR's latest commit, squash-merge exactly that commit
+  (`gh pr merge N --squash --delete-branch --match-head-commit SHA`), then check that the Pages
+  deploy succeeds and tell Dan. GitHub's own auto-merge doesn't wait here: `main` has no required
+  checks.
+- If CI fails, don't merge: read the log, fix the cause, push, and wait for CI again. Never skip,
+  weaken or delete a test just to get a pass. Ask Dan if the fix needs a decision from him, or if
+  he has said to hold the PR or left review comments that aren't settled.
 - `src/sim/**` is pure game logic: no three.js, no DOM, no `Math.random` (use `src/sim/rng.ts`).
   ESLint enforces this. Rendering lives in `src/render/` and `src/main.ts`.
 - Every rules/physics change gets a test with an ID from `docs/QA_CHECKLIST.md` (add new IDs there).
@@ -41,7 +48,7 @@ In a cloud session with no Playwright browser download, run e2e with an existing
 Dan reviews changes on a claude.ai preview page instead of running the build himself.
 Every time code changes on a branch (each push, or each round of fixes he asks for):
 
-1. `npm run preview:page` — builds `.preview/` (relative paths, Tuning panel, **starts paused**,
+1. `npm run preview:page` — builds `.preview/` (relative paths, Tuning panel, opens on the title screen,
    HUD shows branch @ commit). Run it after committing, so the label has no `+changes`.
 2. Update the **same** artifact so the link never changes:
    slug `c431dfd5-c859-4d10-821b-cd064830edd9`
@@ -52,6 +59,7 @@ Every time code changes on a branch (each push, or each round of fixes he asks f
    Use a version label like `phase-2 @ 047f07b`.
 3. Open it for Dan (`open_artifact`) and tell him what changed and what to look for.
 
-The game must open without rendering (it opens on the title screen over a still frame) and stop
-rendering whenever it's paused or in a menu: that's how the preview saves power.
+The game opens on the title screen, whose background slowly circles the court at 30 fps (still with
+Reduce motion). It must stop rendering whenever it's paused, in any other menu, or in a hidden tab:
+that's how the preview saves power.
 If the artifact tools aren't available in a session, say so and give Dan the `npm run dev` steps instead.

@@ -142,7 +142,7 @@ Three shot buttons; the **direction held at contact** aims the shot (left/right 
 - **Hit zone:** a capsule around the player (arm + paddle reach ~1.0 m). Pressing a shot button starts the swing; contact happens if the ball enters the zone during the swing's contact window.
 - **Timing quality** (Perfect / Good / Early / Late) scales accuracy and pace. Early pulls the shot cross-court; late pushes it.
 - **Shot solver:** given a target landing point and the shot type's apex height or speed, solve the launch velocity numerically, including drag. Then add an error cone sized by timing, difficulty, and player movement at contact.
-- **Serve:** press any shot button. Dink = soft serve, Drive = deep power serve, Lob = high lob serve. Direction aims.
+- **Serve:** the server holds the ball over the paddle in the free hand and can step left or right; any shot button drops it and hits it. Dink = soft serve, Drive = deep power serve, Lob = high lob serve. Direction aims.
 - **Readability aids:** ball shadow (essential for judging depth), optional landing marker (on Easy), subtle ball trail.
 
 ### 6.5 Movement
@@ -196,6 +196,16 @@ Score bug (score + server number + whose serve), call text ("Fault – Kitchen")
 - A controls screen shows each person's keys or buttons before a match (can be turned off).
 - Between points each CPU stays, wanders, meets its partner, steps toward the ball or goes back. These choices use their own random numbers, so rallies play out the same. Reactions to a point vary too.
 - A frame-rate overlay (F, or Options) is in every build and replaces the dev-only stats.js meter.
+
+### 6.12 As built (v1.4.0)
+
+- Serve: the ball is held 1.08 m up, 0.4 m in front, and falls to a contact height of 0.75 m (about 0.26 s). The aim is fixed when the button is pressed, and the server's feet stay still during the drop.
+- Before a serve the server slides within their half and the receiver from 0.6 m past the centre line to 1 m outside the sideline. CPUs pick a spot each time.
+- The gym is modelled on photos of the Hillside gym: 26 × 34 m, wood over white walls, a pitched roof. Both ends are alike so the view is the same from either side. Walls are one-sided, so the broadcast camera looks in through the near one.
+- Title screen: the camera circles the court once every 100 s at 30 fps. It's the only menu that renders, and it stops with Reduce motion on or when the tab is hidden.
+- Crowd motion: each spectator is still baked into plain meshes, with three extra poses stored as per-vertex offsets (hands, head, arms up). A small shader blends them, so there are no skeletons to update.
+- Beach (`src/render/island.ts`): the sun's path, sky, light, sea and clouds all follow one 240 s day (40 s of it night, lit brightly enough to play). The sea is one shader that mirrors the sky. Whales appear every three to seven minutes, on the side the camera is looking.
+- Scoreboards are one canvas texture, redrawn only when the score or server changes.
 
 ## 7. Controls
 

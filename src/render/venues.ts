@@ -13,7 +13,15 @@ import { COURT, HALF_LENGTH } from '../sim/court';
 import type { Surface } from '../audio/sfx';
 import type { GameAssets } from './assets';
 import { buildCourt } from './court';
-import { HAIRSTYLES, MODEL_HAIR_COLORS, bakeFigure, isCrowdMaterial } from './modelCharacter';
+import { type IslandScene, buildIsland, isYuccaMaterial, yucca } from './island';
+import {
+  CROWD_ATTRIBUTES,
+  HAIRSTYLES,
+  MODEL_HAIR_COLORS,
+  bakeFigure,
+  crowdMotion,
+  isCrowdMaterial,
+} from './modelCharacter';
 
 export type VenueId = 'gym' | 'tropical';
 export type Ambience = 'gym' | 'tropical';
@@ -25,8 +33,25 @@ export interface VenueHandle {
   /** The ball sound on this floor. */
   surface: Surface;
   ambience: Ambience;
-  /** Animate anything that moves (waves, flags). t = seconds. */
-  update(t: number): void;
+  /**
+   * Animate anything that moves (sea, sky, crowd). t = seconds; `heading` is the way the camera
+   * looks (radians, 0 = -z), so rare sights happen where they can be seen.
+   */
+  update(t: number, heading?: number): void;
+  /** The spectators cheer, if there are any. */
+  cheer?(): void;
+  /** The beach's sky, sea and whales. */
+  island?: IslandScene;
+  /** Show the score on the venue's scoreboard, if it has one. Cheap to call every frame. */
+  setScore?(teams: readonly ScoreboardTeam[]): void;
+}
+
+export interface ScoreboardTeam {
+  name: string;
+  score: number;
+  serving: boolean;
+  /** CSS colour. */
+  color: string;
 }
 
 const canDraw = () =>
@@ -107,11 +132,141 @@ function canvasTexture(
   return tex;
 }
 
+// ---------------------------------------------------------------- Spectators
+
+const CROWD_COLORS = [
+  0xd35400, 0x2980b9, 0x27ae60, 0x8e44ad, 0xc0392b, 0xf1c40f, 0x7f8c8d, 0xecf0f1,
+];
+
+/**
+ * Someone seated: a Quaternius figure baked into a still pose (cheap to draw), or a simple shape
+ * until the models have loaded. `at.y` is the top of the seat; `yaw` 0 faces +z.
+ */
+function spectator(
+  assets: GameAssets | null,
+  rand: () => number,
+  at: { x: number; y: number; z: number; yaw: number },
+  seed: number,
+): THREE.Mesh[] {
+  const pick = <T>(list: readonly T[]): T => list[Math.floor(rand() * list.length)]!;
+  const color = pick(CROWD_COLORS);
+  if (!assets?.bodies) {
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.45, 3, 6), std(color));
+    body.position.set(at.x, at.y + 0.45, at.z);
+    body.castShadow = true;
+    const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.14, 0), std(0xd9a066));
+    head.position.set(at.x, at.y + 0.95, at.z);
+    return [body, head];
+  }
+  const look = {
+    hair: rand() < 0.15 ? null : pick(HAIRSTYLES),
+    body: pick(['male', 'female'] as const),
+    tone: pick(['light', 'dark'] as const),
+    hairColor: pick(MODEL_HAIR_COLORS),
+    shirt: color,
+    shorts: pick([0x23262d, 0x34495e, 0x6b5b45]),
+    shoes: 0xdddddd,
+  };
+  const clip = pick(['Sitting_Idle_Loop', 'Sitting_Talking_Loop']);
+  const turn = at.yaw + (rand() - 0.5) * 0.5;
+  return bakeFigure(
+    assets,
+    look,
+    clip,
+    rand() * 3,
+    (pelvis) => {
+      const rot = new THREE.Matrix4().makeRotationY(turn);
+      const p = pelvis.clone().applyMatrix4(rot);
+      return new THREE.Matrix4()
+        .makeTranslation(at.x - p.x, at.y + 0.14 - p.y, at.z - p.z)
+        .multiply(rot);
+    },
+    seed,
+  );
+}
+
+/** How long spectators keep their arms up after a long rally, seconds. */
+const CHEER_TIME = 2.6;
+
+/** Moves a venue's spectators: small movements all the time, arms up when they cheer. */
+function crowdDriver(): { update: (t: number) => void; cheer: () => void } {
+  let last: number | null = null;
+  let cheerFor = 0;
+  crowdMotion.crowdCheer.value = 0;
+  return {
+    update: (t) => {
+      const dt = last === null ? 0 : Math.min(0.1, Math.max(0, t - last));
+      last = t;
+      crowdMotion.crowdTime.value += dt;
+      cheerFor = Math.max(0, cheerFor - dt);
+      // Up quickly, down slowly.
+      const want = cheerFor > 0 ? 1 : 0;
+      const c = crowdMotion.crowdCheer;
+      c.value += Math.min(Math.max(want - c.value, -dt / 0.9), dt / 0.35);
+    },
+    cheer: () => {
+      cheerFor = CHEER_TIME;
+    },
+  };
+}
+
 // ---------------------------------------------------------------- Gymnasium
+
+/** Half width, half length, wall height and roof height of the gym (metres). */
+const GYM = { W: 13, L: 17, EAVE: 7, RIDGE: 10.8 } as const;
+
+/** The gym's scoreboard: one picture, shown at both ends, redrawn when the score changes. */
+function scoreboard(): {
+  material: THREE.MeshBasicMaterial;
+  set: (teams: readonly ScoreboardTeam[]) => void;
+} {
+  let ctx: CanvasRenderingContext2D | null = null;
+  const tex = canvasTexture(1472, 400, (c) => (ctx = c));
+  const material = new THREE.MeshBasicMaterial({ color: tex ? 0xffffff : 0x12211c, map: tex });
+  let shown = '';
+  const set = (teams: readonly ScoreboardTeam[]) => {
+    const key = JSON.stringify(teams);
+    if (!ctx || !tex || key === shown) return;
+    shown = key;
+    const c = ctx;
+    c.fillStyle = '#10241d';
+    c.fillRect(0, 0, 1472, 400);
+    c.strokeStyle = '#e9e6dc';
+    c.lineWidth = 8;
+    c.strokeRect(10, 10, 1452, 380);
+    c.textBaseline = 'middle';
+    c.textAlign = 'center';
+    c.fillStyle = '#fff6dc';
+    c.font = 'bold 126px system-ui, sans-serif';
+    c.fillText('HILLSIDE GYMNASIUM', 736, 98, 1400);
+    teams.slice(0, 2).forEach((t, i) => {
+      const x = i ? 1090 : 382;
+      c.fillStyle = t.color;
+      c.fillRect(x - 330, 180, 660, 190);
+      c.fillStyle = '#ffffff';
+      c.font = 'bold 96px system-ui, sans-serif';
+      c.fillText(t.name.toUpperCase(), x - 130, 280, 330);
+      c.fillStyle = '#090d0b';
+      c.fillRect(x + 80, 192, 236, 166);
+      c.fillStyle = '#ffc83d';
+      c.font = 'bold 160px ui-monospace, Consolas, monospace';
+      c.fillText(String(t.score), x + 198, 283, 220);
+      if (t.serving) {
+        c.beginPath();
+        c.arc(x - 296, 214, 16, 0, Math.PI * 2);
+        c.fillStyle = '#ffe14d';
+        c.fill();
+      }
+    });
+    tex.needsUpdate = true;
+  };
+  set([]);
+  return { material, set };
+}
 
 function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueHandle {
   const group = new THREE.Group();
-  scene.background = new THREE.Color(0xd8cfbd);
+  scene.background = new THREE.Color(0x3a2519);
   scene.fog = null;
 
   group.add(new THREE.HemisphereLight(0xfff6e8, 0x7a6a55, 1.25));
@@ -146,137 +301,309 @@ function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueHandle {
 
   group.add(buildCourt({ surface: 0x2b7a5a, kitchen: 0x3c9a73, apron: null }));
 
-  // The room: walls with a blue band, a dark ceiling with light panels.
-  const W = 28;
-  const L = 26;
-  const H = 12;
-  const wall = std(0xe8dfcb, { flatShading: false });
-  const band = std(0x284b86, { flatShading: false });
-  for (const [w, x, z, ry] of [
-    [2 * L, -W, 0, Math.PI / 2],
-    [2 * L, W, 0, -Math.PI / 2],
-    [2 * W, 0, -L, 0],
-    [2 * W, 0, L, Math.PI],
-  ] as const) {
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, H), wall);
-    plane.position.set(x, H / 2, z);
-    plane.rotation.y = ry;
-    plane.receiveShadow = true;
-    group.add(plane);
-    const stripe = new THREE.Mesh(new THREE.PlaneGeometry(w, 2.2), band);
-    stripe.position.set(x * 0.999, 1.1, z * 0.999);
-    stripe.rotation.y = ry;
-    group.add(stripe);
-  }
-  const ceiling = new THREE.Mesh(
-    new THREE.PlaneGeometry(2 * W, 2 * L),
-    std(0x3b3f47, { flatShading: false }),
-  );
-  ceiling.rotation.x = Math.PI / 2;
-  ceiling.position.y = H;
-  group.add(ceiling);
-  const lamp = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    emissive: 0xfff4d6,
-    emissiveIntensity: 1.2,
+  // The room: white lower walls, dark wood boards above, a pitched wooden roof. The walls are
+  // one-sided, so the broadcast camera (outside the +x wall) sees straight in.
+  const { W, L, EAVE, RIDGE } = GYM;
+  const WHITE_TOP = 2.4;
+  const roofY = (x: number) => RIDGE - ((RIDGE - EAVE) * Math.abs(x)) / W;
+  const boards = canvasTexture(512, 256, (ctx) => {
+    for (let b = 0; b < 32; b++) {
+      const shade = 0.85 + ((b * 37) % 11) / 36;
+      ctx.fillStyle = `rgb(${168 * shade}, ${100 * shade}, ${68 * shade})`;
+      ctx.fillRect(b * 16, 0, 16, 256);
+      ctx.fillStyle = 'rgba(25, 10, 5, 0.55)';
+      ctx.fillRect(b * 16, 0, 2, 256);
+    }
   });
-  for (let x = -12; x <= 12; x += 8) {
-    for (let z = -16; z <= 16; z += 8) {
-      const panel = box(2.4, 0.12, 0.9, lamp, x, H - 0.1, z);
-      panel.castShadow = false; // lights don't cast shadows
-      group.add(panel);
+  if (boards) {
+    boards.wrapS = boards.wrapT = THREE.RepeatWrapping;
+    boards.anisotropy = 1; // seen nearly face-on: no need for the costlier filtering
+  }
+  // Walls, roof and windows fill most of the screen: simple shading keeps them cheap to draw.
+  const wood = new THREE.MeshLambertMaterial({ color: boards ? 0xffffff : 0xa86444, map: boards });
+  const white = new THREE.MeshLambertMaterial({ color: 0xe9e6dc });
+  const ceiling = new THREE.MeshLambertMaterial({ color: 0x9c6c4a });
+  const beam = std(0x6b4630);
+  const timber = std(0x7a5238);
+  const blue = std(0x1f3f7a);
+  const black = std(0x1d2224);
+  const green = std(0x277a5b, { flatShading: false, roughness: 0.45 });
+  // Daylight and trees outside.
+  const view = canvasTexture(256, 128, (ctx) => {
+    ctx.fillStyle = '#e4eeea';
+    ctx.fillRect(0, 0, 256, 128);
+    // Leaves: soft overlapping blobs, thinner toward the sky.
+    let n = 7;
+    const rnd = () => (n = (n * 16807) % 2147483647) / 2147483647;
+    for (let k = 0; k < 900; k++) {
+      const y = 128 * Math.sqrt(rnd());
+      const g = 95 + rnd() * 110;
+      ctx.fillStyle = `rgba(${g * 0.62}, ${g}, ${g * 0.5}, 0.3)`;
+      ctx.beginPath();
+      ctx.arc(rnd() * 256, y, 1.5 + rnd() * 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+  if (view) view.anisotropy = 1;
+  const glass = new THREE.MeshBasicMaterial({ color: view ? 0xf2f2f2 : 0xcfe0d4, map: view });
+
+  /** A flat one-sided wall piece from (u, y) corners; `at` places wall coordinates in the room. */
+  const panel = (
+    corners: [number, number][],
+    m: THREE.Material,
+    at: (u: number, y: number) => [number, number, number],
+  ) => {
+    const pos: number[] = [];
+    const uv: number[] = [];
+    for (let n = 1; n < corners.length - 1; n++)
+      for (const [u, y] of [corners[0]!, corners[n]!, corners[n + 1]!]) {
+        pos.push(...at(u, y));
+        uv.push(u / 5, y / 5);
+      }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals();
+    group.add(new THREE.Mesh(g, m));
+  };
+  /** A window: one sheet of glass behind dark bars. Built facing +z, then turned to its wall. */
+  const windowAt = (
+    w: number,
+    h: number,
+    cols: number,
+    rows: number,
+    x: number,
+    y: number,
+    z: number,
+    turn: number,
+  ) => {
+    const o = new THREE.Group();
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), glass);
+    pane.position.z = 0.03;
+    o.add(pane);
+    for (let c = 0; c <= cols; c++)
+      o.add(box(c % cols ? 0.1 : 0.2, h + 0.2, 0.08, beam, (c / cols - 0.5) * w, 0, 0.05));
+    for (let r = 0; r <= rows; r++)
+      o.add(box(w + 0.2, r % rows ? 0.1 : 0.2, 0.08, beam, 0, (r / rows - 0.5) * h, 0.05));
+    o.position.set(x, y, z);
+    o.rotation.y = turn;
+    group.add(o);
+  };
+  /** A fat green air duct along a path, with seams and a dark open mouth at the end. */
+  const duct = (points: [number, number, number][], end: THREE.Group) => {
+    const path = new THREE.CatmullRomCurve3(
+      points.map((q) => new THREE.Vector3(...q)),
+      false,
+      'centripetal',
+    );
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(path, 40, 0.62, 16), green);
+    tube.castShadow = true;
+    end.add(tube);
+    const seams = Math.round(path.getLength() / 0.9);
+    for (let n = 0; n <= seams; n++) {
+      const seam = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.035, 6, 18), green);
+      seam.position.copy(path.getPointAt(n / seams));
+      seam.lookAt(seam.position.clone().add(path.getTangentAt(n / seams)));
+      end.add(seam);
+    }
+    const mouth = new THREE.Mesh(new THREE.CircleGeometry(0.57, 18), black);
+    mouth.position.copy(path.getPointAt(1)).add(new THREE.Vector3(0, -0.01, 0));
+    mouth.rotation.x = Math.PI / 2;
+    end.add(mouth);
+  };
+
+  // Both ends are alike, so whichever end you play from, the far wall is the one in the photos.
+  const board = scoreboard();
+  for (const s of [1, -1]) {
+    // Built as the far wall (z = -L, facing +z); the second copy is turned round.
+    const at = (u: number, y: number): [number, number, number] => [u * s, y, -L * s];
+    const wallTop: [number, number][] = [
+      [-W, WHITE_TOP],
+      [W, WHITE_TOP],
+      [W, EAVE],
+      [0, RIDGE],
+      [-W, EAVE],
+    ];
+    panel(wallTop, wood, at);
+    panel(
+      [
+        [-W, 0],
+        [W, 0],
+        [W, WHITE_TOP],
+        [-W, WHITE_TOP],
+      ],
+      white,
+      at,
+    );
+    windowAt(10, 2.7, 6, 2, 0, 7.35, -L * s, s > 0 ? 0 : Math.PI);
+
+    const end = new THREE.Group();
+    end.rotation.y = s > 0 ? 0 : Math.PI;
+    const z = -L;
+    // The scoreboard hangs under the windows, where the hoop was.
+    end.add(box(9.4, 2.7, 0.2, black, 0, 4.4, z + 0.12));
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(9.2, 2.5), board.material);
+    face.position.set(0, 4.4, z + 0.24);
+    face.name = 'scoreboard';
+    face.userData.dynamic = true; // its picture changes with the score
+    end.add(face);
+    // Blue wall pads below it, doors with exit signs on either side.
+    for (let n = 0; n < 5; n++) end.add(box(1.36, 1.9, 0.12, blue, (n - 2) * 1.4, 1.05, z + 0.07));
+    for (const x of [-5.3, 5.3]) {
+      end.add(box(1.7, 2.3, 0.08, beam, x, 1.15, z + 0.03));
+      end.add(box(1.5, 2.15, 0.1, std(0x1f3a33), x, 1.08, z + 0.05));
+      end.add(
+        box(
+          0.5,
+          0.2,
+          0.06,
+          std(0x0b3d20, { emissive: 0x1fae5a, emissiveIntensity: 0.6 }),
+          x,
+          2.65,
+          z + 0.05,
+        ),
+      );
+    }
+    // The big green ducts: one sweeps out of the wall and down, the other drops straight.
+    duct(
+      [
+        [-9.8, 7, z + 0.75],
+        [-8.4, 7, z + 0.75],
+        [-7.1, 6.5, z + 0.75],
+        [-6.6, 5.3, z + 0.75],
+        [-6.6, 2.9, z + 0.75],
+      ],
+      end,
+    );
+    duct(
+      [
+        [6.6, 8.2, z + 0.75],
+        [6.6, 5.5, z + 0.75],
+        [6.6, 2.9, z + 0.75],
+      ],
+      end,
+    );
+    // A slatted vent high on the right, and a tied-back divider curtain in each corner.
+    for (let n = 0; n < 7; n++)
+      end.add(box(1.4, 0.13, 0.08, std(0x6d8a7c), 9.4, 4.9 + n * 0.2, z + 0.06));
+    for (const x of [-W + 0.7, W - 0.7]) {
+      const net = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.3, 4.3, 8), std(0xb79f78));
+      net.position.set(x, 4.75, z + 3);
+      const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.5, 2.6, 8), std(0x2463b8));
+      skirt.position.set(x, 1.3, z + 3);
+      end.add(net, skirt);
+    }
+    group.add(end);
+
+    // Side wall: s = 1 is the -x wall, s = -1 the +x wall.
+    const side = (u: number, y: number): [number, number, number] => [-W * s, y, -u * s];
+    const rect = (y0: number, y1: number): [number, number][] => [
+      [-L, y0],
+      [L, y0],
+      [L, y1],
+      [-L, y1],
+    ];
+    panel(rect(0, WHITE_TOP), white, side);
+    panel(rect(WHITE_TOP, EAVE), wood, side);
+    // The roof slope above it.
+    const roof = (u: number, k: number): [number, number, number] => [
+      -W * s * (1 - k),
+      EAVE + (RIDGE - EAVE) * k,
+      -u * s,
+    ];
+    panel(rect(0, 1), ceiling, roof);
+  }
+  // High windows and hoops along the sides. On the +x side only the ends of the wall have any
+  // (out of the broadcast camera's view of the court).
+  for (const [x, zs] of [
+    [-W, [-12.6, -6.3, 0, 6.3, 12.6]],
+    [W, [-13.4, 13.4]],
+  ] as const)
+    for (const z of zs) windowAt(4.4, 1.3, 4, 1, x, 6, z, x < 0 ? Math.PI / 2 : -Math.PI / 2);
+  for (const x of [-W, W])
+    for (const z of [-11.5, 11.5]) {
+      const s = Math.sign(x);
+      const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.06, 18), std(0xf2f2ee));
+      fan.rotation.z = Math.PI / 2;
+      fan.scale.set(0.85, 1, 1.05);
+      fan.position.set(x - s * 1.3, 3.5, z);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.02, 6, 16), std(0xd9541e));
+      rim.rotation.x = Math.PI / 2;
+      rim.position.set(x - s * 1.6, 3.2, z);
+      group.add(fan, rim, box(1.3, 0.07, 0.07, black, x - s * 0.65, 3.7, z));
+      group.add(box(1.3, 0.07, 0.07, black, x - s * 0.65, 3.2, z));
+    }
+
+  // Rafters, braces and a ridge beam, with bell lamps hanging between them.
+  const slope = Math.atan2(RIDGE - EAVE, W);
+  const rafter = Math.hypot(W, RIDGE - EAVE);
+  const lampGlow = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: 0xeef0ff,
+    emissiveIntensity: 1.3,
+  });
+  for (let z = -15; z <= 15; z += 5) {
+    for (const s of [1, -1]) {
+      const r = box(rafter, 0.36, 0.24, timber, (s * W) / 2, (EAVE + RIDGE) / 2 - 0.2, z);
+      r.rotation.z = -s * slope;
+      const brace = box(3.6, 0.22, 0.2, timber, s * (W - 1.5), EAVE - 0.55, z);
+      brace.rotation.z = -s * 0.85;
+      if (s < 0 || Math.abs(z) > 9) group.add(brace);
+      group.add(r);
     }
   }
+  group.add(box(0.3, 0.45, 2 * L, timber, 0, RIDGE - 0.3, 0));
+  for (const x of [-7.5, -2.5, 2.5, 7.5])
+    for (let z = -12.5; z <= 12.5; z += 5) {
+      const y = roofY(x) - 1.3;
+      group.add(box(0.04, 1.2, 0.04, black, x, y + 0.7, z));
+      const bell = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.45, 14, 1, true), std(0x8f9698));
+      bell.position.set(x, y, z);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 8), lampGlow);
+      bulb.scale.y = 0.45;
+      bulb.position.set(x, y - 0.22, z);
+      group.add(bell, bulb);
+    }
+
+  // The room casts no shadows, so the floor stays clean: only players, net and bleachers do.
+  for (const part of group.children)
+    if (part.name !== 'court')
+      part.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) o.castShadow = false;
+      });
 
   // Bleachers along the -x wall, with a scattering of spectators.
   const seat = std(0x9a7a52);
   const riser = std(0x4b4f58);
-  const crowdColors = [
-    0xd35400, 0x2980b9, 0x27ae60, 0x8e44ad, 0xc0392b, 0xf1c40f, 0x7f8c8d, 0xecf0f1,
-  ];
   // A small fixed-seed random generator: the crowd looks the same every visit.
   let seed = 1226;
   const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
-  const bodies = assets?.bodies ? (['male', 'female'] as const) : null;
-  for (let r = 0; r < 6; r++) {
-    const x = -19 - r * 1.1;
+  for (let r = 0; r < 3; r++) {
+    const x = -9.7 - r * 1.1;
     const y = 0.45 + r * 0.55;
-    group.add(box(1.1, 0.1, 30, seat, x, y, 0));
-    group.add(box(1.1, y, 30, riser, x, y / 2 - 0.05, 0));
-    for (let i = 0; i < 9; i++) {
+    group.add(box(1.1, 0.1, 22, seat, x, y, 0));
+    group.add(box(1.1, y, 22, riser, x, y / 2 - 0.05, 0));
+    for (let i = 0; i < 8; i++) {
       if (rand() < 0.35) continue;
-      const z = -13 + i * 3.2 + (rand() - 0.5) * 1.2;
-      const color = crowdColors[Math.floor(rand() * crowdColors.length)]!;
-      if (assets && bodies) {
-        // A seated Quaternius figure, baked into a still pose (cheap to draw).
-        const hair = rand() < 0.15 ? null : HAIRSTYLES[Math.floor(rand() * HAIRSTYLES.length)]!;
-        const look = {
-          body: bodies[Math.floor(rand() * 2)]!,
-          tone: rand() < 0.5 ? ('light' as const) : ('dark' as const),
-          hair,
-          hairColor: MODEL_HAIR_COLORS[Math.floor(rand() * MODEL_HAIR_COLORS.length)]!,
-          shirt: color,
-          shorts: [0x23262d, 0x34495e, 0x6b5b45][Math.floor(rand() * 3)]!,
-          shoes: 0xdddddd,
-        };
-        const clip = rand() < 0.5 ? 'Sitting_Idle_Loop' : 'Sitting_Talking_Loop';
-        const turn = (rand() - 0.5) * 0.5;
-        for (const m of bakeFigure(assets, look, clip, rand() * 3, (pelvis) => {
-          // Face the court (+x); pelvis just above the seat.
-          const rot = new THREE.Matrix4().makeRotationY(Math.PI / 2 + turn);
-          const p = pelvis.clone().applyMatrix4(rot);
-          return new THREE.Matrix4()
-            .makeTranslation(x - p.x - 0.05, y + 0.14 - p.y, z - p.z)
-            .multiply(rot);
-        }))
-          group.add(m);
-        continue;
-      }
-      const fan = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.45, 3, 6), std(color));
-      fan.position.set(x + 0.1, y + 0.45, z);
-      fan.castShadow = true;
-      group.add(fan);
-      const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.14, 0), std(0xd9a066));
-      head.position.set(x + 0.1, y + 0.95, z);
-      group.add(head);
+      const z = -9.8 + i * 2.8 + (rand() - 0.5) * 1.2;
+      // Facing the court (+x), near the seat's edge so the legs hang free.
+      const at = { x: x + 0.28, y, z, yaw: Math.PI / 2 };
+      group.add(...spectator(assets, rand, at, ((r * 9 + i) * 0.618) % 1));
     }
   }
 
-  // Basketball backboards on the end walls, and a banner over the far end.
-  for (const z of [-L + 0.6, L - 0.6]) {
-    const s = Math.sign(z);
-    group.add(box(1.8, 1.05, 0.06, std(0xf4f4f4), 0, 3.9, z));
-    group.add(box(0.6, 0.45, 0.07, std(0xc0392b), 0, 3.7, z - s * 0.01));
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.02, 6, 16), std(0xe67e22));
-    rim.rotation.x = Math.PI / 2;
-    rim.position.set(0, 3.05, z - s * 0.35);
-    group.add(rim);
-    group.add(box(0.1, 0.1, 0.9, std(0x555555), 0, 4.6, z + s * 0.4));
-  }
-  const bannerTex = canvasTexture(1024, 192, (ctx) => {
-    ctx.fillStyle = '#f28c28';
-    ctx.fillRect(0, 0, 1024, 192);
-    ctx.fillStyle = '#1a1005';
-    ctx.font = 'bold 110px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('PICKLEBALL 1226', 512, 100);
-  });
-  const banner = new THREE.Mesh(
-    new THREE.PlaneGeometry(10, 1.9),
-    new THREE.MeshStandardMaterial({ color: bannerTex ? 0xffffff : 0xf28c28, map: bannerTex }),
-  );
-  banner.position.set(0, 7.6, -L + 0.05);
-  group.add(banner);
+  const crowd = crowdDriver();
 
   scene.add(group);
   return {
     id: 'gym',
-    name: 'Gymnasium',
+    name: 'Hillside Gymnasium',
     group,
     surface: 'wood',
     ambience: 'gym',
-    update: () => {},
+    update: crowd.update,
+    cheer: crowd.cheer,
+    setScore: board.set,
   };
 }
 
@@ -324,60 +651,14 @@ function palm(x: number, z: number, height: number, lean: number, angle: number)
   return g;
 }
 
+/** Height of the beach chairs' seats, metres. */
+const SEAT = 0.42;
+
 function buildTropical(scene: THREE.Scene, assets: GameAssets | null): VenueHandle {
-  const group = new THREE.Group();
-  scene.background = new THREE.Color(0xf6c9a0);
-  scene.fog = new THREE.Fog(0xf6c9a0, 70, 190);
-
-  // Sunset sky dome: deep blue overhead fading to peach at the horizon.
-  const sky = new THREE.Mesh(
-    new THREE.SphereGeometry(200, 24, 12),
-    new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      fog: false,
-      uniforms: {
-        top: { value: new THREE.Color(0x2b4c8c) },
-        mid: { value: new THREE.Color(0xf08a5d) },
-        bottom: { value: new THREE.Color(0xfbd38d) },
-      },
-      vertexShader:
-        'varying vec3 vPos; void main(){ vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader:
-        'uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; varying vec3 vPos;' +
-        'void main(){ float h = normalize(vPos).y; vec3 c = h > 0.08 ? mix(mid, top, smoothstep(0.08, 0.6, h)) : mix(bottom, mid, smoothstep(-0.05, 0.08, h));' +
-        ' gl_FragColor = vec4(c, 1.0); }',
-    }),
-  );
-  sky.renderOrder = -1;
-  sky.userData.dynamic = true;
-  group.add(sky);
-  const sunDisc = new THREE.Mesh(
-    new THREE.CircleGeometry(9, 32),
-    new THREE.MeshBasicMaterial({ color: 0xffe2a0, fog: false }),
-  );
-  sunDisc.position.set(-35, 14, -170);
-  sunDisc.lookAt(0, 0, 0);
-  group.add(sunDisc);
-
-  group.add(new THREE.HemisphereLight(0xffe2c2, 0x6b5b3a, 1.35));
-  group.add(sunLight(0xffbe7a, 2.3, [-10, 9, -26]));
-
-  // Sand, a green apron and a blue court.
-  group.add(ground(400, std(0xe9d6a6, { flatShading: false, roughness: 1 })));
+  // Sky, sun, clouds, sea, sand and whales (see island.ts).
+  const island = buildIsland(scene);
+  const group = island.group;
   group.add(buildCourt({ surface: 0x2a6fb5, kitchen: 0x3f8fd0, apron: 0x3f8f5a }));
-
-  // The sea beyond the far baseline, gently moving.
-  const seaGeo = new THREE.PlaneGeometry(400, 140, 80, 28);
-  seaGeo.rotateX(-Math.PI / 2);
-  const sea = new THREE.Mesh(
-    seaGeo,
-    std(0x1d8fa3, { roughness: 0.25, metalness: 0.1, flatShading: true }),
-  );
-  sea.position.set(0, -0.15, -HALF_LENGTH - 30 - 70);
-  sea.userData.dynamic = true; // animated: keep separate
-  group.add(sea);
-  const seaBase = Float32Array.from(seaGeo.attributes.position!.array as ArrayLike<number>);
 
   // Palms around the court, clear of every camera's view of the court.
   const PALMS = [
@@ -418,12 +699,10 @@ function buildTropical(scene: THREE.Scene, assets: GameAssets | null): VenueHand
     PALMS.forEach(([x, z, h, , a], i) => {
       put(`PalmTree_${(i % 4) + 1}`, x, z, h + 1, 1, a);
       // A few plants around each trunk.
-      for (let k = 0; k < 3; k++) {
+      for (let k = 0; k < 2; k++) {
         const ang = rand() * Math.PI * 2;
         const d = 1 + rand() * 1.2;
-        const kind = ['Bush_1', 'Bush_2', 'Plant_1', 'Plant_2', 'Plant_3', 'Flowers', 'Grass'][
-          Math.floor(rand() * 7)
-        ]!;
+        const kind = ['Plant_1', 'Plant_2', 'Plant_3', 'Flowers', 'Grass'][Math.floor(rand() * 5)]!;
         put(kind, x + Math.cos(ang) * d, z + Math.sin(ang) * d, null, 1 + rand() * 0.6, rand() * 6);
       }
     });
@@ -431,8 +710,8 @@ function buildTropical(scene: THREE.Scene, assets: GameAssets | null): VenueHand
     for (let i = 0; i < 8; i++) {
       put(
         `Rock_${(i % 4) + 1}`,
-        -22 + i * 6 + rand() * 2,
-        -26 - rand() * 3,
+        -14 + i * 4 + rand() * 2,
+        -21 - rand() * 2.5,
         null,
         1.5 + rand() * 1.5,
         rand() * 6,
@@ -442,37 +721,73 @@ function buildTropical(scene: THREE.Scene, assets: GameAssets | null): VenueHand
     for (const [x, z, h, lean, a] of PALMS) group.add(palm(x, z, h, lean, a));
   }
 
-  // A tiki bar and two beach umbrellas.
-  const wood = std(0x7a5232);
-  const thatch = std(0xc9a25a);
-  const bar = new THREE.Group();
-  bar.add(box(4, 1.1, 1, wood, 0, 0.55, 0));
-  for (const [px, pz] of [
-    [-1.9, -0.4],
-    [1.9, -0.4],
-    [-1.9, 1.8],
-    [1.9, 1.8],
-  ] as const) {
-    bar.add(box(0.15, 2.6, 0.15, wood, px, 1.3, pz));
+  // Yucca bushes: by the palms, and dotted about the sand.
+  let yuccaSeed = 311;
+  const pick = () => ((yuccaSeed = (yuccaSeed * 16807) % 2147483647) - 1) / 2147483646;
+  const YUCCAS: [number, number][] = [
+    ...PALMS.map(([x, z], i): [number, number] => [x + (i % 2 ? 1.5 : -1.4), z + (i % 3) - 1.2]),
+    [-7.6, -9.5],
+    [-8.4, 2.5],
+    [-7.8, 10.5],
+    [7.6, -11.5],
+    [9.5, -6.5],
+    [10.5, 9.5],
+    [-3.5, -16.5],
+    [3.8, -17.5],
+    [-17, 1],
+    [-18, 9],
+    [15.5, -4],
+  ];
+  for (const [x, z] of YUCCAS) {
+    const y = yucca(pick, 1.1 + pick() * 0.7);
+    y.position.set(x, 0, z);
+    y.rotation.y = pick() * 6;
+    group.add(y);
   }
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(3.4, 1.6, 4), thatch);
-  roof.position.set(0, 3.3, 0.7);
-  roof.rotation.y = Math.PI / 4;
-  roof.castShadow = true;
-  bar.add(roof);
-  bar.position.set(-15, 0, -7);
-  bar.rotation.y = Math.PI / 2;
-  group.add(bar);
-  for (const [x, z, color] of [
-    [16, 12, 0xe74c3c],
-    [17, -13, 0xf1c40f],
+
+  // A few people watching from beach chairs under umbrellas.
+  let guestSeed = 90210;
+  const luck = () => ((guestSeed = (guestSeed * 16807) % 2147483647) - 1) / 2147483646;
+  const frame = std(0xf4efe2);
+  const canvas = std(0x2f8f9d);
+  let guest = 0;
+  for (const [x, z, color, seats] of [
+    [-12.6, -7.6, 0xe74c3c, 2],
+    [-12.8, 2, 0xf1c40f, 2],
+    [12.4, -9.8, 0x2a9d8f, 1],
+    [13, 8.5, 0xe9edf0, 2],
   ] as const) {
-    const pole = box(0.06, 2.4, 0.06, std(0xeeeeee), x, 1.2, z);
-    const top = new THREE.Mesh(new THREE.ConeGeometry(1.3, 0.6, 8), std(color));
-    top.position.set(x, 2.5, z);
+    const spot = new THREE.Group();
+    spot.name = 'umbrella';
+    const yaw = Math.atan2(-x, z * -0.6); // toward the court
+    spot.position.set(x, 0, z);
+    spot.rotation.y = yaw;
+    const top = new THREE.Mesh(new THREE.ConeGeometry(1.75, 0.65, 8), std(color));
+    top.position.y = 2.75;
     top.castShadow = true;
-    group.add(pole, top);
+    spot.add(box(0.06, 2.7, 0.06, std(0xeeeeee), 0, 1.35, -0.35), top);
+    for (let i = 0; i < seats; i++) {
+      const across = seats === 1 ? 0.6 : i ? 0.75 : -0.75;
+      // A low chair with a leaning back.
+      spot.add(box(0.6, 0.05, 0.6, canvas, across, SEAT, 0));
+      const back = box(0.6, 0.75, 0.05, canvas, across, SEAT + 0.34, -0.42);
+      back.rotation.x = -0.32;
+      spot.add(back);
+      for (const side of [-0.32, 0.32]) {
+        spot.add(box(0.05, 0.05, 0.75, frame, across + side, SEAT, -0.02));
+        for (const leg of [-0.32, 0.3])
+          spot.add(box(0.05, SEAT, 0.05, frame, across + side, SEAT / 2, leg));
+      }
+      const seat = new THREE.Vector3(across, 0, 0.02).applyAxisAngle(
+        new THREE.Vector3(0, 1, 0),
+        yaw,
+      );
+      const at = { x: x + seat.x, y: SEAT, z: z + seat.z, yaw };
+      group.add(...spectator(assets, luck, at, (guest++ * 0.618) % 1));
+    }
+    group.add(spot);
   }
+  const crowd = crowdDriver();
 
   scene.add(group);
   return {
@@ -481,17 +796,12 @@ function buildTropical(scene: THREE.Scene, assets: GameAssets | null): VenueHand
     group,
     surface: 'court',
     ambience: 'tropical',
-    update: (t: number) => {
-      const pos = seaGeo.attributes.position!;
-      const arr = pos.array as Float32Array;
-      for (let i = 0; i < arr.length; i += 3) {
-        const x = seaBase[i]!;
-        const z = seaBase[i + 2]!;
-        arr[i + 1] = Math.sin(x * 0.08 + t * 0.9) * 0.25 + Math.cos(z * 0.12 + t * 0.7) * 0.2;
-      }
-      pos.needsUpdate = true;
-      seaGeo.computeVertexNormals();
+    update: (t, heading) => {
+      island.update(t, heading);
+      crowd.update(t);
     },
+    cheer: crowd.cheer,
+    island,
   };
 }
 
@@ -501,6 +811,13 @@ export const VENUES: Readonly<
   gym: buildGym,
   tropical: buildTropical,
 };
+
+type PlainMaterial =
+  THREE.MeshStandardMaterial | THREE.MeshLambertMaterial | THREE.MeshBasicMaterial;
+const isPlainMaterial = (m: THREE.Material): m is PlainMaterial =>
+  m instanceof THREE.MeshStandardMaterial ||
+  m instanceof THREE.MeshLambertMaterial ||
+  m instanceof THREE.MeshBasicMaterial;
 
 /**
  * Merge static scenery that shares a material into one mesh each: hundreds of props become a
@@ -518,7 +835,7 @@ export function mergeStatic(group: THREE.Group): void {
       if (a.name === 'court' || a.userData.dynamic) return;
       a = a.parent;
     }
-    if (!(m.material instanceof THREE.MeshStandardMaterial)) return;
+    if (!isPlainMaterial(m.material)) return;
     const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
     // Loaded models store some attributes as packed integers: merging needs plain floats.
     for (const [name, a] of Object.entries(g.attributes)) {
@@ -531,7 +848,8 @@ export function mergeStatic(group: THREE.Group): void {
     }
     g.applyMatrix4(m.matrixWorld);
     for (const name of Object.keys(g.attributes))
-      if (!['position', 'normal', 'uv', 'color'].includes(name)) g.deleteAttribute(name);
+      if (!['position', 'normal', 'uv', 'color', ...CROWD_ATTRIBUTES].includes(name))
+        g.deleteAttribute(name);
     // Every geometry in a merge needs the same attributes: models without UVs get blank ones.
     if (!g.attributes.uv)
       g.setAttribute(
@@ -558,7 +876,7 @@ export function mergeStatic(group: THREE.Group): void {
     if (!merged) continue;
     const mesh = new THREE.Mesh(merged, material);
     mesh.castShadow = cast;
-    mesh.receiveShadow = true;
+    mesh.receiveShadow = material instanceof THREE.MeshStandardMaterial;
     group.add(mesh);
   }
 }
@@ -578,7 +896,7 @@ export function loadVenue(
       const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
       for (const mat of mats) {
         if ([...materialCache.values()].includes(mat as THREE.MeshStandardMaterial)) continue; // shared, reused
-        if (isCrowdMaterial(mat) || mat.userData.fromAssets) continue; // shared with loaded models
+        if (isCrowdMaterial(mat) || isYuccaMaterial(mat) || mat.userData.fromAssets) continue; // shared with loaded models
         (mat as THREE.MeshStandardMaterial).map?.dispose();
         mat.dispose();
       }

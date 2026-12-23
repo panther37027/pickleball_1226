@@ -7,6 +7,8 @@ import {
   type GameEvent,
   IDEAL_CONTACT,
   NO_ACTIONS,
+  SERVE_CONTACT_Y,
+  SERVE_HOLD,
   aimFromMove,
   gradeFor,
   shotFor,
@@ -81,8 +83,80 @@ describe('game', () => {
     for (let i = 0; i < 60; i++) game.step();
     expect(game.phase).toBe('preServe'); // waits for the human
     game.step([{ ...NO_ACTIONS, drive: true }]);
+    let struck = false;
+    for (let i = 0; i < 60 && game.phase === 'preServe'; i++) {
+      game.step();
+      struck ||= game.events.some((e) => e.type === 'paddle' && e.shot === 'serveDeep');
+    }
     expect(game.phase).toBe('inPlay');
-    expect(game.events.some((e) => e.type === 'paddle' && e.shot === 'serveDeep')).toBe(true);
+    expect(struck).toBe(true);
+  });
+
+  it('GAME-11 the server holds the ball out in front; a shot button drops it onto the paddle', () => {
+    const game = new Game({
+      slots: [{ kind: 'human' }, { kind: 'cpu', difficulty: 'medium' }],
+      seed: 1,
+    });
+    const me = game.players[0]!;
+    // Held still, in front and above the paddle, for as long as the server likes.
+    for (let i = 0; i < 240; i++) game.step();
+    expect(game.dropTime).toBeNull();
+    expect(game.ball.p.y).toBeCloseTo(SERVE_HOLD.up, 6);
+    expect(game.ball.p.z).toBeLessThan(me.pos.z); // toward the net
+    // One press: the ball falls straight down, faster and faster; the feet stay put.
+    const at = { ...me.pos };
+    const held = { ...game.ball.p };
+    game.step([{ ...NO_ACTIONS, dink: true }]);
+    let last = game.ball.p.y;
+    let steps = 0;
+    while (game.phase === 'preServe' && steps++ < 120) {
+      const right = { ...NO_ACTIONS, move: { x: 1, z: 0 }, lob: steps === 5 };
+      game.step([right]);
+      if (game.phase !== 'preServe') break;
+      expect(game.dropTime).not.toBeNull();
+      expect(game.ball.p.y).toBeLessThanOrEqual(last);
+      expect(game.ball.p.x).toBeCloseTo(held.x, 6);
+      expect(me.pos).toEqual(at);
+      last = game.ball.p.y;
+    }
+    expect(last).toBeGreaterThanOrEqual(SERVE_CONTACT_Y - 1e-9);
+    expect(last).toBeLessThan(SERVE_CONTACT_Y + 0.05);
+    expect(steps / 120).toBeGreaterThan(0.2);
+    expect(steps / 120).toBeLessThan(0.35);
+    // The first button counts, and the swing meets the ball at its ideal moment.
+    expect(game.lastHit?.shot).toBe('serveSoft');
+    expect(game.t - me.swingStart).toBeCloseTo(IDEAL_CONTACT, 1);
+    expect(game.dropTime).toBeNull();
+  });
+
+  it('GAME-12 before the serve the server and receiver move left and right, and nobody else moves', () => {
+    const human = { kind: 'human' } as const;
+    for (const slots of [
+      [human, human],
+      [human, human, human, human],
+    ]) {
+      const game = new Game({ slots, seed: 1 });
+      const s = game.waitingServer()!;
+      const r = game.waitingReceiver()!;
+      const start = game.players.map((p) => ({ ...p.pos }));
+      const run = (x: number) => {
+        for (let i = 0; i < 360; i++)
+          game.step(slots.map(() => ({ ...NO_ACTIONS, move: { x, z: x } })));
+        return game.players.map((p) => p.pos.x);
+      };
+      const right = run(1);
+      expect(game.ball.p.x).toBeCloseTo(game.serveHold(s).x, 6); // the ball goes with the server
+      const left = run(-1);
+      expect(right[s]! - left[s]!).toBeGreaterThan(2);
+      expect(right[r]! - left[r]!).toBeGreaterThan(3);
+      // The server stays behind their own service court (the right one, at 0-0).
+      expect(Math.min(right[s]!, left[s]!)).toBeGreaterThan(0);
+      expect(Math.max(right[s]!, left[s]!)).toBeLessThan(HALF_WIDTH);
+      for (const p of game.players) {
+        expect(p.pos.z).toBe(start[p.id]!.z); // sideways only
+        if (p.id !== s && p.id !== r) expect(p.pos).toEqual(start[p.id]);
+      }
+    }
   });
 
   it('GAME-04 a human slot driven by actions plays a full game (same pipeline as the keyboard)', () => {

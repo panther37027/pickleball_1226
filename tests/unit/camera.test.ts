@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { CAMERA_MODES, cameraTarget, smoothPose, smoothToward } from '../../src/render/cameraMath';
+import {
+  CAMERA_MODES,
+  cameraTarget,
+  smoothPose,
+  smoothToward,
+  ORBIT_TIME,
+  orbitPose,
+} from '../../src/render/cameraMath';
 import { HALF_LENGTH, HALF_WIDTH } from '../../src/sim/court';
 import { vec } from '../../src/sim/vec';
 
@@ -51,5 +58,22 @@ describe('camera', () => {
       expect(p.fov).toBeGreaterThan(15);
       expect(p.fov).toBeLessThan(80);
     }
+  });
+
+  it('RND-05 the title view circles the court once, looking at it, inside the gym and clear of the palms', () => {
+    const start = orbitPose(0);
+    let prev = start;
+    for (let i = 1; i <= 400; i++) {
+      const p = orbitPose((i / 400) * ORBIT_TIME);
+      expect(Math.abs(p.pos.x)).toBeLessThanOrEqual(8.01); // the bleachers and palms start past 8.5
+      expect(Math.abs(p.pos.z)).toBeLessThanOrEqual(14.01); // the end walls are at 17
+      expect(p.pos.y).toBeGreaterThan(4);
+      expect(p.pos.y).toBeLessThan(6.5); // under the lamps
+      expect(Math.hypot(p.pos.x - prev.pos.x, p.pos.z - prev.pos.z)).toBeLessThan(0.3); // slow
+      expect(Math.hypot(p.look.x, p.look.z)).toBeLessThan(1);
+      prev = p;
+    }
+    expect(prev.pos.x).toBeCloseTo(start.pos.x, 6);
+    expect(prev.pos.z).toBeCloseTo(start.pos.z, 6);
   });
 });
