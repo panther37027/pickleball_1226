@@ -202,6 +202,9 @@ Score bug (score + server number + whose serve), call text ("Fault – Kitchen")
 - Serve: the ball is held 1.08 m up, 0.4 m in front, and falls to a contact height of 0.75 m (about 0.26 s). The aim is fixed when the button is pressed, and the server's feet stay still during the drop.
 - Before a serve the server slides within their half and the receiver from 0.6 m past the centre line to 1 m outside the sideline. CPUs pick a spot each time.
 - The gym is modelled on photos of the Hillside gym: 26 × 34 m, wood over white walls, a pitched roof. Both ends are alike so the view is the same from either side. Walls are one-sided, so the broadcast camera looks in through the near one.
+- Title screen: the camera circles the court once every 100 s at 30 fps. It's the only menu that renders, and it stops with Reduce motion on or when the tab is hidden.
+- Crowd motion: each spectator is still baked into plain meshes, with three extra poses stored as per-vertex offsets (hands, head, arms up). A small shader blends them, so there are no skeletons to update.
+- Beach (`src/render/island.ts`): the sun's path, sky, light, sea and clouds all follow one 240 s day (40 s of it night, lit brightly enough to play). The sea is one shader that mirrors the sky. Whales appear every 55–130 s, on the side the camera is looking.
 - Scoreboards are one canvas texture, redrawn only when the score or server changes.
 
 ## 7. Controls

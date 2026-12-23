@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { cameraTarget } from '../../src/render/cameraMath';
 import type { GameAssets } from '../../src/render/assets';
 import { VENUES, type VenueId, loadVenue } from '../../src/render/venues';
+import { DAY_LENGTH, buildIsland, dayState } from '../../src/render/island';
+import { crowdMotion } from '../../src/render/modelCharacter';
 import { HALF_LENGTH, HALF_WIDTH } from '../../src/sim/court';
 import { vec } from '../../src/sim/vec';
 
@@ -61,6 +63,83 @@ describe('venues', () => {
     const team = { name: 'Red', score: 10, serving: true, color: '#d7263d' };
     v.setScore?.([team, { ...team, name: 'Blue', serving: false }]);
     expect(v.setScore).toBeDefined();
+  });
+
+  it('VEN-06 the beach sun rises from the sea, crosses the sky, sets and comes round again, smoothly', () => {
+    const N = 960;
+    let ups = 0;
+    let downs = 0;
+    let prev = dayState(0);
+    for (let i = 1; i <= N; i++) {
+      const s = dayState(i / N);
+      expect(s.sun.length()).toBeCloseTo(1, 6);
+      expect(s.sun.z).toBeLessThan(0); // beyond the far baseline, where the cameras look
+      expect(s.sun.distanceTo(prev.sun)).toBeLessThan(0.02); // no jumps, midnight included
+      for (const k of [s.day, s.dusk]) expect(k >= 0 && k <= 1).toBe(true);
+      if (prev.elevation < 0 && s.elevation >= 0) {
+        ups++;
+        expect(s.sun.x).toBeLessThan(0); // up on the left
+      }
+      if (prev.elevation >= 0 && s.elevation < 0) {
+        downs++;
+        expect(s.sun.x).toBeGreaterThan(0); // down on the right
+      }
+      prev = s;
+    }
+    expect([ups, downs]).toEqual([1, 1]);
+  });
+
+  it('VEN-07 the beach has sea, drifting clouds, yuccas (no blob bushes) and rare whales of both kinds', () => {
+    const scene = new THREE.Scene();
+    const v = loadVenue(scene, 'tropical', null, fakeNatureAssets());
+    const names: string[] = [];
+    v.group.traverse((o) => names.push(o.name));
+    for (const n of ['sky', 'sea', 'clouds', 'whales']) expect(names).toContain(n);
+    expect(names.filter((n) => n === 'yucca').length).toBeGreaterThan(10);
+    expect(names.some((n) => n.startsWith('Bush'))).toBe(false);
+
+    const island = buildIsland(new THREE.Scene());
+    const before = island.state();
+    // Coming back from a pause, the sky carries on from where it was.
+    island.update(5);
+    island.update(5000);
+    expect(island.state().phase).toBeCloseTo(before.phase, 2);
+    let whales = 0;
+    const kinds = new Set<string>();
+    let t = 5000;
+    let last: string | null = null;
+    for (let i = 0; i < 1200 * 20; i++) {
+      island.update((t += 0.05));
+      const w = island.state().whale;
+      if (w && !last) {
+        whales++;
+        kinds.add(w);
+      }
+      last = w;
+    }
+    // Twenty minutes: a whale every minute or two.
+    expect(whales).toBeGreaterThanOrEqual(8);
+    expect(whales).toBeLessThanOrEqual(20);
+    expect([...kinds].sort()).toEqual(['breach', 'fluke']);
+    expect(island.state().clouds).toBeGreaterThan(1);
+    expect(DAY_LENGTH).toBeGreaterThanOrEqual(180); // slowly
+  });
+
+  it('VEN-09 the gym crowd cheers when asked, then settles', () => {
+    const v = loadVenue(new THREE.Scene(), 'gym', null);
+    const cheer = crowdMotion.crowdCheer;
+    let t = 0;
+    const run = (s: number) => {
+      for (let i = 0; i < s * 60; i++) v.update((t += 1 / 60));
+    };
+    run(1);
+    expect(cheer.value).toBe(0);
+    v.cheer!();
+    run(1);
+    expect(cheer.value).toBe(1);
+    run(5);
+    expect(cheer.value).toBe(0);
+    expect(loadVenue(new THREE.Scene(), 'tropical', null).cheer).toBeUndefined();
   });
 
   it('VEN-02 switching venues removes the old one', () => {

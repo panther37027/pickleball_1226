@@ -13,7 +13,15 @@ import { COURT, HALF_LENGTH } from '../sim/court';
 import type { Surface } from '../audio/sfx';
 import type { GameAssets } from './assets';
 import { buildCourt } from './court';
-import { HAIRSTYLES, MODEL_HAIR_COLORS, bakeFigure, isCrowdMaterial } from './modelCharacter';
+import { type IslandScene, buildIsland, isYuccaMaterial, yucca } from './island';
+import {
+  CROWD_ATTRIBUTES,
+  HAIRSTYLES,
+  MODEL_HAIR_COLORS,
+  bakeFigure,
+  crowdMotion,
+  isCrowdMaterial,
+} from './modelCharacter';
 
 export type VenueId = 'gym' | 'tropical';
 export type Ambience = 'gym' | 'tropical';
@@ -25,8 +33,15 @@ export interface VenueHandle {
   /** The ball sound on this floor. */
   surface: Surface;
   ambience: Ambience;
-  /** Animate anything that moves (waves, flags). t = seconds. */
-  update(t: number): void;
+  /**
+   * Animate anything that moves (sea, sky, crowd). t = seconds; `heading` is the way the camera
+   * looks (radians, 0 = -z), so rare sights happen where they can be seen.
+   */
+  update(t: number, heading?: number): void;
+  /** The spectators cheer, if there are any. */
+  cheer?(): void;
+  /** The beach's sky, sea and whales. */
+  island?: IslandScene;
   /** Show the score on the venue's scoreboard, if it has one. Cheap to call every frame. */
   setScore?(teams: readonly ScoreboardTeam[]): void;
 }
@@ -118,6 +133,9 @@ function canvasTexture(
 }
 
 // ---------------------------------------------------------------- Gymnasium
+
+/** How long the crowd keeps its arms up after a long rally, seconds. */
+const CHEER_TIME = 2.6;
 
 /** Half width, half length, wall height and roof height of the gym (metres). */
 const GYM = { W: 13, L: 17, EAVE: 7, RIDGE: 10.8 } as const;
@@ -512,14 +530,21 @@ function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueHandle {
         };
         const clip = rand() < 0.5 ? 'Sitting_Idle_Loop' : 'Sitting_Talking_Loop';
         const turn = (rand() - 0.5) * 0.5;
-        for (const m of bakeFigure(assets, look, clip, rand() * 3, (pelvis) => {
-          // Face the court (+x); pelvis just above the seat, near its edge so the legs hang free.
-          const rot = new THREE.Matrix4().makeRotationY(Math.PI / 2 + turn);
-          const p = pelvis.clone().applyMatrix4(rot);
-          return new THREE.Matrix4()
-            .makeTranslation(x - p.x + 0.28, y + 0.14 - p.y, z - p.z)
-            .multiply(rot);
-        }))
+        for (const m of bakeFigure(
+          assets,
+          look,
+          clip,
+          rand() * 3,
+          (pelvis) => {
+            // Face the court (+x); pelvis just above the seat, near its edge so the legs hang free.
+            const rot = new THREE.Matrix4().makeRotationY(Math.PI / 2 + turn);
+            const p = pelvis.clone().applyMatrix4(rot);
+            return new THREE.Matrix4()
+              .makeTranslation(x - p.x + 0.28, y + 0.14 - p.y, z - p.z)
+              .multiply(rot);
+          },
+          ((r * 9 + i) * 0.618) % 1,
+        ))
           group.add(m);
         continue;
       }
@@ -533,6 +558,10 @@ function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueHandle {
     }
   }
 
+  let last: number | null = null;
+  let cheerFor = 0;
+  crowdMotion.crowdCheer.value = 0;
+
   scene.add(group);
   return {
     id: 'gym',
@@ -540,7 +569,19 @@ function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueHandle {
     group,
     surface: 'wood',
     ambience: 'gym',
-    update: () => {},
+    update: (t) => {
+      const dt = last === null ? 0 : Math.min(0.1, Math.max(0, t - last));
+      last = t;
+      crowdMotion.crowdTime.value += dt;
+      cheerFor = Math.max(0, cheerFor - dt);
+      // Up quickly, down slowly.
+      const want = cheerFor > 0 ? 1 : 0;
+      const c = crowdMotion.crowdCheer;
+      c.value += Math.min(Math.max(want - c.value, -dt / 0.9), dt / 0.35);
+    },
+    cheer: () => {
+      cheerFor = CHEER_TIME;
+    },
     setScore: board.set,
   };
 }
@@ -590,59 +631,10 @@ function palm(x: number, z: number, height: number, lean: number, angle: number)
 }
 
 function buildTropical(scene: THREE.Scene, assets: GameAssets | null): VenueHandle {
-  const group = new THREE.Group();
-  scene.background = new THREE.Color(0xf6c9a0);
-  scene.fog = new THREE.Fog(0xf6c9a0, 70, 190);
-
-  // Sunset sky dome: deep blue overhead fading to peach at the horizon.
-  const sky = new THREE.Mesh(
-    new THREE.SphereGeometry(200, 24, 12),
-    new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      fog: false,
-      uniforms: {
-        top: { value: new THREE.Color(0x2b4c8c) },
-        mid: { value: new THREE.Color(0xf08a5d) },
-        bottom: { value: new THREE.Color(0xfbd38d) },
-      },
-      vertexShader:
-        'varying vec3 vPos; void main(){ vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader:
-        'uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; varying vec3 vPos;' +
-        'void main(){ float h = normalize(vPos).y; vec3 c = h > 0.08 ? mix(mid, top, smoothstep(0.08, 0.6, h)) : mix(bottom, mid, smoothstep(-0.05, 0.08, h));' +
-        ' gl_FragColor = vec4(c, 1.0); }',
-    }),
-  );
-  sky.renderOrder = -1;
-  sky.userData.dynamic = true;
-  group.add(sky);
-  const sunDisc = new THREE.Mesh(
-    new THREE.CircleGeometry(9, 32),
-    new THREE.MeshBasicMaterial({ color: 0xffe2a0, fog: false }),
-  );
-  sunDisc.position.set(-35, 14, -170);
-  sunDisc.lookAt(0, 0, 0);
-  group.add(sunDisc);
-
-  group.add(new THREE.HemisphereLight(0xffe2c2, 0x6b5b3a, 1.35));
-  group.add(sunLight(0xffbe7a, 2.3, [-10, 9, -26]));
-
-  // Sand, a green apron and a blue court.
-  group.add(ground(400, std(0xe9d6a6, { flatShading: false, roughness: 1 })));
+  // Sky, sun, clouds, sea, sand and whales (see island.ts).
+  const island = buildIsland(scene);
+  const group = island.group;
   group.add(buildCourt({ surface: 0x2a6fb5, kitchen: 0x3f8fd0, apron: 0x3f8f5a }));
-
-  // The sea beyond the far baseline, gently moving.
-  const seaGeo = new THREE.PlaneGeometry(400, 140, 80, 28);
-  seaGeo.rotateX(-Math.PI / 2);
-  const sea = new THREE.Mesh(
-    seaGeo,
-    std(0x1d8fa3, { roughness: 0.25, metalness: 0.1, flatShading: true }),
-  );
-  sea.position.set(0, -0.15, -HALF_LENGTH - 30 - 70);
-  sea.userData.dynamic = true; // animated: keep separate
-  group.add(sea);
-  const seaBase = Float32Array.from(seaGeo.attributes.position!.array as ArrayLike<number>);
 
   // Palms around the court, clear of every camera's view of the court.
   const PALMS = [
@@ -683,12 +675,10 @@ function buildTropical(scene: THREE.Scene, assets: GameAssets | null): VenueHand
     PALMS.forEach(([x, z, h, , a], i) => {
       put(`PalmTree_${(i % 4) + 1}`, x, z, h + 1, 1, a);
       // A few plants around each trunk.
-      for (let k = 0; k < 3; k++) {
+      for (let k = 0; k < 2; k++) {
         const ang = rand() * Math.PI * 2;
         const d = 1 + rand() * 1.2;
-        const kind = ['Bush_1', 'Bush_2', 'Plant_1', 'Plant_2', 'Plant_3', 'Flowers', 'Grass'][
-          Math.floor(rand() * 7)
-        ]!;
+        const kind = ['Plant_1', 'Plant_2', 'Plant_3', 'Flowers', 'Grass'][Math.floor(rand() * 5)]!;
         put(kind, x + Math.cos(ang) * d, z + Math.sin(ang) * d, null, 1 + rand() * 0.6, rand() * 6);
       }
     });
@@ -696,8 +686,8 @@ function buildTropical(scene: THREE.Scene, assets: GameAssets | null): VenueHand
     for (let i = 0; i < 8; i++) {
       put(
         `Rock_${(i % 4) + 1}`,
-        -22 + i * 6 + rand() * 2,
-        -26 - rand() * 3,
+        -14 + i * 4 + rand() * 2,
+        -21 - rand() * 2.5,
         null,
         1.5 + rand() * 1.5,
         rand() * 6,
@@ -705,6 +695,30 @@ function buildTropical(scene: THREE.Scene, assets: GameAssets | null): VenueHand
     }
   } else {
     for (const [x, z, h, lean, a] of PALMS) group.add(palm(x, z, h, lean, a));
+  }
+
+  // Yucca bushes: by the palms, and dotted about the sand.
+  let yuccaSeed = 311;
+  const pick = () => ((yuccaSeed = (yuccaSeed * 16807) % 2147483647) - 1) / 2147483646;
+  const YUCCAS: [number, number][] = [
+    ...PALMS.map(([x, z], i): [number, number] => [x + (i % 2 ? 1.5 : -1.4), z + (i % 3) - 1.2]),
+    [-7.6, -9.5],
+    [-8.4, 2.5],
+    [-7.8, 10.5],
+    [7.6, -11.5],
+    [9.5, -6.5],
+    [10.5, 9.5],
+    [-3.5, -16.5],
+    [3.8, -17.5],
+    [-17, 1],
+    [-18, 9],
+    [15.5, -4],
+  ];
+  for (const [x, z] of YUCCAS) {
+    const y = yucca(pick, 1.1 + pick() * 0.7);
+    y.position.set(x, 0, z);
+    y.rotation.y = pick() * 6;
+    group.add(y);
   }
 
   // A tiki bar and two beach umbrellas.
@@ -746,17 +760,8 @@ function buildTropical(scene: THREE.Scene, assets: GameAssets | null): VenueHand
     group,
     surface: 'court',
     ambience: 'tropical',
-    update: (t: number) => {
-      const pos = seaGeo.attributes.position!;
-      const arr = pos.array as Float32Array;
-      for (let i = 0; i < arr.length; i += 3) {
-        const x = seaBase[i]!;
-        const z = seaBase[i + 2]!;
-        arr[i + 1] = Math.sin(x * 0.08 + t * 0.9) * 0.25 + Math.cos(z * 0.12 + t * 0.7) * 0.2;
-      }
-      pos.needsUpdate = true;
-      seaGeo.computeVertexNormals();
-    },
+    update: island.update,
+    island,
   };
 }
 
@@ -803,7 +808,8 @@ export function mergeStatic(group: THREE.Group): void {
     }
     g.applyMatrix4(m.matrixWorld);
     for (const name of Object.keys(g.attributes))
-      if (!['position', 'normal', 'uv', 'color'].includes(name)) g.deleteAttribute(name);
+      if (!['position', 'normal', 'uv', 'color', ...CROWD_ATTRIBUTES].includes(name))
+        g.deleteAttribute(name);
     // Every geometry in a merge needs the same attributes: models without UVs get blank ones.
     if (!g.attributes.uv)
       g.setAttribute(
@@ -850,7 +856,7 @@ export function loadVenue(
       const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
       for (const mat of mats) {
         if ([...materialCache.values()].includes(mat as THREE.MeshStandardMaterial)) continue; // shared, reused
-        if (isCrowdMaterial(mat) || mat.userData.fromAssets) continue; // shared with loaded models
+        if (isCrowdMaterial(mat) || isYuccaMaterial(mat) || mat.userData.fromAssets) continue; // shared with loaded models
         (mat as THREE.MeshStandardMaterial).map?.dispose();
         mat.dispose();
       }

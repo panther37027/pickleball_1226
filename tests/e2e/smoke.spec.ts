@@ -38,17 +38,23 @@ test('E2E-01 loads with no console errors or 404s', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('E2E-02 opens on the title screen without rendering, then renders once a match starts', async ({
+test('E2E-02 the title screen circles the court; menus stop rendering; a match starts it again', async ({
   page,
 }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('./');
   await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
-  // When the models arrive the title's still frame is redrawn once; measure after that.
   await page.waitForFunction(() => window.__pickleball!.assets().state !== 'loading');
+  const from = await page.evaluate(() => window.__pickleball!.camera().pos);
+  await page.waitForFunction((p) => {
+    const c = window.__pickleball!.camera().pos;
+    return Math.hypot(c.x - p.x, c.z - p.z) > 0.15;
+  }, from);
+  // Any other screen holds the view still, to save power.
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
   const idle = await page.evaluate(() => window.__pickleball!.frames());
   await page.waitForTimeout(400);
-  expect(await page.evaluate(() => window.__pickleball!.frames())).toBe(idle); // saves power
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  expect(await page.evaluate(() => window.__pickleball!.frames())).toBe(idle);
   await page.getByRole('button', { name: 'Start match' }).click();
   await letsPlay(page);
   await page.waitForFunction((n) => window.__pickleball!.frames() > n + 10, idle);
@@ -430,4 +436,39 @@ test('E2E-20 the server steps sideways holding the ball, then one key drops and 
   await page.waitForFunction(() => window.__pickleball!.state().dropped);
   await page.waitForFunction(() => window.__pickleball!.state().phase === 'inPlay');
   expect((await look()).message).toContain('Deep serve');
+});
+
+test('E2E-21 with reduced motion the title screen stays still', async ({ page }) => {
+  await page.goto('./');
+  await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
+  await page.waitForFunction(() => window.__pickleball!.assets().state !== 'loading');
+  const idle = await page.evaluate(() => window.__pickleball!.frames());
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => window.__pickleball!.frames())).toBe(idle);
+});
+
+test('E2E-22 scenery runs without errors: the gym crowd cheers, whales show, the sun moves', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push(msg.text());
+  });
+  page.on('pageerror', (err) => errors.push(err.message));
+  await startMatch(page);
+  await page.waitForFunction(() => window.__pickleball!.assets().state === 'loaded');
+  await page.evaluate(() => window.__pickleball!.scenery('cheer'));
+  await page.waitForFunction(() => window.__pickleball!.venue().cheer > 0.2);
+  await startMatch(page, async (p) => {
+    await p.getByLabel('Venue').selectOption('tropical');
+  });
+  await page.evaluate(() => {
+    window.__pickleball!.scenery('breach');
+    window.__pickleball!.scenery(0.75);
+  });
+  await page.waitForFunction(() => {
+    const i = window.__pickleball!.venue().island!;
+    return i.whale === 'breach' && i.phase > 0.75;
+  });
+  expect(errors).toEqual([]);
 });

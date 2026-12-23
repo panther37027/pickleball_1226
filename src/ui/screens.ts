@@ -61,6 +61,8 @@ export type ScreenId =
   'title' | 'setup' | 'ready' | 'pause' | 'results' | 'options' | 'keytest' | 'help';
 
 export interface MenuCallbacks {
+  /** A screen opened or the menus closed (the title screen's background moves). */
+  screenChanged: () => void;
   start(choices: SetupChoices): void;
   resume(): void;
   restart(): void;
@@ -142,12 +144,14 @@ export class Menus {
     if (push && this.current && this.current !== screen) this.history.push(this.current);
     this.current = screen;
     this.root.hidden = false;
+    this.root.dataset.screen = screen;
     this.root.replaceChildren(this.build(screen));
     document.body.classList.add('menu-open');
     const first =
       this.root.querySelector<HTMLElement>('[data-autofocus]') ??
       this.root.querySelector<HTMLElement>('button, select, input');
     first?.focus();
+    this.cb.screenChanged();
   }
 
   hide(): void {
@@ -156,6 +160,7 @@ export class Menus {
     this.root.hidden = true;
     this.root.replaceChildren();
     document.body.classList.remove('menu-open');
+    this.cb.screenChanged();
   }
 
   /** Esc / gamepad B. Returns false when there's nowhere to go back to. */

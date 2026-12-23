@@ -3,7 +3,7 @@
 //
 // - relative asset paths (base "./") so it works at any URL
 // - development mode, so the Tuning panel is included
-// - starts paused (VITE_START_PAUSED=1) so an idle preview uses no power
+// - opens on the title screen (its moving view is the only thing drawn until a match starts)
 // - HUD shows the branch and commit (VITE_BUILD_LABEL)
 //
 // Usage: npm run preview:page
@@ -31,7 +31,6 @@ const label = `preview · ${branch} @ ${sha}${dirty}`;
 const outDir = resolve('.preview');
 rmSync(outDir, { recursive: true, force: true });
 
-process.env.VITE_START_PAUSED = '1';
 process.env.VITE_BUILD_LABEL = label;
 await build({
   mode: 'development',

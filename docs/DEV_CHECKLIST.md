@@ -215,7 +215,11 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 - [x] Before the serve the server and the receiver move left and right (people and CPUs)
 - [x] Gym restyled after photos of the Hillside gym: wood walls, pitched timber roof, end and side windows, green air ducts, wall pads, doors, side hoops, bell lamps; floor and court unchanged
 - [x] A live scoreboard ("Hillside Gymnasium") under the windows at each end, in place of the hoops and the banner
-- [x] Tests: GAME-11..12, CHR-08, VEN-05, E2E-20
+- [x] Fixed: the server's (and receiver's) torso spun round while stepping side to side
+- [x] Title screen: the camera slowly circles the court (still with Reduce motion; other menus don't render)
+- [x] Gym crowd: small hand and head movements, and a cheer with the applause after long rallies
+- [x] Beach: sea all round the island, drifting clouds, a sun that rises and sets over four minutes, rare whales (breach or tail), yuccas in place of the round bushes
+- [x] Tests: GAME-11..12, CHR-08..09, RND-05, VEN-05..09, E2E-20..22
 - [ ] Hands-on: serve feel, and the gym from every camera
 
 ---

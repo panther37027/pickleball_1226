@@ -9,6 +9,9 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4173/pickleball_1226/',
     trace: 'on-first-retry',
+    // Keeps the title screen's moving view still: it slows every test down in software rendering.
+    // E2E-02 turns it back on.
+    contextOptions: { reducedMotion: 'reduce' },
     // Optional: point at an existing Chrome instead of Playwright's bundled browser.
     launchOptions: process.env.PW_CHROME_PATH ? { executablePath: process.env.PW_CHROME_PATH } : {},
   },

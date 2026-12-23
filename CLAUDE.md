@@ -41,7 +41,7 @@ In a cloud session with no Playwright browser download, run e2e with an existing
 Dan reviews changes on a claude.ai preview page instead of running the build himself.
 Every time code changes on a branch (each push, or each round of fixes he asks for):
 
-1. `npm run preview:page` — builds `.preview/` (relative paths, Tuning panel, **starts paused**,
+1. `npm run preview:page` — builds `.preview/` (relative paths, Tuning panel, opens on the title screen,
    HUD shows branch @ commit). Run it after committing, so the label has no `+changes`.
 2. Update the **same** artifact so the link never changes:
    slug `c431dfd5-c859-4d10-821b-cd064830edd9`
@@ -52,6 +52,7 @@ Every time code changes on a branch (each push, or each round of fixes he asks f
    Use a version label like `phase-2 @ 047f07b`.
 3. Open it for Dan (`open_artifact`) and tell him what changed and what to look for.
 
-The game must open without rendering (it opens on the title screen over a still frame) and stop
-rendering whenever it's paused or in a menu: that's how the preview saves power.
+The game opens on the title screen, whose background slowly circles the court at 30 fps (still with
+Reduce motion). It must stop rendering whenever it's paused, in any other menu, or in a hidden tab:
+that's how the preview saves power.
 If the artifact tools aren't available in a session, say so and give Dan the `npm run dev` steps instead.

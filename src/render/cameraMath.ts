@@ -62,6 +62,19 @@ export function cameraTarget(mode: CameraMode, inputs: CameraInputs): CameraPose
   }
 }
 
+/** Seconds for the title screen's camera to go once round the court. */
+export const ORBIT_TIME = 100;
+
+/** The title screen: a slow circuit of the court, inside the gym's walls and clear of the palms. */
+export function orbitPose(t: number): CameraPose {
+  const a = (t / ORBIT_TIME) * Math.PI * 2 + 0.5;
+  return {
+    pos: { x: Math.sin(a) * 8, y: 4.9 + 0.5 * Math.sin(a * 2), z: Math.cos(a) * 14 },
+    look: { x: 0, y: 1, z: 0 },
+    fov: 55,
+  };
+}
+
 /**
  * Frame-rate independent exponential smoothing: moves `current` toward `target`
  * so that two half-steps land exactly where one full step does.

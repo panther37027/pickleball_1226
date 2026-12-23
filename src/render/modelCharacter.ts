@@ -335,6 +335,8 @@ export class ModelCharacter implements PlayerView {
   /** Which reaction: see CelebrateStyle. */
   private celebrateStyle = 0;
   private hipYaw = 0;
+  /** Each bone as the clips left it, before the turns and aiming done in code. */
+  private clipPose = new Map<THREE.Bone, THREE.Quaternion>();
   private serve: ServePose | null = null;
 
   constructor(assets: GameAssets, fig: Figure) {
@@ -342,6 +344,7 @@ export class ModelCharacter implements PlayerView {
     fig.model.rotation.y = FACE_FIX;
     this.root.add(fig.model);
     this.bone = (n) => fig.bones.get(n);
+    for (const b of fig.bones.values()) this.clipPose.set(b, b.quaternion.clone());
     this.mixer = new THREE.AnimationMixer(fig.model);
     for (const name of [
       'Idle_Loop',
@@ -412,6 +415,15 @@ export class ModelCharacter implements PlayerView {
   /** Player-frame direction → world direction. */
   private dirWorld([x, y, z]: Dir): THREE.Vector3 {
     return new THREE.Vector3(x, y, -z).applyQuaternion(this.root.quaternion);
+  }
+
+  /** How far the shoulders are turned from the way the player faces (radians, + = to the left). */
+  private chestYaw(): number {
+    const l = this.bone('upperarm_l')?.getWorldPosition(_a);
+    const r = this.bone('upperarm_r')?.getWorldPosition(_b);
+    if (!l || !r) return 0;
+    const across = r.sub(l).applyQuaternion(_q.copy(this.root.quaternion).invert());
+    return Math.atan2(-across.z, across.x);
   }
 
   /** Bend the left arm so the hand is just above a point (holding the ball from the top). */
@@ -519,7 +531,11 @@ export class ModelCharacter implements PlayerView {
     if (jog) jog.timeScale = (backwards ? -1 : 1) * clamp(speed / JOG_SPEED, 0.55, 1.4);
     const spr = this.actions.get('Sprint_Loop');
     if (spr) spr.timeScale = clamp(speed / SPRINT_SPEED, 0.7, 1.3);
+    // Undo last frame's turns first: the mixer only writes a bone when its clip value changes, so
+    // on a bone the clip holds still the turns below would pile up (a slowly spinning torso).
+    for (const [b, q] of this.clipPose) b.quaternion.copy(q);
     this.mixer.update(dt);
+    for (const [b, q] of this.clipPose) q.copy(b.quaternion);
     this.fig.model.updateMatrixWorld(true);
 
     // --- Shuffle: hips turn toward the direction of travel, chest stays on the ball ---
@@ -530,6 +546,10 @@ export class ModelCharacter implements PlayerView {
     turnBone(this.bone('pelvis'), UP, this.hipYaw);
     turnBone(this.bone('spine_01'), UP, -this.hipYaw * 0.6);
     turnBone(this.bone('spine_02'), UP, -this.hipYaw * 0.4);
+    // The jog swings the shoulders from side to side: steady them while stepping sideways, and
+    // more so with a ball held out to serve.
+    const steady = moving * (this.serve ? 0.85 : speed > 0.1 ? 0.6 * Math.abs(side / speed) : 0);
+    if (steady > 0) turnBone(this.bone('spine_03'), UP, -this.chestYaw() * steady);
 
     // --- Losing a point: a slump, a shake of the head, or a look up at the sky ---
     if (!this.celebrateWin && c >= 0 && c <= 1) {
@@ -606,12 +626,57 @@ export class ModelCharacter implements PlayerView {
 
 // ------------------------------------------------------------------ crowd
 
+/** Drives every spectator at once: seconds, and how hard they're cheering (0..1). */
+export const crowdMotion = { crowdTime: { value: 0 }, crowdCheer: { value: 0 } };
+/** Per-vertex movement baked with each spectator (see bakeFigure), used by the crowd's shader. */
+export const CROWD_ATTRIBUTES = ['crowdSway', 'crowdHead', 'crowdArms', 'crowdSeed'] as const;
+
+/**
+ * Let a crowd material move its figures on the graphics card: hands shift a little, heads turn
+ * now and then, and arms go up for a cheer, each spectator in their own time. The whole crowd
+ * still draws as a few still meshes, with no skeletons to update.
+ */
+function moveCrowd(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  const paint = m.onBeforeCompile;
+  const key = m.customProgramCacheKey();
+  m.onBeforeCompile = (sh, renderer) => {
+    paint.call(m, sh, renderer);
+    Object.assign(sh.uniforms, crowdMotion);
+    sh.vertexShader = sh.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        attribute vec3 crowdSway; attribute vec3 crowdHead; attribute vec3 crowdArms;
+        attribute float crowdSeed;
+        uniform float crowdTime; uniform float crowdCheer;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        {
+          float s = crowdSeed * 6.2832;
+          float t = crowdTime;
+          float up = smoothstep(crowdSeed * 0.35, 0.65 + crowdSeed * 0.35, crowdCheer);
+          float sway = 0.5 + 0.5 * sin(t * (0.7 + 0.5 * crowdSeed) + s);
+          // Glances: mostly still, with a slow turn one way or the other.
+          float g = sin(t * 0.31 + s * 3.0) + sin(t * 0.47 + s * 5.0);
+          float look = sign(g) * smoothstep(0.35, 1.3, abs(g));
+          transformed += crowdSway * sway * (1.0 - up) + crowdHead * look * (1.0 - 0.6 * up);
+          transformed += crowdArms * up * (0.88 + 0.12 * sin(t * 12.0 + s * 4.0));
+          transformed.y += up * 0.07 * abs(sin(t * 7.0 + s));
+        }`,
+      );
+  };
+  m.customProgramCacheKey = () => `crowd:${key}`;
+  return m;
+}
+
 /** Shared materials for baked crowd figures, so all of them merge into a few draw calls. */
 const crowdMaterials = new Map<string, THREE.MeshStandardMaterial>();
 function crowdMaterial(key: string, make: () => THREE.MeshStandardMaterial) {
   let m = crowdMaterials.get(key);
   if (!m) {
-    m = make();
+    m = moveCrowd(make());
     crowdMaterials.set(key, m);
   }
   return m;
@@ -622,7 +687,9 @@ export const isCrowdMaterial = (m: THREE.Material): boolean =>
 
 /**
  * A still figure for the crowd: the light body in one frame of a clip, baked into plain meshes
- * (no skeleton to update each frame). `place` positions it in the world.
+ * (no skeleton to update each frame). `place` positions it in the world. Three more poses are
+ * baked as offsets from the first, for the shader to blend in: hands a moment later in the clip,
+ * head turned, and arms up. `seed` (0..1) gives this one its own timing.
  */
 export function bakeFigure(
   assets: GameAssets,
@@ -630,14 +697,15 @@ export function bakeFigure(
   clipName: string,
   time: number,
   place: (pelvis: THREE.Vector3) => THREE.Matrix4,
+  seed = 0,
 ): THREE.Mesh[] {
   const fig = buildFigure(assets, look, true);
   const clip = assets.clips.get(clipName);
   if (!fig) return [];
+  const mixer = new THREE.AnimationMixer(fig.model);
   if (clip) {
-    const mixer = new THREE.AnimationMixer(fig.model);
     mixer.clipAction(clip).play();
-    mixer.update(time % clip.duration);
+    mixer.setTime(time % clip.duration);
   }
   fig.model.updateMatrixWorld(true);
   const pelvis =
@@ -645,19 +713,61 @@ export function bakeFigure(
   const to = place(pelvis);
   const out: THREE.Mesh[] = [];
   const v = new THREE.Vector3();
-  for (const m of fig.meshes) {
+  /** Every mesh's vertices in the world, as the figure is posed now. */
+  const shoot = (): Float32Array[] => {
+    fig.model.updateMatrixWorld(true);
+    return fig.meshes.map((m) => {
+      const n = m.geometry.attributes.position!.count;
+      const pos = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        m.getVertexPosition(i, v);
+        v.applyMatrix4(m.matrixWorld).applyMatrix4(to);
+        pos.set([v.x, v.y, v.z], i * 3);
+      }
+      return pos;
+    });
+  };
+  const still = shoot();
+  const pose = new Map([...fig.bones.values()].map((b) => [b, b.quaternion.clone()]));
+  const restore = () => {
+    for (const [b, q] of pose) b.quaternion.copy(q);
+    fig.model.updateMatrixWorld(true);
+  };
+  if (clip) mixer.setTime((time + 0.8) % clip.duration);
+  const swayed = shoot();
+  restore();
+  turnBone(fig.bones.get('Head'), UP, 0.5);
+  const turned = shoot();
+  restore();
+  for (const s of ['l', 'r']) {
+    const ua = fig.bones.get(`upperarm_${s}`);
+    const fa = fig.bones.get(`lowerarm_${s}`);
+    const ha = fig.bones.get(`hand_${s}`);
+    if (!ua || !fa || !ha) continue;
+    const outward = Math.sign(ua.getWorldPosition(v).x - pelvis.x) || 1;
+    aimBone(ua, fa, new THREE.Vector3(outward * 0.45, 1, 0.15), 1);
+    aimBone(fa, ha, new THREE.Vector3(outward * 0.1, 1, 0.1), 1);
+  }
+  const cheering = shoot();
+  for (const [k, m] of fig.meshes.entries()) {
     const src = m.geometry;
-    const n = src.attributes.position!.count;
-    const pos = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) {
-      m.getVertexPosition(i, v);
-      v.applyMatrix4(m.matrixWorld).applyMatrix4(to);
-      pos.set([v.x, v.y, v.z], i * 3);
-    }
+    const pos = still[k]!;
+    const offset = (to: Float32Array) =>
+      new THREE.BufferAttribute(
+        to.map((p, i) => p - pos[i]!),
+        3,
+      );
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     if (src.attributes.uv) g.setAttribute('uv', src.attributes.uv);
     if (src.attributes.color) g.setAttribute('color', src.attributes.color);
+    g.setAttribute('crowdSway', offset(swayed[k]!));
+    g.setAttribute('crowdHead', offset(turned[k]!));
+    g.setAttribute('crowdArms', offset(cheering[k]!));
+    g.setAttribute(
+      'crowdSeed',
+      new THREE.BufferAttribute(new Float32Array(pos.length / 3).fill(seed), 1),
+    );
     // Keep triangles facing outward: a mirroring transform reverses their winding.
     const flip = new THREE.Matrix4().multiplyMatrices(to, m.matrixWorld).determinant() < 0;
     if (src.index && flip) {
