@@ -447,18 +447,27 @@ test('E2E-21 with reduced motion the title screen stays still', async ({ page })
   expect(await page.evaluate(() => window.__pickleball!.frames())).toBe(idle);
 });
 
-test('E2E-22 scenery runs without errors: the gym crowd cheers, whales show, the sun moves', async ({
-  page,
-}) => {
+/** Collects console errors and exceptions from a page. */
+function watchErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on('console', (msg) => {
     if (msg.type() === 'error') errors.push(msg.text());
   });
   page.on('pageerror', (err) => errors.push(err.message));
+  return errors;
+}
+
+test('E2E-22 the gym crowd cheers, without errors', async ({ page }) => {
+  const errors = watchErrors(page);
   await startMatch(page);
   await page.waitForFunction(() => window.__pickleball!.assets().state === 'loaded');
   await page.evaluate(() => window.__pickleball!.scenery('cheer'));
   await page.waitForFunction(() => window.__pickleball!.venue().cheer > 0.2);
+  expect(errors).toEqual([]);
+});
+
+test('E2E-23 on the beach whales show and the sun moves, without errors', async ({ page }) => {
+  const errors = watchErrors(page);
   await startMatch(page, async (p) => {
     await p.getByLabel('Venue').selectOption('tropical');
   });

@@ -219,7 +219,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 - [x] Title screen: the camera slowly circles the court (still with Reduce motion; other menus don't render)
 - [x] Gym crowd: small hand and head movements, and a cheer with the applause after long rallies
 - [x] Beach: sea all round the island, drifting clouds, a sun that rises and sets over four minutes, rare whales (breach or tail), yuccas in place of the round bushes
-- [x] Tests: GAME-11..12, CHR-08..09, RND-05, VEN-05..09, E2E-20..22
+- [x] Beach: a few spectators in chairs under umbrellas in place of the tiki hut; fainter shadows
+- [x] Tests: GAME-11..12, CHR-08..09, RND-05, VEN-05..10, E2E-20..23
 - [ ] Hands-on: serve feel, and the gym from every camera
 
 ---

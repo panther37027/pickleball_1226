@@ -328,8 +328,8 @@ function buildClouds(rand: () => number): { group: THREE.Group; tint: (c: THREE.
 
 export type WhaleShow = 'breach' | 'fluke';
 const SHOW_TIME: Record<WhaleShow, number> = { breach: 4.2, fluke: 6.5 };
-/** Rare: seconds between whales. */
-const WHALE_GAP = [55, 130] as const;
+/** Rare: seconds between whales (three to seven minutes). */
+const WHALE_GAP = [180, 420] as const;
 const DROPS = 90;
 
 /** The tail's two lobes, lying in the x–y plane with the root at the origin, tips up. */
@@ -452,7 +452,7 @@ class Whales {
     this.group.add(this.whale, this.tail, this.drops);
     this.whale.visible = this.tail.visible = false;
     this.group.position.set(0, -30, -80);
-    this.next = 25 + rand() * 30;
+    this.next = 90 + rand() * 150;
   }
 
   get showing(): WhaleShow | null {
@@ -659,6 +659,7 @@ export function buildIsland(scene: THREE.Scene): IslandScene {
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.0005;
+  sun.shadow.intensity = 0.45; // soft and faint, so the ball and lines stay easy to follow
   Object.assign(sun.shadow.camera, {
     left: -14,
     right: 14,

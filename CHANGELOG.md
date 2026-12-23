@@ -11,8 +11,9 @@
 - A live scoreboard in the gym, under the windows at each end: HILLSIDE GYMNASIUM, both scores, and a dot by the serving team.
 - The title screen's background slowly circles the court (it stays still with Reduce motion on).
 - The gym crowd shifts its hands and looks around, and cheers with its arms up after rallies of 8 or more hits.
-- The beach has a real ocean on every side with surf along the sand, slowly drifting clouds, and a sun that rises and sets. Now and then a whale breaches or shows its tail.
-- Tests: GAME-11..12, CHR-08..09, RND-05, VEN-05..09, E2E-20..22.
+- The beach has a real ocean on every side with surf along the sand, slowly drifting clouds, and a sun that rises and sets. Once in a while a whale breaches or shows its tail.
+- A few people watch from beach chairs under umbrellas, and cheer long rallies too.
+- Tests: GAME-11..12, CHR-08..09, RND-05, VEN-05..10, E2E-20..23.
 
 ### Fixed
 
@@ -20,7 +21,7 @@
 
 ### Changed
 
-- The beach's round bushes are now yuccas.
+- The beach's round bushes are now yuccas, the tiki hut is gone, and shadows there are fainter.
 - The gym is now Hillside Gymnasium, after photos of the real one: dark wood walls over white, a pitched timber roof with bell lamps, high windows, big green air ducts, blue wall pads and side hoops. The floor, court and lines are unchanged.
 - The end hoops and the orange banner made way for the scoreboard; the bleachers are three rows, closer to the court.
 - The server stands a little further behind the baseline.

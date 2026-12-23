@@ -10,6 +10,7 @@ import {
   bakeFigure,
   buildFigure,
 } from '../../src/render/modelCharacter';
+import { loadVenue } from '../../src/render/venues';
 import { vec } from '../../src/sim/vec';
 
 /** The real character models and animations, loaded from public/assets. */
@@ -117,5 +118,21 @@ describe('character models', () => {
     expect(most('crowdHead', -9, top - 0.5)).toBeLessThan(0.01); // and nothing below the neck
     expect(most('crowdArms', -9, 9, 'y')).toBeGreaterThan(0.6); // hands well up
     expect(g.attributes.crowdSeed!.getX(0)).toBe(0.25);
+  });
+
+  it('VEN-10 a few people sit under the beach umbrellas, feet on the sand', () => {
+    const v = loadVenue(new THREE.Scene(), 'tropical', null, assets);
+    const seeds = new Set<number>();
+    let lowest = Infinity;
+    v.group.traverse((o) => {
+      const g = (o as THREE.Mesh).geometry;
+      const seed = g?.attributes.crowdSeed;
+      if (!seed) return;
+      for (let i = 0; i < seed.count; i++) seeds.add(seed.getX(i));
+      g.computeBoundingBox();
+      lowest = Math.min(lowest, g.boundingBox!.min.y);
+    });
+    expect(seeds.size).toBe(7);
+    expect(Math.abs(lowest)).toBeLessThan(0.12);
   });
 });

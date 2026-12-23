@@ -132,10 +132,85 @@ function canvasTexture(
   return tex;
 }
 
-// ---------------------------------------------------------------- Gymnasium
+// ---------------------------------------------------------------- Spectators
 
-/** How long the crowd keeps its arms up after a long rally, seconds. */
+const CROWD_COLORS = [
+  0xd35400, 0x2980b9, 0x27ae60, 0x8e44ad, 0xc0392b, 0xf1c40f, 0x7f8c8d, 0xecf0f1,
+];
+
+/**
+ * Someone seated: a Quaternius figure baked into a still pose (cheap to draw), or a simple shape
+ * until the models have loaded. `at.y` is the top of the seat; `yaw` 0 faces +z.
+ */
+function spectator(
+  assets: GameAssets | null,
+  rand: () => number,
+  at: { x: number; y: number; z: number; yaw: number },
+  seed: number,
+): THREE.Mesh[] {
+  const pick = <T>(list: readonly T[]): T => list[Math.floor(rand() * list.length)]!;
+  const color = pick(CROWD_COLORS);
+  if (!assets?.bodies) {
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.45, 3, 6), std(color));
+    body.position.set(at.x, at.y + 0.45, at.z);
+    body.castShadow = true;
+    const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.14, 0), std(0xd9a066));
+    head.position.set(at.x, at.y + 0.95, at.z);
+    return [body, head];
+  }
+  const look = {
+    hair: rand() < 0.15 ? null : pick(HAIRSTYLES),
+    body: pick(['male', 'female'] as const),
+    tone: pick(['light', 'dark'] as const),
+    hairColor: pick(MODEL_HAIR_COLORS),
+    shirt: color,
+    shorts: pick([0x23262d, 0x34495e, 0x6b5b45]),
+    shoes: 0xdddddd,
+  };
+  const clip = pick(['Sitting_Idle_Loop', 'Sitting_Talking_Loop']);
+  const turn = at.yaw + (rand() - 0.5) * 0.5;
+  return bakeFigure(
+    assets,
+    look,
+    clip,
+    rand() * 3,
+    (pelvis) => {
+      const rot = new THREE.Matrix4().makeRotationY(turn);
+      const p = pelvis.clone().applyMatrix4(rot);
+      return new THREE.Matrix4()
+        .makeTranslation(at.x - p.x, at.y + 0.14 - p.y, at.z - p.z)
+        .multiply(rot);
+    },
+    seed,
+  );
+}
+
+/** How long spectators keep their arms up after a long rally, seconds. */
 const CHEER_TIME = 2.6;
+
+/** Moves a venue's spectators: small movements all the time, arms up when they cheer. */
+function crowdDriver(): { update: (t: number) => void; cheer: () => void } {
+  let last: number | null = null;
+  let cheerFor = 0;
+  crowdMotion.crowdCheer.value = 0;
+  return {
+    update: (t) => {
+      const dt = last === null ? 0 : Math.min(0.1, Math.max(0, t - last));
+      last = t;
+      crowdMotion.crowdTime.value += dt;
+      cheerFor = Math.max(0, cheerFor - dt);
+      // Up quickly, down slowly.
+      const want = cheerFor > 0 ? 1 : 0;
+      const c = crowdMotion.crowdCheer;
+      c.value += Math.min(Math.max(want - c.value, -dt / 0.9), dt / 0.35);
+    },
+    cheer: () => {
+      cheerFor = CHEER_TIME;
+    },
+  };
+}
+
+// ---------------------------------------------------------------- Gymnasium
 
 /** Half width, half length, wall height and roof height of the gym (metres). */
 const GYM = { W: 13, L: 17, EAVE: 7, RIDGE: 10.8 } as const;
@@ -500,13 +575,9 @@ function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueHandle {
   // Bleachers along the -x wall, with a scattering of spectators.
   const seat = std(0x9a7a52);
   const riser = std(0x4b4f58);
-  const crowdColors = [
-    0xd35400, 0x2980b9, 0x27ae60, 0x8e44ad, 0xc0392b, 0xf1c40f, 0x7f8c8d, 0xecf0f1,
-  ];
   // A small fixed-seed random generator: the crowd looks the same every visit.
   let seed = 1226;
   const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
-  const bodies = assets?.bodies ? (['male', 'female'] as const) : null;
   for (let r = 0; r < 3; r++) {
     const x = -9.7 - r * 1.1;
     const y = 0.45 + r * 0.55;
@@ -515,52 +586,13 @@ function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueHandle {
     for (let i = 0; i < 8; i++) {
       if (rand() < 0.35) continue;
       const z = -9.8 + i * 2.8 + (rand() - 0.5) * 1.2;
-      const color = crowdColors[Math.floor(rand() * crowdColors.length)]!;
-      if (assets && bodies) {
-        // A seated Quaternius figure, baked into a still pose (cheap to draw).
-        const hair = rand() < 0.15 ? null : HAIRSTYLES[Math.floor(rand() * HAIRSTYLES.length)]!;
-        const look = {
-          body: bodies[Math.floor(rand() * 2)]!,
-          tone: rand() < 0.5 ? ('light' as const) : ('dark' as const),
-          hair,
-          hairColor: MODEL_HAIR_COLORS[Math.floor(rand() * MODEL_HAIR_COLORS.length)]!,
-          shirt: color,
-          shorts: [0x23262d, 0x34495e, 0x6b5b45][Math.floor(rand() * 3)]!,
-          shoes: 0xdddddd,
-        };
-        const clip = rand() < 0.5 ? 'Sitting_Idle_Loop' : 'Sitting_Talking_Loop';
-        const turn = (rand() - 0.5) * 0.5;
-        for (const m of bakeFigure(
-          assets,
-          look,
-          clip,
-          rand() * 3,
-          (pelvis) => {
-            // Face the court (+x); pelvis just above the seat, near its edge so the legs hang free.
-            const rot = new THREE.Matrix4().makeRotationY(Math.PI / 2 + turn);
-            const p = pelvis.clone().applyMatrix4(rot);
-            return new THREE.Matrix4()
-              .makeTranslation(x - p.x + 0.28, y + 0.14 - p.y, z - p.z)
-              .multiply(rot);
-          },
-          ((r * 9 + i) * 0.618) % 1,
-        ))
-          group.add(m);
-        continue;
-      }
-      const fan = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.45, 3, 6), std(color));
-      fan.position.set(x + 0.1, y + 0.45, z);
-      fan.castShadow = true;
-      group.add(fan);
-      const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.14, 0), std(0xd9a066));
-      head.position.set(x + 0.1, y + 0.95, z);
-      group.add(head);
+      // Facing the court (+x), near the seat's edge so the legs hang free.
+      const at = { x: x + 0.28, y, z, yaw: Math.PI / 2 };
+      group.add(...spectator(assets, rand, at, ((r * 9 + i) * 0.618) % 1));
     }
   }
 
-  let last: number | null = null;
-  let cheerFor = 0;
-  crowdMotion.crowdCheer.value = 0;
+  const crowd = crowdDriver();
 
   scene.add(group);
   return {
@@ -569,19 +601,8 @@ function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueHandle {
     group,
     surface: 'wood',
     ambience: 'gym',
-    update: (t) => {
-      const dt = last === null ? 0 : Math.min(0.1, Math.max(0, t - last));
-      last = t;
-      crowdMotion.crowdTime.value += dt;
-      cheerFor = Math.max(0, cheerFor - dt);
-      // Up quickly, down slowly.
-      const want = cheerFor > 0 ? 1 : 0;
-      const c = crowdMotion.crowdCheer;
-      c.value += Math.min(Math.max(want - c.value, -dt / 0.9), dt / 0.35);
-    },
-    cheer: () => {
-      cheerFor = CHEER_TIME;
-    },
+    update: crowd.update,
+    cheer: crowd.cheer,
     setScore: board.set,
   };
 }
@@ -629,6 +650,9 @@ function palm(x: number, z: number, height: number, lean: number, angle: number)
   g.rotation.y = angle;
   return g;
 }
+
+/** Height of the beach chairs' seats, metres. */
+const SEAT = 0.42;
 
 function buildTropical(scene: THREE.Scene, assets: GameAssets | null): VenueHandle {
   // Sky, sun, clouds, sea, sand and whales (see island.ts).
@@ -721,37 +745,49 @@ function buildTropical(scene: THREE.Scene, assets: GameAssets | null): VenueHand
     group.add(y);
   }
 
-  // A tiki bar and two beach umbrellas.
-  const wood = std(0x7a5232);
-  const thatch = std(0xc9a25a);
-  const bar = new THREE.Group();
-  bar.add(box(4, 1.1, 1, wood, 0, 0.55, 0));
-  for (const [px, pz] of [
-    [-1.9, -0.4],
-    [1.9, -0.4],
-    [-1.9, 1.8],
-    [1.9, 1.8],
+  // A few people watching from beach chairs under umbrellas.
+  let guestSeed = 90210;
+  const luck = () => ((guestSeed = (guestSeed * 16807) % 2147483647) - 1) / 2147483646;
+  const frame = std(0xf4efe2);
+  const canvas = std(0x2f8f9d);
+  let guest = 0;
+  for (const [x, z, color, seats] of [
+    [-12.6, -7.6, 0xe74c3c, 2],
+    [-12.8, 2, 0xf1c40f, 2],
+    [12.4, -9.8, 0x2a9d8f, 1],
+    [13, 8.5, 0xe9edf0, 2],
   ] as const) {
-    bar.add(box(0.15, 2.6, 0.15, wood, px, 1.3, pz));
-  }
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(3.4, 1.6, 4), thatch);
-  roof.position.set(0, 3.3, 0.7);
-  roof.rotation.y = Math.PI / 4;
-  roof.castShadow = true;
-  bar.add(roof);
-  bar.position.set(-15, 0, -7);
-  bar.rotation.y = Math.PI / 2;
-  group.add(bar);
-  for (const [x, z, color] of [
-    [16, 12, 0xe74c3c],
-    [17, -13, 0xf1c40f],
-  ] as const) {
-    const pole = box(0.06, 2.4, 0.06, std(0xeeeeee), x, 1.2, z);
-    const top = new THREE.Mesh(new THREE.ConeGeometry(1.3, 0.6, 8), std(color));
-    top.position.set(x, 2.5, z);
+    const spot = new THREE.Group();
+    spot.name = 'umbrella';
+    const yaw = Math.atan2(-x, z * -0.6); // toward the court
+    spot.position.set(x, 0, z);
+    spot.rotation.y = yaw;
+    const top = new THREE.Mesh(new THREE.ConeGeometry(1.75, 0.65, 8), std(color));
+    top.position.y = 2.75;
     top.castShadow = true;
-    group.add(pole, top);
+    spot.add(box(0.06, 2.7, 0.06, std(0xeeeeee), 0, 1.35, -0.35), top);
+    for (let i = 0; i < seats; i++) {
+      const across = seats === 1 ? 0.6 : i ? 0.75 : -0.75;
+      // A low chair with a leaning back.
+      spot.add(box(0.6, 0.05, 0.6, canvas, across, SEAT, 0));
+      const back = box(0.6, 0.75, 0.05, canvas, across, SEAT + 0.34, -0.42);
+      back.rotation.x = -0.32;
+      spot.add(back);
+      for (const side of [-0.32, 0.32]) {
+        spot.add(box(0.05, 0.05, 0.75, frame, across + side, SEAT, -0.02));
+        for (const leg of [-0.32, 0.3])
+          spot.add(box(0.05, SEAT, 0.05, frame, across + side, SEAT / 2, leg));
+      }
+      const seat = new THREE.Vector3(across, 0, 0.02).applyAxisAngle(
+        new THREE.Vector3(0, 1, 0),
+        yaw,
+      );
+      const at = { x: x + seat.x, y: SEAT, z: z + seat.z, yaw };
+      group.add(...spectator(assets, luck, at, (guest++ * 0.618) % 1));
+    }
+    group.add(spot);
   }
+  const crowd = crowdDriver();
 
   scene.add(group);
   return {
@@ -760,7 +796,11 @@ function buildTropical(scene: THREE.Scene, assets: GameAssets | null): VenueHand
     group,
     surface: 'court',
     ambience: 'tropical',
-    update: island.update,
+    update: (t, heading) => {
+      island.update(t, heading);
+      crowd.update(t);
+    },
+    cheer: crowd.cheer,
     island,
   };
 }

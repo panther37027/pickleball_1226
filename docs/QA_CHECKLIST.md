@@ -177,9 +177,10 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `PRF-01` Frame-rate overlay: fps, frame time, worst frame and own work per window; a pause is not counted as a slow frame (`tests/unit/perf.test.ts`)
 - `VEN-05` The gym is Hillside Gymnasium, with a scoreboard on the centre line at each end
 - `VEN-06` The beach sun rises from the sea on the left, crosses, sets on the right and comes round again with no jumps
-- `VEN-07` The beach has sea, drifting clouds, yuccas and no blob bushes; whales are rare (every minute or two), both kinds; a pause doesn't move the sky
+- `VEN-07` The beach has sea, drifting clouds, yuccas and no blob bushes; whales are rare (every three to seven minutes), both kinds; four umbrellas; faint shadows; a pause doesn't move the sky
 - `VEN-08` Spectators are baked with small hand and head movements, and arms that go up to cheer (`tests/unit/model.test.ts`)
-- `VEN-09` The gym crowd cheers when asked, then settles
+- `VEN-09` Each venue's spectators cheer when asked, then settle
+- `VEN-10` A few people sit under the beach umbrellas, feet on the sand (`tests/unit/model.test.ts`)
 - `VEN-04` Every file in `public/` has an `ASSETS.md` row (`tests/unit/assets.test.ts`)
 - `AST-01` The asset manifest only names files that exist; `public/assets` stays under 3 MB
 
@@ -218,7 +219,8 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `E2E-19` Players differ in height; Body variety at zero makes them all the same
 - `E2E-20` The server steps sideways holding the ball; one key drops and serves it
 - `E2E-21` With reduced motion the title screen stays still
-- `E2E-22` Scenery runs without errors: the gym crowd cheers, whales show, the sun moves
+- `E2E-22` The gym crowd cheers, without errors
+- `E2E-23` On the beach whales show and the sun moves, without errors
 
 ---
 
@@ -274,7 +276,7 @@ Record build/commit, browser, OS, keyboard model, date, tester.
 - [ ] Between points: CPUs stroll, wait, meet their partner or fetch the ball (walking, not jogging in slow motion); reactions vary (dance, fist pump, arms up; slump, head shake, look up)
 - [ ] Hillside gym: the scoreboard is readable and right from both ends, green ducts, windows and wood walls look like the photos, no rafter shadows on the court
 - [ ] Gym crowd: small hand and head movements, arms up and applause after a rally of 8 or more hits
-- [ ] Beach: sea on every side, slow clouds, sunrise and sunset, court easy to read at night, a whale every minute or two
+- [ ] Beach: sea on every side, slow clouds, sunrise and sunset, court easy to read at night, a whale every three to seven minutes; people under the umbrellas move a little and cheer; shadows are faint
 - [ ] Title screen: the view slowly circles the court and never passes through anything
 - [ ] Gym crowd sits on the bleachers (no one floating or sunk into a seat)
 - [ ] Each venue: lighting, sky, shadows look right; no z-fighting on court lines

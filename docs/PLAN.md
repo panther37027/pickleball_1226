@@ -204,7 +204,7 @@ Score bug (score + server number + whose serve), call text ("Fault – Kitchen")
 - The gym is modelled on photos of the Hillside gym: 26 × 34 m, wood over white walls, a pitched roof. Both ends are alike so the view is the same from either side. Walls are one-sided, so the broadcast camera looks in through the near one.
 - Title screen: the camera circles the court once every 100 s at 30 fps. It's the only menu that renders, and it stops with Reduce motion on or when the tab is hidden.
 - Crowd motion: each spectator is still baked into plain meshes, with three extra poses stored as per-vertex offsets (hands, head, arms up). A small shader blends them, so there are no skeletons to update.
-- Beach (`src/render/island.ts`): the sun's path, sky, light, sea and clouds all follow one 240 s day (40 s of it night, lit brightly enough to play). The sea is one shader that mirrors the sky. Whales appear every 55–130 s, on the side the camera is looking.
+- Beach (`src/render/island.ts`): the sun's path, sky, light, sea and clouds all follow one 240 s day (40 s of it night, lit brightly enough to play). The sea is one shader that mirrors the sky. Whales appear every three to seven minutes, on the side the camera is looking.
 - Scoreboards are one canvas texture, redrawn only when the score or server changes.
 
 ## 7. Controls

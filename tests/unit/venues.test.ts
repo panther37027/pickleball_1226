@@ -98,6 +98,14 @@ describe('venues', () => {
     expect(names.filter((n) => n === 'yucca').length).toBeGreaterThan(10);
     expect(names.some((n) => n.startsWith('Bush'))).toBe(false);
 
+    // People under umbrellas, and faint shadows.
+    expect(names.filter((n) => n === 'umbrella').length).toBe(4);
+    let light: THREE.DirectionalLight | null = null;
+    v.group.traverse((o) => {
+      if ((o as THREE.DirectionalLight).isDirectionalLight) light = o as THREE.DirectionalLight;
+    });
+    expect(light!.shadow.intensity).toBeLessThan(0.6);
+
     const island = buildIsland(new THREE.Scene());
     const before = island.state();
     // Coming back from a pause, the sky carries on from where it was.
@@ -108,8 +116,8 @@ describe('venues', () => {
     const kinds = new Set<string>();
     let t = 5000;
     let last: string | null = null;
-    for (let i = 0; i < 1200 * 20; i++) {
-      island.update((t += 0.05));
+    for (let i = 0; i < 10 * 3600; i++) {
+      island.update((t += 0.1));
       const w = island.state().whale;
       if (w && !last) {
         whales++;
@@ -117,16 +125,16 @@ describe('venues', () => {
       }
       last = w;
     }
-    // Twenty minutes: a whale every minute or two.
+    // An hour: a whale every three to seven minutes.
     expect(whales).toBeGreaterThanOrEqual(8);
-    expect(whales).toBeLessThanOrEqual(20);
+    expect(whales).toBeLessThanOrEqual(19);
     expect([...kinds].sort()).toEqual(['breach', 'fluke']);
     expect(island.state().clouds).toBeGreaterThan(1);
     expect(DAY_LENGTH).toBeGreaterThanOrEqual(180); // slowly
   });
 
-  it('VEN-09 the gym crowd cheers when asked, then settles', () => {
-    const v = loadVenue(new THREE.Scene(), 'gym', null);
+  it.each(IDS)('VEN-09 the %s spectators cheer when asked, then settle', (id) => {
+    const v = loadVenue(new THREE.Scene(), id, null);
     const cheer = crowdMotion.crowdCheer;
     let t = 0;
     const run = (s: number) => {
@@ -139,7 +147,6 @@ describe('venues', () => {
     expect(cheer.value).toBe(1);
     run(5);
     expect(cheer.value).toBe(0);
-    expect(loadVenue(new THREE.Scene(), 'tropical', null).cheer).toBeUndefined();
   });
 
   it('VEN-02 switching venues removes the old one', () => {

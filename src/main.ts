@@ -379,9 +379,9 @@ function playSounds(): void {
           Math.floor(Math.random() * CELEBRATE_STYLES),
         ),
       );
-      if (rallyShots >= LONG_RALLY && venue.cheer) {
-        venue.cheer();
-        sfx.applause();
+      if (rallyShots >= LONG_RALLY) {
+        venue.cheer?.();
+        if (venue.ambience === 'gym') sfx.applause(); // a full crowd's worth
       }
       rallyShots = 0;
     }
