@@ -230,12 +230,14 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 - [x] Location links (`/gym`, `/wailupe`…): a page per name in the Pages build, `?location=` everywhere
 - [x] A random location behind the title screen, also the first choice in Match setup
 - [x] Wailupe Valley (singles): real USGS terrain, lawn court, hoops and chain-link, native Hawaiian bird calls
-- [x] Intel Ronler Acres (singles): blue court between white buildings, maples, volleyball court, scoreboards
+- [x] Intel Jones Farm (singles): blue court between white buildings, maples, volleyball court, scoreboards
 - [x] Singles-only venues: setup keeps venue and format in step
 - [x] Credits screen on the title ("Claude and Dan" and everyone in `ASSETS.md`), and a rule to keep it current
-- [x] Tests: LOC-01..02, SET-11, SND-01, CRD-01, VEN-11..12, E2E-24..27
+- [x] Quiet background sounds for each location: gym and court sounds, ocean waves, Oregon birds
+- [x] Jets over Jones Farm now and then, seen and heard
+- [x] Tests: LOC-01..03, SET-11, SND-01, CRD-01, VEN-11..13, E2E-24..28
 - [ ] Hands-on: listen to the birds; both courts from every camera
-- [ ] Recorded native bird calls in place of the synthesized ones (needs a free-to-use source)
+- [ ] Recorded bird calls in place of the synthesized ones (needs a free-to-use source)
 
 ---
 

@@ -38,7 +38,7 @@ export const SLOT_CHOICES: readonly { value: SlotChoice; label: string }[] = [
   { value: 'cpu-hard', label: 'CPU · Hard' },
 ];
 
-export type VenueId = 'gym' | 'tropical' | 'wailupe' | 'ronler';
+export type VenueId = 'gym' | 'tropical' | 'wailupe' | 'jones-farm';
 export const VENUE_CHOICES: readonly {
   value: VenueId;
   label: string;
@@ -48,7 +48,7 @@ export const VENUE_CHOICES: readonly {
   { value: 'gym', label: 'Hillside Gymnasium' },
   { value: 'tropical', label: 'Tropical resort' },
   { value: 'wailupe', label: 'Wailupe Valley (singles)', singlesOnly: true },
-  { value: 'ronler', label: 'Intel Ronler Acres (singles)', singlesOnly: true },
+  { value: 'jones-farm', label: 'Intel Jones Farm (singles)', singlesOnly: true },
 ];
 
 export const singlesOnly = (venue: VenueId): boolean =>

@@ -24,7 +24,8 @@ import {
   std,
   sunLight,
 } from './venueKit';
-import { buildRonler } from './ronler';
+import type { Jets } from './jets';
+import { buildJonesFarm } from './jonesFarm';
 import { buildWailupe } from './wailupe';
 import { type IslandScene, buildIsland, isYuccaMaterial, yucca } from './island';
 import {
@@ -36,7 +37,7 @@ import {
   isCrowdMaterial,
 } from './modelCharacter';
 
-export type VenueId = 'gym' | 'tropical' | 'wailupe' | 'ronler';
+export type VenueId = 'gym' | 'tropical' | 'wailupe' | 'jones-farm';
 export type Ambience = AmbienceKind;
 
 export interface VenueHandle {
@@ -55,6 +56,8 @@ export interface VenueHandle {
   cheer?(): void;
   /** The beach's sky, sea and whales. */
   island?: IslandScene;
+  /** Planes that fly over now and then. */
+  jets?: Jets;
   /** Show the score on the venue's scoreboard, if it has one. Cheap to call every frame. */
   setScore?(teams: readonly ScoreboardTeam[]): void;
 }
@@ -653,12 +656,12 @@ export const VENUES: Readonly<
     ambience: 'wailupe',
     ...buildWailupe(scene, assets),
   }),
-  ronler: (scene) => ({
-    id: 'ronler',
-    name: 'Intel Ronler Acres',
+  'jones-farm': (scene) => ({
+    id: 'jones-farm',
+    name: 'Intel Jones Farm',
     surface: 'court',
     ambience: 'campus',
-    ...buildRonler(scene),
+    ...buildJonesFarm(scene),
   }),
 };
 

@@ -484,7 +484,7 @@ test('E2E-23 on the beach whales show and the sun moves, without errors', async 
 
 for (const [link, venue] of [
   ['wailupe', 'wailupe'],
-  ['intel', 'ronler'],
+  ['intel', 'jones-farm'],
 ] as const)
   test(`E2E-24 the /${link} link opens there, and a singles match plays without errors`, async ({
     page,
@@ -509,7 +509,7 @@ test('E2E-25 without a link the title is at one of the locations, and setup star
   await page.goto('./');
   await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
   const venue = await page.evaluate(() => window.__pickleball!.venue().id);
-  expect(['gym', 'tropical', 'wailupe', 'ronler']).toContain(venue);
+  expect(['gym', 'tropical', 'wailupe', 'jones-farm']).toContain(venue);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.getByLabel('Venue')).toHaveValue(venue);
 });
@@ -521,7 +521,7 @@ test('E2E-26 picking doubles leaves a singles-only court, and says so', async ({
   await page.getByRole('radio', { name: /Doubles/ }).click();
   await expect(page.getByLabel('Venue')).toHaveValue('gym');
   await expect(page.getByRole('status').filter({ hasText: 'singles only' })).toBeVisible();
-  await page.getByLabel('Venue').selectOption('ronler');
+  await page.getByLabel('Venue').selectOption('jones-farm');
   await expect(page.getByRole('radio', { name: /Singles/ })).toHaveAttribute(
     'aria-checked',
     'true',
@@ -537,4 +537,28 @@ test('E2E-27 the title has a Credits screen with everyone on it', async ({ page 
     await expect(panel).toContainText(name);
   await page.getByRole('button', { name: 'Done' }).click();
   await page.waitForFunction(() => window.__pickleball!.screen() === 'title');
+});
+
+test('E2E-28 the location can change in the middle of a match, which carries on', async ({
+  page,
+}) => {
+  const errors = watchErrors(page);
+  await startMatch(page);
+  const venue = () => page.evaluate(() => window.__pickleball!.venue().id);
+  expect(await venue()).toBe('gym');
+  const before = await page.evaluate(() => window.__pickleball!.state());
+  await page.keyboard.press('BracketLeft');
+  expect(await venue()).toBe('jones-farm');
+  const after = await page.evaluate(() => window.__pickleball!.state());
+  expect([after.phase, after.score, after.server]).toEqual([
+    before.phase,
+    before.score,
+    before.server,
+  ]);
+  expect(await page.evaluate(() => window.__pickleball!.paused())).toBe(false);
+  await page.evaluate(() => window.__pickleball!.scenery('jet'));
+  await page.waitForFunction(() => window.__pickleball!.venue().jet);
+  await page.keyboard.press('BracketRight');
+  expect(await venue()).toBe('gym');
+  expect(errors).toEqual([]);
 });

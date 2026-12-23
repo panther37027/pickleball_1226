@@ -1,9 +1,6 @@
 /**
- * Hawaiian bird calls for the Wailupe court, as notes to play. They're synthesized imitations,
- * shaped after descriptions of each bird's voice; no recordings are used.
- *
- * All four are native, and live or winter on Oʻahu: Wailupe is one of the last valleys with
- * ʻelepaio.
+ * Bird calls for the Wailupe and Jones Farm courts, as notes to play. They're synthesized
+ * imitations, shaped after descriptions of each bird's voice; no recordings are used.
  */
 export interface BirdNote {
   /** Seconds after the call starts. */
@@ -33,6 +30,7 @@ const note = (
   wobble?: readonly [number, number],
 ): BirdNote => ({ at, length, pitch: [a, b, c], loud, ...(wobble ? { wobble } : {}) });
 
+/** All native, and living or wintering on Oʻahu: Wailupe is one of the last valleys with ʻelepaio. */
 export const HAWAIIAN_BIRDS: readonly Bird[] = [
   {
     // Says its own name: a loud, whistled "e-le-PAI-o", up on the third note and down on the last.
@@ -98,6 +96,75 @@ export const HAWAIIAN_BIRDS: readonly Bird[] = [
         note(0, 0.12, 2050 * k, 2000 * k, 2100 * k, 0.7),
         note(0.15, 0.24, 2100 * k, 2700 * k, 3250 * k, 1),
       ];
+    },
+  },
+];
+
+/** Birds you'd hear around Hillsboro, Oregon. */
+export const OREGON_BIRDS: readonly Bird[] = [
+  {
+    // Oregon's state bird: a few slow, flute-like whistles, then a quick bubbling tumble down.
+    name: 'Western meadowlark',
+    call: (rand) => {
+      const k = 0.95 + rand() * 0.1;
+      const out = [
+        note(0, 0.2, 2150 * k, 2200 * k, 2150 * k, 0.8),
+        note(0.26, 0.24, 2700 * k, 2650 * k, 2400 * k, 1),
+        note(0.56, 0.16, 1950 * k, 2000 * k, 1900 * k, 0.8),
+      ];
+      for (let i = 0; i < 6; i++) {
+        const f = (3000 - i * 190 + (i % 2) * 420) * k;
+        out.push(note(0.78 + i * 0.075, 0.06, f, f * 1.08, f * 0.88, 0.85 - i * 0.08));
+      }
+      return out;
+    },
+  },
+  {
+    // Rich phrases that rise and fall: "cheerily, cheer up, cheerily".
+    name: 'American robin',
+    call: (rand) => {
+      const out: BirdNote[] = [];
+      let t = 0;
+      for (let p = 0; p < 3 + Math.floor(rand() * 3); p++) {
+        const f = 2000 + rand() * 700;
+        for (let i = 0; i < 3; i++) {
+          const g = f * (i % 2 ? 1.28 : 0.98);
+          out.push(note(t, 0.11, g, g * 1.12, g * 0.94, 0.75));
+          t += 0.14;
+        }
+        t += 0.2;
+      }
+      return out;
+    },
+  },
+  {
+    // A sweet, high "fee-bee", or the call it's named for: "chick-a-dee-dee-dee".
+    name: 'Black-capped chickadee',
+    call: (rand) => {
+      if (rand() < 0.5)
+        return [note(0, 0.34, 3950, 3930, 3900, 0.8), note(0.42, 0.38, 3420, 3400, 3380, 0.75)];
+      const dees = 2 + Math.floor(rand() * 3);
+      return [
+        note(0, 0.06, 5400, 5000, 4600, 0.6),
+        note(0.08, 0.06, 4700, 4300, 3900, 0.6),
+        ...Array.from({ length: dees }, (_, i) =>
+          note(0.2 + i * 0.17, 0.13, 3300, 3280, 3200, 0.5, [170, 500]),
+        ),
+      ];
+    },
+  },
+  {
+    // Quick clear notes, a buzz, then a jumble.
+    name: 'Song sparrow',
+    call: (rand) => {
+      const f = 3100 + rand() * 500;
+      const out = [0, 0.17, 0.34].map((t) => note(t, 0.09, f, f * 1.05, f, 0.8));
+      out.push(note(0.54, 0.26, f * 1.35, f * 1.35, f * 1.3, 0.45, [75, 380]));
+      for (let i = 0; i < 5; i++) {
+        const g = 2400 + rand() * 2000;
+        out.push(note(0.86 + i * 0.09, 0.06, g, g * 1.1, g * 0.92, 0.6));
+      }
+      return out;
     },
   },
 ];

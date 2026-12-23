@@ -8,10 +8,11 @@
 
 - Two new singles courts:
   - Wailupe Valley, Oʻahu: a neighbourhood court on the lawn between the valley's real ridges, with native Hawaiian bird calls (ʻelepaio, ʻapapane, ʻamakihi and kōlea).
-  - Intel Ronler Acres, Oregon: a blue court between white campus buildings and maples, with a live scoreboard at each end.
-- Links to a location: add `/gym`, `/tropical`, `/wailupe` or `/ronler` to the address (or `?location=gym`).
+  - Intel Jones Farm, Oregon: a blue court between white campus buildings and maples, with a live scoreboard at each end, Oregon bird calls, and now and then a jet from the airport next door.
+- Links to a location: add `/gym`, `/tropical`, `/wailupe` or `/jones-farm` to the address (or `?location=gym`).
 - Credits on the title screen.
-- Tests: LOC-01..02, SET-11, SND-01, CRD-01, VEN-11..12, E2E-24..27.
+- Fuller background sounds, kept quiet: a far-off dribble, rally and whistle in the gym, and waves rolling in at the beach.
+- Tests: LOC-01..03, SET-11, SND-01, CRD-01, VEN-11..13, E2E-24..28.
 
 ### Changed
 

@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { HAWAIIAN_BIRDS } from '../../src/audio/birds';
+import { HAWAIIAN_BIRDS, OREGON_BIRDS } from '../../src/audio/birds';
 import { VENUES } from '../../src/render/venues';
-import { LOCATION_LINKS, locationFromUrl, randomLocation } from '../../src/ui/location';
+import {
+  LOCATION_LINKS,
+  locationFromUrl,
+  nextLocation,
+  randomLocation,
+} from '../../src/ui/location';
 import {
   DEFAULT_SETUP,
   VENUE_CHOICES,
@@ -19,7 +24,7 @@ describe('locations', () => {
     expect(at('/pickleball_1226/gym/')).toBe('gym');
     expect(at('/gym/index.html')).toBe('gym');
     expect(at('/Wailupe')).toBe('wailupe');
-    expect(at('/pickleball_1226/?location=ronler')).toBe('ronler');
+    expect(at('/pickleball_1226/?location=jones-farm')).toBe('jones-farm');
     expect(at('/pickleball_1226/#hawaii')).toBe('tropical');
     expect(at('/gym?location=wailupe')).toBe('wailupe'); // the query wins
     for (const plain of ['/', '/pickleball_1226/', '/pickleball_1226/index.html', '/nowhere'])
@@ -41,10 +46,23 @@ describe('locations', () => {
     expect(Object.keys(VENUES)).toContain(randomLocation(1));
   });
 
-  it('SET-11 Wailupe and Ronler Acres are singles only, and setup keeps the two in step', () => {
+  it('LOC-03 stepping through the locations goes round them all; doubles skips the singles courts', () => {
+    const all = VENUE_CHOICES.map((v) => v.value);
+    const walk = (from: (typeof all)[number], step: 1 | -1, doubles: boolean, n: number) => {
+      const out = [from];
+      for (let i = 0; i < n; i++) out.push(nextLocation(out.at(-1)!, step, doubles));
+      return out;
+    };
+    expect(walk(all[0]!, 1, false, all.length)).toEqual([...all, all[0]]);
+    expect(walk(all[0]!, -1, false, 1)).toEqual([all[0], all.at(-1)]);
+    expect(walk('gym', 1, true, 2)).toEqual(['gym', 'tropical', 'gym']);
+    expect(walk('gym', -1, true, 1)).toEqual(['gym', 'tropical']);
+  });
+
+  it('SET-11 Wailupe and Jones Farm are singles only, and setup keeps the two in step', () => {
     expect(VENUE_CHOICES.filter((v) => v.singlesOnly).map((v) => v.value)).toEqual([
       'wailupe',
-      'ronler',
+      'jones-farm',
     ]);
     const c = { ...DEFAULT_SETUP, slots: [...DEFAULT_SETUP.slots], venue: 'wailupe' as const };
     expect(setupProblems(c)).toEqual([]);
@@ -55,21 +73,27 @@ describe('locations', () => {
     expect(singlesOnly(a.venue)).toBe(false);
     expect(chooseVenue(a, 'tropical')).toBeNull();
     expect(a.format).toBe('doubles');
-    expect(chooseVenue(a, 'ronler')).toMatch(/singles/);
+    expect(chooseVenue(a, 'jones-farm')).toMatch(/singles/);
     expect(a.format).toBe('singles');
     expect(setupProblems(a)).toEqual([]);
   });
 
-  it('SND-01 the Hawaiian birds have playable calls, each with its own shape', () => {
+  it('SND-01 the Hawaiian and Oregon birds have playable calls, each with its own shape', () => {
     expect(HAWAIIAN_BIRDS.map((b) => b.name)).toEqual([
       'Oʻahu ʻelepaio',
       'ʻApapane',
       'Oʻahu ʻamakihi',
       'Kōlea',
     ]);
+    expect(OREGON_BIRDS.map((b) => b.name)).toEqual([
+      'Western meadowlark',
+      'American robin',
+      'Black-capped chickadee',
+      'Song sparrow',
+    ]);
     let r = 0.1;
     const rand = () => (r = (r * 7.13 + 0.37) % 1);
-    for (const bird of HAWAIIAN_BIRDS)
+    for (const bird of [...HAWAIIAN_BIRDS, ...OREGON_BIRDS])
       for (let i = 0; i < 20; i++) {
         const notes = bird.call(rand);
         expect(notes.length).toBeGreaterThan(1);

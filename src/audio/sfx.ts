@@ -3,7 +3,7 @@
  * (public/assets/sfx, see ASSETS.md); everything else, and the paddle until then, is synthesized.
  * The browser only allows audio after a user gesture, so call unlock() from a key or click handler.
  */
-import { HAWAIIAN_BIRDS } from './birds';
+import { type Bird, HAWAIIAN_BIRDS, OREGON_BIRDS } from './birds';
 
 export type Surface = 'court' | 'wood';
 export type AmbienceKind = 'gym' | 'tropical' | 'wailupe' | 'campus';
@@ -161,7 +161,7 @@ export class Sfx {
     this.ambBus.gain.value = this.muted ? 0 : this.ambienceVolume;
     this.reverbSend!.gain.value = kind === 'gym' ? 0.22 : 0;
     // The valley walls send birdsong back a little.
-    this.birdEcho = kind === 'wailupe' ? 0.35 : 0;
+    this.birdEcho = kind === 'wailupe' ? 0.35 : kind === 'campus' ? 0.12 : 0;
     const loop = (filterType: BiquadFilterType, freq: number, q: number, gain: number) => {
       const src = ctx.createBufferSource();
       src.buffer = this.noise;
@@ -199,19 +199,179 @@ export class Sfx {
       const breeze = loop('bandpass', 800, 0.4, 0.01);
       lfo(breeze.gain, 0.11, 0.006);
     } else {
-      const waves = loop('lowpass', 520, 0.6, 0.09);
-      lfo(waves.gain, 0.16, 0.07);
-      loop('highpass', 3500, 0.5, 0.008); // breeze
+      // The sea: a low, steady roar with a slow swell; single waves wash in on top (see wave()).
+      const roar = loop('lowpass', 320, 0.5, 0.11);
+      lfo(roar.gain, 0.09, 0.045);
+      const surf = loop('bandpass', 750, 0.5, 0.024);
+      lfo(surf.gain, 0.14, 0.018);
+      loop('highpass', 3500, 0.5, 0.004); // breeze
     }
-    // Occasional details: sneaker squeaks in the gym, birds at the beach.
-    const detail = () => {
-      if (this.ambKind !== kind) return;
-      if (kind === 'gym') this.squeak();
-      else if (kind === 'wailupe') this.nativeBird();
-      else this.bird();
-      this.ambTimer = window.setTimeout(detail, 2500 + Math.random() * 5000);
+    // Now and then something small: see detail().
+    const later = (wait: number) => {
+      this.ambTimer = window.setTimeout(() => {
+        if (this.ambKind === kind) later(this.detail(kind));
+      }, wait * 1000);
     };
-    this.ambTimer = window.setTimeout(detail, 1500);
+    later(1.5);
+  }
+
+  /** One passing sound for a venue. Returns how long to wait for the next, in seconds. */
+  private detail(kind: AmbienceKind): number {
+    const r = Math.random();
+    switch (kind) {
+      case 'gym':
+        if (r < 0.5) this.squeak();
+        else if (r < 0.72) this.dribble();
+        else if (r < 0.96) this.farRally();
+        else this.whistle();
+        return 3 + Math.random() * 6;
+      case 'tropical':
+        this.wave();
+        if (r < 0.12) this.bird();
+        return 5 + Math.random() * 5;
+      case 'wailupe':
+        this.callBird(HAWAIIAN_BIRDS);
+        return 2.5 + Math.random() * 5;
+      case 'campus':
+        this.callBird(OREGON_BIRDS);
+        return 4 + Math.random() * 7;
+    }
+  }
+
+  /** A sound from somewhere across the gym: quiet, to one side, with plenty of echo. */
+  private far(gain: number): AudioNode | null {
+    const ctx = this.ready();
+    if (!ctx || !this.ambBus) return null;
+    const g = ctx.createGain();
+    g.gain.value = gain;
+    const pan = ctx.createStereoPanner?.();
+    if (pan) {
+      pan.pan.value = Math.random() * 1.6 - 0.8;
+      g.connect(pan).connect(this.ambBus);
+    } else g.connect(this.ambBus);
+    if (this.reverb) {
+      const wet = ctx.createGain();
+      wet.gain.value = 0.5;
+      g.connect(wet).connect(this.reverb);
+    }
+    window.setTimeout(() => g.disconnect(), 7000);
+    return g;
+  }
+
+  /** Someone bouncing a basketball at the other end: a few thumps, quicker as it settles. */
+  private dribble(): void {
+    const to = this.far(0.1);
+    if (!to || !this.ctx) return;
+    const settle = Math.random() < 0.4;
+    let gap = 0.42 + Math.random() * 0.12;
+    let t = 0;
+    for (let i = 0; i < (settle ? 9 : 4 + Math.floor(Math.random() * 4)); i++) {
+      this.tone(this.ctx, to, { freq: 125, endFreq: 72, gain: 0.8, decay: 0.13, delay: t });
+      this.tone(this.ctx, to, { freq: 310, endFreq: 190, gain: 0.25, decay: 0.05, delay: t });
+      t += gap;
+      if (settle) gap *= 0.8;
+    }
+  }
+
+  /** A rally on a court further down: soft pops, back and forth. */
+  private farRally(): void {
+    const to = this.far(0.07);
+    if (!to || !this.ctx) return;
+    let t = 0;
+    for (let i = 0; i < 3 + Math.floor(Math.random() * 5); i++) {
+      const f = 980 + Math.random() * 160;
+      this.tone(this.ctx, to, { freq: f, endFreq: f * 0.6, gain: 0.7, decay: 0.05, delay: t });
+      this.tone(this.ctx, to, { freq: 230, endFreq: 140, gain: 0.3, decay: 0.06, delay: t + 0.38 });
+      t += 0.75 + Math.random() * 0.35;
+    }
+  }
+
+  /** A referee's whistle, a long way off. */
+  private whistle(): void {
+    const to = this.far(0.016);
+    if (!to || !this.ctx) return;
+    for (const f of [2350, 2420])
+      this.tone(this.ctx, to, { freq: f, endFreq: f * 1.02, gain: 0.5, decay: 0.45 });
+  }
+
+  /** Filtered noise that swells and dies away, its brightness following; stops with the venue. */
+  private swell(o: {
+    rise: number;
+    fall: number;
+    gain: number;
+    type: BiquadFilterType;
+    freq: readonly [number, number, number];
+    pan: readonly [number, number];
+  }): void {
+    const ctx = this.ready();
+    if (!ctx || !this.ambBus || !this.noise) return;
+    const t = ctx.currentTime;
+    const end = t + o.rise + o.fall;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    const f = ctx.createBiquadFilter();
+    f.type = o.type;
+    f.Q.value = 0.5;
+    f.frequency.setValueAtTime(o.freq[0], t);
+    f.frequency.exponentialRampToValueAtTime(o.freq[1], t + o.rise);
+    f.frequency.exponentialRampToValueAtTime(o.freq[2], end);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(o.gain, t + o.rise);
+    g.gain.exponentialRampToValueAtTime(0.0001, end);
+    src.connect(f).connect(g);
+    const nodes: AudioNode[] = [src, f, g];
+    const pan = ctx.createStereoPanner?.();
+    if (pan) {
+      pan.pan.setValueAtTime(o.pan[0], t);
+      pan.pan.linearRampToValueAtTime(o.pan[1], end);
+      g.connect(pan).connect(this.ambBus);
+      nodes.push(pan);
+    } else g.connect(this.ambBus);
+    src.start(t);
+    src.stop(end + 0.1);
+    this.ambNodes.push(...nodes);
+    src.onended = () => {
+      this.ambNodes = this.ambNodes.filter((n) => !nodes.includes(n));
+      for (const n of nodes) n.disconnect();
+    };
+  }
+
+  /** One wave: it builds, breaks bright, and hisses back down the sand. */
+  private wave(): void {
+    const side = Math.random() * 1.2 - 0.6;
+    const size = 0.6 + Math.random() * 0.4;
+    this.swell({
+      rise: 1.6 + Math.random(),
+      fall: 3.5 + Math.random() * 1.5,
+      gain: 0.15 * size,
+      type: 'lowpass',
+      freq: [260, 1500, 500],
+      pan: [side, side * 0.5],
+    });
+  }
+
+  /** A jet going over: `direction` 1 = left to right. Started by the venue when one appears. */
+  jet(seconds: number, direction: 1 | -1): void {
+    if (this.ambKind !== 'campus') return;
+    this.swell({
+      rise: seconds * 0.55,
+      fall: seconds * 0.6,
+      gain: 0.2,
+      type: 'lowpass',
+      freq: [240, 900, 180],
+      pan: [-0.7 * direction, 0.8 * direction],
+    });
+    // The whine of the engines, dropping as it goes by.
+    this.swell({
+      rise: seconds * 0.45,
+      fall: seconds * 0.4,
+      gain: 0.016,
+      type: 'bandpass',
+      freq: [2600, 2300, 1500],
+      pan: [-0.7 * direction, 0.6 * direction],
+    });
   }
 
   private stopAmbience(): void {
@@ -247,11 +407,11 @@ export class Sfx {
     o.stop(t + 0.1);
   }
 
-  /** One of Hawaiʻi's native birds, somewhere off to one side (see birds.ts). */
-  private nativeBird(): void {
+  /** One of a place's birds, somewhere off to one side (see birds.ts). */
+  private callBird(birds: readonly Bird[]): void {
     const ctx = this.ready();
     if (!ctx || !this.ambBus) return;
-    let i = Math.floor(Math.random() * (HAWAIIAN_BIRDS.length - 1));
+    let i = Math.floor(Math.random() * (birds.length - 1));
     if (i >= this.lastBird) i++; // never the same bird twice running
     this.lastBird = i;
     const level = 0.018 + Math.random() * 0.03; // near or far
@@ -270,7 +430,7 @@ export class Sfx {
     if (this.reverb) out.connect(echo).connect(this.reverb);
     const start = ctx.currentTime + 0.02;
     let end = start;
-    for (const n of HAWAIIAN_BIRDS[i]!.call(Math.random)) {
+    for (const n of birds[i]!.call(Math.random)) {
       const o = ctx.createOscillator();
       const t = start + n.at;
       const [a, b, c] = n.pitch;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { ORBIT_TIME, cameraTarget, orbitPose } from '../../src/render/cameraMath';
+import { JET_TIME } from '../../src/render/jets';
 import { terrainHeights } from '../../src/render/wailupe';
 import { WAILUPE_TERRAIN } from '../../src/render/wailupeTerrain';
 import type { GameAssets } from '../../src/render/assets';
@@ -51,7 +52,7 @@ describe('venues', () => {
 
   it.each([
     ['gym', 'Hillside Gymnasium'],
-    ['ronler', 'Intel Ronler Acres'],
+    ['jones-farm', 'Intel Jones Farm'],
   ] as const)('VEN-05 %s has a scoreboard at each end, and shows the score', (id, name) => {
     const v = loadVenue(new THREE.Scene(), id, null);
     expect(v.name).toBe(name);
@@ -204,6 +205,43 @@ describe('venues', () => {
         expect(ray.intersectObjects(meshes, false).length, `${id} at step ${i}`).toBe(0);
       });
     }
+  });
+
+  it('VEN-13 jets cross the sky over Jones Farm now and then, and say when they start', () => {
+    const v = loadVenue(new THREE.Scene(), 'jones-farm', null);
+    const jets = v.jets!;
+    const starts: number[] = [];
+    let t = 0;
+    jets.onStart = (seconds, direction) => {
+      expect(seconds).toBe(JET_TIME);
+      expect(Math.abs(direction)).toBe(1);
+      starts.push(t);
+    };
+    const jet = jets.group.children[0]!;
+    let flown = 0;
+    let was = false;
+    for (let i = 0; i < 10 * 1800; i++) {
+      v.update((t += 0.1), 0);
+      expect(jet.visible).toBe(jets.flying);
+      if (jets.flying) {
+        flown += 0.1;
+        expect(jet.position.y).toBeGreaterThan(35); // well over the roofs
+      }
+      if (was && !jets.flying) expect(Math.abs(jet.position.x)).toBeGreaterThan(400); // right across
+      was = jets.flying;
+    }
+    // Half an hour: one every minute and a half to three minutes.
+    expect(starts.length).toBeGreaterThanOrEqual(9);
+    expect(starts.length).toBeLessThanOrEqual(21);
+    expect(flown / starts.length).toBeLessThan(JET_TIME + 1);
+    for (let i = 1; i < starts.length; i++)
+      expect(starts[i]! - starts[i - 1]!).toBeGreaterThan(JET_TIME + 70);
+    // Coming back from a long pause doesn't send a rush of them.
+    const n = starts.length;
+    v.update(t + 5000, 0);
+    v.update(t + 5000.1, 0);
+    expect(starts.length).toBeLessThanOrEqual(n + 1);
+    expect(loadVenue(new THREE.Scene(), 'gym', null).jets).toBeUndefined();
   });
 
   it('VEN-02 switching venues removes the old one', () => {

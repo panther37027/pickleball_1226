@@ -212,7 +212,9 @@ Score bug (score + server number + whose serve), call text ("Fault – Kitchen")
 - Location links: `src/ui/location.ts` reads `?location=`, the end of the path, or the hash. GitHub Pages only serves real files, so the build writes a copy of `index.html` for each name (`vite.config.ts`).
 - Google Maps' 3D models can't be extracted under its terms, so both new courts are modelled by hand from looking at it. Wailupe's mountains are real: heights on 30 rings out to 4.2 km from the USGS 3D Elevation Program, turned 17° so the court looks straight up the valley.
 - Leaves are small cards rather than solid lumps (`src/render/foliage.ts`).
-- Bird calls are synthesized from descriptions (`src/audio/birds.ts`): Oʻahu ʻelepaio, ʻapapane, Oʻahu ʻamakihi and kōlea.
+- Bird calls are synthesized from descriptions (`src/audio/birds.ts`): Oʻahu ʻelepaio, ʻapapane, Oʻahu ʻamakihi and kōlea at Wailupe; western meadowlark, American robin, black-capped chickadee and song sparrow at Jones Farm.
+- Background sound sits around -45 to -55 dB, with paddle hits peaking near -7 dB. It's all generated (`src/audio/sfx.ts`), on the ambience volume.
+- A jet (`src/render/jets.ts`) crosses Jones Farm every 75 to 170 s and tells the sound when it starts.
 - Shared venue parts (materials, scoreboard, hoops, fences) are in `src/render/venueKit.ts`.
 
 ## 7. Controls

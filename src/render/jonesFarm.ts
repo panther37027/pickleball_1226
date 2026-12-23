@@ -1,5 +1,5 @@
 /**
- * Intel Ronler Acres, Hillsboro, Oregon: a blue basketball court tucked between long white
+ * Intel Jones Farm, Hillsboro, Oregon: a blue basketball court tucked between long white
  * buildings, with big maples, a sand volleyball court and a lawn. Modelled by hand after an
  * aerial photo of an Intel campus court; no logos.
  *
@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { buildCourt } from './court';
 import { LEAF, fir, shrub, tree } from './foliage';
 import { fairDay } from './island';
+import { Jets } from './jets';
 import {
   type ScoreboardTeam,
   basketballLines,
@@ -21,10 +22,11 @@ import {
   std,
 } from './venueKit';
 
-export function buildRonler(scene: THREE.Scene): {
+export function buildJonesFarm(scene: THREE.Scene): {
   group: THREE.Group;
-  update: (t: number) => void;
+  update: (t: number, heading?: number) => void;
   setScore: (teams: readonly ScoreboardTeam[]) => void;
+  jets: Jets;
 } {
   let seed = 2501;
   const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
@@ -153,7 +155,7 @@ export function buildRonler(scene: THREE.Scene): {
     group.add(box(w, 3, 6, plant, x, 13.4, -79));
 
   // Scoreboards: on posts beyond the north hoop, and on the south building.
-  const board = scoreboard('INTEL RONLER ACRES');
+  const board = scoreboard('INTEL JONES FARM');
   const black = std(0x1d2224);
   for (const [z, yaw, y] of [
     [-23, 0, 5.7],
@@ -213,9 +215,23 @@ export function buildRonler(scene: THREE.Scene): {
       -36 + i * 12 + rand() * 3,
       -60 + rand() * 6,
     );
-  for (let i = 0; i < 26; i++)
-    put(fir(rand, 22 + rand() * 12), -110 + i * 8.6 + rand() * 4, -98 - rand() * 22);
+  for (let i = 0; i < 26; i++) {
+    // Shorter in the middle, so there's sky for the jets.
+    const x = -110 + i * 8.6 + rand() * 4;
+    put(fir(rand, Math.abs(x) < 45 ? 9 + rand() * 5 : 18 + rand() * 12), x, -98 - rand() * 22);
+  }
+
+  const jets = new Jets(rand);
+  group.add(jets.group);
 
   scene.add(group);
-  return { group, update: day.update, setScore: board.set };
+  return {
+    group,
+    update: (t, heading) => {
+      day.update(t);
+      jets.update(t, heading);
+    },
+    setScore: board.set,
+    jets,
+  };
 }

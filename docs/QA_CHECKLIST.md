@@ -175,7 +175,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `CHR-08` Serving: the free hand holds the ball, then lets go; every pose is finite
 - `CHR-07` Each person in a match gets their own ring colour, unlike any team shirt
 - `PRF-01` Frame-rate overlay: fps, frame time, worst frame and own work per window; a pause is not counted as a slow frame (`tests/unit/perf.test.ts`)
-- `VEN-05` Hillside Gymnasium and Intel Ronler Acres have a scoreboard on the centre line at each end
+- `VEN-05` Hillside Gymnasium and Intel Jones Farm have a scoreboard on the centre line at each end
 - `VEN-06` The beach sun rises from the sea on the left, crosses, sets on the right and comes round again with no jumps
 - `VEN-07` The beach has sea, drifting clouds, yuccas and no blob bushes; whales are rare (every three to seven minutes), both kinds; four umbrellas; faint shadows; a pause doesn't move the sky
 - `VEN-08` Spectators are baked with small hand and head movements, and arms that go up to cheer (`tests/unit/model.test.ts`)
@@ -185,7 +185,8 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `VEN-10` A few people sit under the beach umbrellas, feet on the sand (`tests/unit/model.test.ts`)
 - `VEN-04` Every file in `public/` has an `ASSETS.md` row (`tests/unit/assets.test.ts`)
 - `CRD-01` Everyone in `ASSETS.md` is on the Credits screen, with a licence link and changes for CC BY
-- `SND-01` The Hawaiian birds have playable calls, each with its own shape (`tests/unit/location.test.ts`)
+- `VEN-13` Jets cross the sky over Jones Farm now and then, and say when they start
+- `SND-01` The Hawaiian and Oregon birds have playable calls, each with its own shape (`tests/unit/location.test.ts`)
 - `AST-01` The asset manifest only names files that exist; `public/assets` stays under 3 MB
 
 ### 2.9b Setup and settings — `tests/unit/setup.test.ts`
@@ -199,9 +200,10 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `SET-07` Picking the numpad layout gives Player 2 the numpad keys
 - `SET-08` Saved player looks: valid ones are kept, broken ones fall back
 - `SET-09` Frame rate, body variety and the controls screen settings: saved values kept, broken ones fall back
-- `SET-11` Wailupe and Ronler Acres are singles only; setup keeps venue and format in step (`tests/unit/location.test.ts`)
+- `SET-11` Wailupe and Jones Farm are singles only; setup keeps venue and format in step (`tests/unit/location.test.ts`)
 - `LOC-01` A link opens the game at its location: `/gym`, `?location=gym` or `#gym` (`tests/unit/location.test.ts`)
 - `LOC-02` Without a link the location is random, each as likely as the others
+- `LOC-03` Stepping through the locations goes round them all; doubles skips the singles courts
 - `SET-10` Teams are red/yellow and blue/green, every position named
 
 ### 2.10 End-to-end — `tests/e2e/smoke.spec.ts`
@@ -231,6 +233,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `E2E-24` The `/wailupe` and `/intel` links open there, and a singles match plays without errors
 - `E2E-25` Without a link the title is at one of the locations, and setup starts with it
 - `E2E-26` Picking doubles leaves a singles-only court, and says so
+- `E2E-28` The location can change in the middle of a match, which carries on
 - `E2E-27` The title has a Credits screen with everyone on it
 
 ---
@@ -289,7 +292,8 @@ Record build/commit, browser, OS, keyboard model, date, tester.
 - [ ] Gym crowd: small hand and head movements, arms up and applause after a rally of 8 or more hits
 - [ ] Beach: sea on every side, slow clouds, sunrise and sunset, court easy to read at night, a whale every three to seven minutes; people under the umbrellas move a little and cheer; shadows are faint
 - [ ] Wailupe: bird calls sound natural and not too loud; the ridges, lawn and sea look right from both ends
-- [ ] Ronler Acres: the scoreboard is readable from both ends; the blue court and ball are easy to see
+- [ ] Jones Farm: the scoreboard is readable from both ends; the blue court and ball are easy to see
+- [ ] Background sounds stay in the background: gym (squeaks, a far-off dribble and rally), ocean waves, Jones Farm's birds, and a jet that matches what you see
 - [ ] Location links work on the public site; Credits links open
 - [ ] Title screen: the view slowly circles the court and never passes through anything
 - [ ] Gym crowd sits on the bleachers (no one floating or sunk into a seat)

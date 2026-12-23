@@ -850,7 +850,7 @@ export class Menus {
       h(
         'p',
         { class: 'hint' },
-        'The bird calls at Wailupe are synthesized imitations. The courts are inspired by real places, which don’t sponsor or endorse this game.',
+        'The bird calls are synthesized imitations. The courts are inspired by real places, which don’t sponsor or endorse this game.',
       ),
       h(
         'div',

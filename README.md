@@ -1,6 +1,6 @@
 # pickleball_1226
 
-A 3D browser pickleball game: singles or doubles, any mix of human and CPU players, multiple venues (a gymnasium, a tropical beach, Wailupe Valley and Intel Ronler Acres).
+A 3D browser pickleball game: singles or doubles, any mix of human and CPU players, multiple venues (a gymnasium, a tropical beach, Wailupe Valley and Intel Jones Farm).
 
 **Play:** https://panther37027.github.io/pickleball_1226/ (updates on every push to `main`)
 
@@ -10,12 +10,12 @@ A 3D browser pickleball game: singles or doubles, any mix of human and CPU playe
 
 Add a name to the address to open the game there, on the title screen and as the first choice in Match setup. Without one, each visit starts at a random location.
 
-| Location                     | Links                                |
-| ---------------------------- | ------------------------------------ |
-| Hillside Gymnasium           | `/gym`, `/hillside`                  |
-| Tropical resort              | `/tropical`, `/beach`, `/hawaii`     |
-| Wailupe Valley (singles)     | `/wailupe`                           |
-| Intel Ronler Acres (singles) | `/ronler`, `/ronler-acres`, `/intel` |
+| Location                   | Links                             |
+| -------------------------- | --------------------------------- |
+| Hillside Gymnasium         | `/gym`, `/hillside`               |
+| Tropical resort            | `/tropical`, `/beach`, `/hawaii`  |
+| Wailupe Valley (singles)   | `/wailupe`                        |
+| Intel Jones Farm (singles) | `/jones-farm`, `/jones`, `/intel` |
 
 For example https://panther37027.github.io/pickleball_1226/wailupe. `?location=wailupe` works everywhere, including itch.io and the preview page.
 

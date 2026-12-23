@@ -49,7 +49,7 @@ import type { TeamId } from './sim/rules';
 import { type Vec3, lerp } from './sim/vec';
 import { PerfOverlay } from './ui/perf';
 import { type ReadyInfo, Menus } from './ui/screens';
-import { locationFromUrl, randomLocation } from './ui/location';
+import { locationFromUrl, nextLocation, randomLocation } from './ui/location';
 import { loadSettings, saveSettings } from './ui/settings';
 import {
   type GameSetup,
@@ -58,6 +58,7 @@ import {
   TEAM_COLORS,
   TEAM_NAMES,
   buildGameSetup,
+  chooseVenue,
 } from './ui/setup';
 
 const $ = (id: string) => {
@@ -109,6 +110,16 @@ let game = makeGame();
 const humanIds = () => Object.keys(setup.humanDevices).map(Number);
 
 let venue: VenueHandle = loadVenue(scene, setup.venue, null, getAssets());
+/** Put a location on screen, in place of the one that's there. */
+function showVenue(id: VenueHandle['id']): void {
+  venue = loadVenue(scene, id, venue, getAssets());
+  connectVenue();
+}
+/** Sounds that go with something passing by. */
+function connectVenue(): void {
+  if (venue.jets) venue.jets.onStart = (seconds, direction) => sfx.jet(seconds, direction);
+}
+connectVenue();
 const ballView = new BallView(params.ballRadius);
 scene.add(ballView.root);
 let playerViews: PlayerView[] = [];
@@ -220,7 +231,7 @@ const focusId = () => humanIds()[0] ?? 0;
 function startMatch(next: SetupChoices): void {
   choices = next;
   setup = buildGameSetup(choices);
-  if (setup.venue !== venue.id) venue = loadVenue(scene, setup.venue, venue, getAssets());
+  if (setup.venue !== venue.id) showVenue(setup.venue);
   seed++;
   attract = false;
   game = makeGame();
@@ -708,9 +719,31 @@ const menus = new Menus(document.body, settings, {
 menus.setup.venue = firstVenue;
 devices.onKey = (code, down) => menus.keyEvent(code, down);
 
+/**
+ * [ and ]: the previous or next location, on any screen and in the middle of a match (the match
+ * carries on). A doubles match skips the singles courts. Left out of the help on purpose.
+ */
+function switchLocation(step: 1 | -1): void {
+  const keys = [settings.p1Keys, settings.p2Keys].flatMap((k) => Object.values(k));
+  if (keys.includes(step < 0 ? 'BracketLeft' : 'BracketRight')) return; // someone plays with it
+  const doubles = attract ? menus.setup.format === 'doubles' : game.players.length === 4;
+  const to = nextLocation(venue.id, step, doubles);
+  if (to === venue.id) return;
+  setup.venue = to;
+  choices.venue = to;
+  chooseVenue(menus.setup, to);
+  showVenue(to);
+  if (!sim.paused) sfx.setAmbience(venue.ambience);
+  lastMs = null; // building the scenery takes a moment: don't let the ball jump
+  if (menus.current === 'setup') menus.show('setup', false);
+  if (!looping) draw(0, 0);
+}
+
 window.addEventListener('keydown', (e) => {
   sfx.unlock();
   if (menus.capturing || e.repeat) return;
+  if (e.code === 'BracketLeft') switchLocation(-1);
+  if (e.code === 'BracketRight') switchLocation(1);
   if (menus.visible) {
     if (e.code === 'Escape') {
       menus.back();
@@ -790,7 +823,7 @@ let assetState: 'loading' | 'loaded' | 'none' = 'loading';
 void loadAssets().then((a) => {
   assetState = a ? 'loaded' : 'none';
   if (!a) return;
-  venue = loadVenue(scene, venue.id, venue, a);
+  showVenue(venue.id);
   buildPlayers();
   sfx.loadSamples(assetBase(), a.manifest);
   if (!looping) draw(0, 0);
@@ -852,10 +885,11 @@ declare global {
       venue: () => {
         id: string;
         cheer: number;
+        jet: boolean;
         island: ReturnType<NonNullable<VenueHandle['island']>['state']> | null;
       };
       /** Set off scenery now: a cheer, a whale, or a time of day (0..1). */
-      scenery: (what: 'cheer' | 'breach' | 'fluke' | number) => void;
+      scenery: (what: 'cheer' | 'breach' | 'fluke' | 'jet' | number) => void;
       /** Fast-forward for tests (1 = normal). */
       speed: (x: number) => void;
     };
@@ -901,11 +935,13 @@ window.__pickleball = {
   venue: () => ({
     id: venue.id,
     cheer: crowdMotion.crowdCheer.value,
+    jet: venue.jets?.flying ?? false,
     island: venue.island?.state() ?? null,
   }),
   scenery: (what) => {
     if (typeof what === 'number') venue.island?.setPhase(what);
     else if (what === 'cheer') venue.cheer?.();
+    else if (what === 'jet') venue.jets?.launch();
     else venue.island?.callWhale(what);
   },
   speed: (x) => {
