@@ -229,7 +229,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 
 Standing rules for every change.
 
-- Branch per feature → PR → CI green → merge to `main` (auto-deploys)
+- Branch per feature → PR → CI green → squash-merge to `main` without asking (auto-deploys); CI red → debug, don't merge
 - Add or adjust tests with every rules/physics change
 - Run `npm run check` before pushing
 - Log new third-party assets in `ASSETS.md`

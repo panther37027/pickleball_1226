@@ -25,7 +25,14 @@ In a cloud session with no Playwright browser download, run e2e with an existing
 
 - One branch per phase or feature (`phase-3`, …) → pull request into `main` → CI must be green.
   Merging `main` deploys to GitHub Pages: https://panther37027.github.io/pickleball_1226/
-- Ask Dan before merging a pull request.
+- Merge pull requests without asking once CI passes (Dan's standing OK, 2026-12-23): wait for the
+  whole CI run on the PR's latest commit, squash-merge exactly that commit
+  (`gh pr merge N --squash --delete-branch --match-head-commit SHA`), then check that the Pages
+  deploy succeeds and tell Dan. GitHub's own auto-merge doesn't wait here: `main` has no required
+  checks.
+- If CI fails, don't merge: read the log, fix the cause, push, and wait for CI again. Never skip,
+  weaken or delete a test just to get a pass. Ask Dan if the fix needs a decision from him, or if
+  he has said to hold the PR or left review comments that aren't settled.
 - `src/sim/**` is pure game logic: no three.js, no DOM, no `Math.random` (use `src/sim/rng.ts`).
   ESLint enforces this. Rendering lives in `src/render/` and `src/main.ts`.
 - Every rules/physics change gets a test with an ID from `docs/QA_CHECKLIST.md` (add new IDs there).
