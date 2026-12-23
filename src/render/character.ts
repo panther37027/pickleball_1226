@@ -45,7 +45,20 @@ function limb(
   return mesh;
 }
 
-type SwingKind = 'forehand' | 'backhand' | 'overhead';
+type SwingKind = 'forehand' | 'backhand' | 'overhead' | 'serve';
+
+/** The serve, for the figure that's serving: where the ball is held, and how long ago it was let go. */
+export interface ServePose {
+  hold: Vec3;
+  /** Seconds since the ball was dropped; null while it's in the hand. */
+  dropped: number | null;
+}
+
+/** How firmly the free hand stays at the hold point: 1 holding, easing to 0 after the drop. */
+export function holdWeight(serve: ServePose | null): number {
+  if (!serve) return 0;
+  return serve.dropped === null ? 1 : 1 - ease(Math.min(1, Math.max(0, serve.dropped / 0.3)));
+}
 
 /** What the game needs from a player's 3D figure: this built-in one, or ModelCharacter. */
 export interface PlayerView {
@@ -60,6 +73,8 @@ export interface PlayerView {
   ): void;
   /** React to the end of a point; `style` picks one of CELEBRATE_STYLES reactions. */
   celebrate(win: boolean, simT: number, style?: number): void;
+  /** Set before each update: how this player is serving, or null when they aren't. */
+  setServe(serve: ServePose | null): void;
   dispose(): void;
 }
 
@@ -88,6 +103,7 @@ export class Character implements PlayerView {
   private celebrateStart = -Infinity;
   private celebrateWin = true;
   private celebrateStyle = 0;
+  private serve: ServePose | null = null;
 
   constructor(look: Look) {
     const shirt = mat(look.shirt);
@@ -193,6 +209,10 @@ export class Character implements PlayerView {
     });
   }
 
+  setServe(serve: ServePose | null): void {
+    this.serve = serve;
+  }
+
   /** React to a point: arms up for the winners, a slump for the losers. */
   celebrate(win: boolean, simT: number, style = 0): void {
     this.celebrateStart = simT;
@@ -232,7 +252,13 @@ export class Character implements PlayerView {
       this.lastSwingStart = swingStart;
       this.swingStart = swingStart;
       const local = this.root.worldToLocal(new THREE.Vector3(ball.x, ball.y, ball.z));
-      this.swingKind = ball.y > 1.8 ? 'overhead' : local.x >= -0.1 ? 'forehand' : 'backhand';
+      this.swingKind = this.serve
+        ? 'serve'
+        : ball.y > 1.8
+          ? 'overhead'
+          : local.x >= -0.1
+            ? 'forehand'
+            : 'backhand';
     }
 
     // --- Legs: run cycle blended with a ready crouch ---
@@ -256,6 +282,18 @@ export class Character implements PlayerView {
     this.shoulderR.rotation.set(0.75 + s * 0.3 * run, 0, 0.3);
     this.elbowR.rotation.x = 0.9;
 
+    // --- Serving: the left arm holds the ball out in front, the paddle waits low beneath it ---
+    const hold = holdWeight(this.serve);
+    if (hold > 0) {
+      this.shoulderL.rotation.x = mix(this.shoulderL.rotation.x, 0.95, hold);
+      this.shoulderL.rotation.z = mix(this.shoulderL.rotation.z, 0.45, hold);
+      this.elbowL.rotation.x = mix(this.elbowL.rotation.x, 0.35, hold);
+    }
+    if (this.serve) {
+      this.shoulderR.rotation.set(0.15, 0, 0.1);
+      this.elbowR.rotation.x = 1.0;
+    }
+
     // --- Swing ---
     const p = (simT - this.swingStart) / SWING_TIME;
     if (p >= 0 && p <= 1) {
@@ -268,6 +306,9 @@ export class Character implements PlayerView {
         this.shoulderR.rotation.set(mix(0.2, 1.3, e), mix(-0.6, 0.4, e), mix(-1.0, 0.6, e));
         this.elbowR.rotation.x = mix(1.2, 0.4, e);
         this.torso.rotation.y = mix(-0.6, 0.4, e);
+      } else if (this.swingKind === 'serve') {
+        this.shoulderR.rotation.set(mix(-0.8, 1.7, e), 0, mix(0.3, -0.2, e));
+        this.elbowR.rotation.x = mix(0.2, 0.7, e);
       } else {
         this.shoulderR.rotation.set(mix(3.4, 0.9, e), 0, mix(0.4, 0.1, e));
         this.elbowR.rotation.x = mix(1.4, 0.2, e);

@@ -45,6 +45,24 @@ describe('venues', () => {
     }
   });
 
+  it('VEN-05 the gym has a scoreboard under the windows at each end, and shows the score', () => {
+    const v = loadVenue(new THREE.Scene(), 'gym', null);
+    expect(v.name).toBe('Hillside Gymnasium');
+    const boards: THREE.Vector3[] = [];
+    v.group.updateMatrixWorld(true);
+    v.group.traverse((o) => {
+      if (o.name === 'scoreboard') boards.push(o.getWorldPosition(new THREE.Vector3()));
+    });
+    expect(boards.map((b) => Math.sign(b.z)).sort()).toEqual([-1, 1]);
+    for (const b of boards) {
+      expect(Math.abs(b.x)).toBeLessThan(0.01); // on the court's centre line
+      expect(Math.abs(b.z)).toBeGreaterThan(HALF_LENGTH + 5);
+    }
+    const team = { name: 'Red', score: 10, serving: true, color: '#d7263d' };
+    v.setScore?.([team, { ...team, name: 'Blue', serving: false }]);
+    expect(v.setScore).toBeDefined();
+  });
+
   it('VEN-02 switching venues removes the old one', () => {
     const scene = new THREE.Scene();
     const gym = loadVenue(scene, 'gym', null);

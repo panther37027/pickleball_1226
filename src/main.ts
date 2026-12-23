@@ -39,8 +39,8 @@ import {
 } from './render/playerMarks';
 import { createScene } from './render/scene';
 import { type VenueHandle, loadVenue } from './render/venues';
-import { HALF_WIDTH, type Side } from './sim/court';
-import { type Actions, Game } from './sim/game';
+import { HALF_WIDTH, type Side, sideSign as facing } from './sim/court';
+import { type Actions, Game, SERVE_HOLD } from './sim/game';
 import { DEFAULT_PHYSICS, SIM_DT } from './sim/physics';
 import { createRng } from './sim/rng';
 import type { TeamId } from './sim/rules';
@@ -427,12 +427,12 @@ let overSince = 0;
 function serveKeys(dev: DeviceId): string {
   if (dev.startsWith('pad')) {
     const b = padButtonNames(devices.kindOf(dev));
-    return `${b.dink} soft · ${b.drive} deep · ${b.lob} lob — aim with the stick`;
+    return `${b.dink} soft · ${b.drive} deep · ${b.lob} lob — stick to move and aim`;
   }
   const k: Binding = dev === 'kb1' ? settings.p1Keys : settings.p2Keys;
   return (
     `${keyName(k.dink)} soft · ${keyName(k.drive)} deep · ${keyName(k.lob)} lob` +
-    ` — aim with ${keyName(k.up)} ${keyName(k.left)} ${keyName(k.down)} ${keyName(k.right)}`
+    ` — ${keyName(k.up)} ${keyName(k.left)} ${keyName(k.down)} ${keyName(k.right)} to move and aim`
   );
 }
 
@@ -458,6 +458,9 @@ function updateHud(): void {
   if (server !== null && dev) {
     const who = soloHuman() ? 'Your serve' : `${deviceLabel(dev)} to serve`;
     p = `${who}: ${serveKeys(dev)}`;
+  } else if (game.phase === 'preServe' && setup.humanDevices[game.waitingReceiver() ?? -1]) {
+    const to = setup.humanDevices[game.waitingReceiver()!]!;
+    p = `${soloHuman() ? 'You receive' : `${deviceLabel(to)} to receive`}: move left or right to get ready`;
   } else if (game.phase === 'inPlay' && game.match.rally().shotsMade <= 2 && humanIds().length) {
     p = 'Two-bounce rule: let the return and the third shot bounce';
   }
@@ -513,10 +516,32 @@ function draw(frameDt: number, alpha: number): void {
   );
   game.players.forEach((p, i) => {
     const face = live ? ballPos : { x: feet[i]!.x * 0.5, y: 0, z: 0 };
+    const s = facing(game.sideOf(p.id));
+    playerViews[i]?.setServe(
+      game.waitingServer() === p.id
+        ? {
+            hold: {
+              x: feet[i]!.x + SERVE_HOLD.right * s,
+              y: SERVE_HOLD.up,
+              z: feet[i]!.z - SERVE_HOLD.forward * s,
+            },
+            dropped: game.dropTime,
+          }
+        : null,
+    );
     playerViews[i]?.update(feet[i]!, face, simT, p.swingStart, ballPos, settings.reducedMotion);
     rings[i]?.position.set(feet[i]!.x, 0.015, feet[i]!.z);
   });
   venue.update(performance.now() / 1000);
+  const st = game.match.state;
+  venue.setScore?.(
+    TEAM_NAMES.map((name, t) => ({
+      name,
+      score: st.score[t as TeamId],
+      serving: st.servingTeam === t,
+      color: `#${TEAM_COLORS[t]![0]!.toString(16).padStart(6, '0')}`,
+    })),
+  );
   const target = cameraTarget(cameraMode, camInputs({ ball: ballPos, players: feet }));
   pose = frameDt > 0 ? smoothPose(pose, target, frameDt, 3) : target;
   applyPose();
@@ -756,6 +781,9 @@ declare global {
         message: string;
         shotsMade: number;
         players: number;
+        /** The ball, and whether the server has let go of it. */
+        ball: Vec3;
+        dropped: boolean;
       };
       audio: () => string;
       /** Whether the model files have loaded, and whether players use them. */
@@ -795,6 +823,8 @@ window.__pickleball = {
     message: game.message,
     shotsMade: game.match.rally().shotsMade,
     players: game.players.length,
+    ball: { ...game.ball.p },
+    dropped: game.dropTime !== null,
   }),
   audio: () => sfx.state,
   assets: () => ({

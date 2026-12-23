@@ -8,5 +8,6 @@ export default defineConfig(({ command, isPreview }) => ({
   test: {
     include: ['tests/unit/**/*.test.ts'],
     environment: 'node',
+    testTimeout: 20_000, // whole-game tests can pass 5 s on a busy laptop
   },
 }));

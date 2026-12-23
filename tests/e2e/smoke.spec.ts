@@ -407,3 +407,27 @@ test('E2E-19 players differ in height and build; Body variety at zero makes them
   const same = await page.evaluate(() => window.__pickleball!.bodies());
   for (const b of same) expect(b).toEqual({ height: 1, width: 1 });
 });
+
+test('E2E-20 the server steps sideways holding the ball, then one key drops and serves it', async ({
+  page,
+}) => {
+  await startMatch(page);
+  const look = () =>
+    page.evaluate(() => {
+      const pb = window.__pickleball!;
+      return { ...pb.state(), x: pb.positions()[0]!.x };
+    });
+  const before = await look();
+  expect(before.phase).toBe('preServe');
+  await page.keyboard.down('KeyD');
+  await page.waitForFunction((x) => window.__pickleball!.positions()[0]!.x > x + 0.5, before.x);
+  await page.keyboard.up('KeyD');
+  const moved = await look();
+  expect(moved.ball.y).toBeCloseTo(before.ball.y, 3); // still in the hand
+  expect(moved.ball.x - moved.x).toBeCloseTo(before.ball.x - before.x, 3);
+  await page.evaluate(() => window.__pickleball!.speed(0.1));
+  await page.keyboard.press('KeyB');
+  await page.waitForFunction(() => window.__pickleball!.state().dropped);
+  await page.waitForFunction(() => window.__pickleball!.state().phase === 'inPlay');
+  expect((await look()).message).toContain('Deep serve');
+});

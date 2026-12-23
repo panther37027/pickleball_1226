@@ -64,6 +64,8 @@ export class AIController {
   private serveDelay: number;
   private noPlanFor = -1;
   private after: AfterPlan | null = null;
+  /** How far from the centre line to stand for this serve (serving or receiving). */
+  private serveSpot: number | null = null;
   /**
    * Its own random numbers for what to do between points, so that choice never changes how
    * rallies play out (seeded from the main stream without drawing from it).
@@ -104,8 +106,10 @@ export class AIController {
     if (game.phase === 'dead') return this.betweenPoints(game, me, side, none);
     this.after = null;
 
+    if (game.phase !== 'preServe') this.serveSpot = null;
     if (game.phase === 'preServe') {
       this.plan = null;
+      if (game.waitingServer() === me.id && game.dropTime !== null) return none;
       if (game.waitingServer() === me.id && game.preServeTime >= this.serveDelay) {
         this.serveDelay = CPU_SERVE_DELAY + this.rng.range(0, 0.6);
         const r = this.rng.next();
@@ -118,7 +122,7 @@ export class AIController {
           lob: button === 'lob',
         };
       }
-      return none;
+      return this.shuffle(game, me);
     }
     if (game.phase !== 'inPlay') return none;
 
@@ -353,6 +357,15 @@ export class AIController {
     const forward = rally.shotsMade >= 3 || (me.team !== servingTeam && rally.shotsMade >= 2);
     const depth = forward ? COURT.kitchenDepth + 0.35 : HALF_LENGTH - 0.6;
     return { x, z: s * depth };
+  }
+
+  /** Before a serve: the server and the receiver step left or right to a spot of their choice. */
+  private shuffle(game: Game, me: PlayerSim): Actions {
+    const serving = game.waitingServer() === me.id;
+    const none: Actions = { move: { x: 0, z: 0 }, dink: false, drive: false, lob: false };
+    if (!serving && game.waitingReceiver() !== me.id) return none;
+    this.serveSpot ??= serving ? this.idleRng.range(0.7, 2.2) : this.idleRng.range(1.1, 2);
+    return this.moveToward(me, { x: Math.sign(me.pos.x) * this.serveSpot, z: me.pos.z }, 0.6);
   }
 
   private moveToward(me: PlayerSim, spot: { x: number; z: number }, urgency: number): Actions {

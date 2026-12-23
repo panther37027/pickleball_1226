@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Vec3 } from '../sim/vec';
 import type { BodyId, GameAssets, SkinTone } from './assets';
-import type { PlayerView } from './character';
+import { type PlayerView, type ServePose, holdWeight } from './character';
 import { buildPaddle } from './paddle';
 
 export interface ModelLook {
@@ -236,11 +236,13 @@ const UP = new THREE.Vector3(0, 1, 0);
 /** How many reactions there are to a point, won or lost (picked at random each point). */
 export const CELEBRATE_STYLES = 3;
 
-type SwingKind = 'forehand' | 'backhand' | 'overhead';
+type SwingKind = 'forehand' | 'backhand' | 'overhead' | 'serve';
 /** Arm directions in the player's own frame: x = right, y = up, z = forward. [upper arm, forearm]. */
 type Dir = [number, number, number];
 type ArmPose = { upper: Dir; fore: Dir; yaw: number };
 const READY: ArmPose = { upper: [0.4, -0.85, 0.3], fore: [-0.3, 0.2, 0.9], yaw: 0 };
+/** Waiting to serve: the paddle low and flat, under the ball in the other hand. */
+const SERVE_READY: ArmPose = { upper: [0.3, -0.9, -0.25], fore: [-0.2, -0.45, 0.85], yaw: 0 };
 /** Each swing: back-swing, contact (at CONTACT of the way through), follow-through. */
 const CONTACT = 0.44;
 const SWINGS: Record<SwingKind, [ArmPose, ArmPose, ArmPose]> = {
@@ -253,6 +255,11 @@ const SWINGS: Record<SwingKind, [ArmPose, ArmPose, ArmPose]> = {
     { upper: [-0.6, -0.35, 0.2], fore: [-0.9, 0.05, 0.1], yaw: 0.7 },
     { upper: [-0.35, -0.35, 0.85], fore: [-0.4, 0.05, 0.9], yaw: 0.1 },
     { upper: [0.6, 0.15, 0.75], fore: [0.75, 0.3, 0.6], yaw: -0.4 },
+  ],
+  serve: [
+    { upper: [0.35, -0.85, -0.55], fore: [0.2, -0.7, -0.4], yaw: -0.3 },
+    { upper: [0.2, -0.9, 0.35], fore: [-0.15, -0.5, 0.85], yaw: 0 },
+    { upper: [-0.1, 0, 1], fore: [-0.3, 0.7, 0.7], yaw: 0.3 },
   ],
   overhead: [
     { upper: [0.3, 1, -0.25], fore: [0, 0.2, -1], yaw: -0.35 },
@@ -328,6 +335,7 @@ export class ModelCharacter implements PlayerView {
   /** Which reaction: see CelebrateStyle. */
   private celebrateStyle = 0;
   private hipYaw = 0;
+  private serve: ServePose | null = null;
 
   constructor(assets: GameAssets, fig: Figure) {
     this.fig = fig;
@@ -391,6 +399,10 @@ export class ModelCharacter implements PlayerView {
     for (const o of this.fig.owned) o.dispose();
   }
 
+  setServe(serve: ServePose | null): void {
+    this.serve = serve;
+  }
+
   celebrate(win: boolean, simT: number, style = 0): void {
     this.celebrateStart = simT;
     this.celebrateWin = win;
@@ -400,6 +412,34 @@ export class ModelCharacter implements PlayerView {
   /** Player-frame direction → world direction. */
   private dirWorld([x, y, z]: Dir): THREE.Vector3 {
     return new THREE.Vector3(x, y, -z).applyQuaternion(this.root.quaternion);
+  }
+
+  /** Bend the left arm so the hand is just above a point (holding the ball from the top). */
+  private reachLeft(to: Vec3, w: number): void {
+    const ul = this.bone('upperarm_l');
+    const fl = this.bone('lowerarm_l');
+    const hl = this.bone('hand_l');
+    const ml = this.bone('middle_01_l');
+    if (!ul || !fl || !hl) return;
+    const s = ul.getWorldPosition(new THREE.Vector3());
+    const e = fl.getWorldPosition(new THREE.Vector3());
+    const h = hl.getWorldPosition(new THREE.Vector3());
+    const a = s.distanceTo(e);
+    const b = e.distanceTo(h);
+    // The wrist sits behind and above the ball; the fingers close over it.
+    const wrist = new THREE.Vector3(to.x, to.y + 0.13, to.z).add(this.dirWorld([-0.05, 0, -0.07]));
+    const line = wrist.sub(s);
+    const d = clamp(line.length(), Math.abs(a - b) + 0.01, a + b - 0.005);
+    line.normalize();
+    // Elbow: out to the left and down.
+    const along = (a * a - b * b + d * d) / (2 * d);
+    const out = Math.sqrt(Math.max(0, a * a - along * along));
+    const pole = this.dirWorld([-0.6, -0.8, 0]);
+    pole.addScaledVector(line, -pole.dot(line)).normalize();
+    const elbow = line.clone().multiplyScalar(along).addScaledVector(pole, out);
+    aimBone(ul, fl, elbow, w);
+    aimBone(fl, hl, line.clone().multiplyScalar(d).sub(elbow), w);
+    if (ml) aimBone(hl, ml, this.dirWorld([0.25, -0.7, 0.6]), w);
   }
 
   update(
@@ -433,7 +473,13 @@ export class ModelCharacter implements PlayerView {
       this.lastSwingStart = swingStart;
       this.swingStart = swingStart;
       const local = this.root.worldToLocal(new THREE.Vector3(ball.x, ball.y, ball.z));
-      this.swingKind = ball.y > 1.8 ? 'overhead' : local.x >= -0.1 ? 'forehand' : 'backhand';
+      this.swingKind = this.serve
+        ? 'serve'
+        : ball.y > 1.8
+          ? 'overhead'
+          : local.x >= -0.1
+            ? 'forehand'
+            : 'backhand';
     }
 
     // Movement in the player's own frame: forward is toward the ball.
@@ -513,6 +559,13 @@ export class ModelCharacter implements PlayerView {
       }
     }
 
+    // --- Serving: the free hand holds the ball out over the paddle, then lets go ---
+    const hold = holdWeight(this.serve);
+    if (hold > 0) {
+      turnBone(this.bone('spine_03'), UP, -0.3 * hold); // bring the left shoulder forward
+      this.reachLeft(this.serve!.hold, hold);
+    }
+
     // --- Right arm: paddle ready in front, or a swing ---
     const upper = this.bone('upperarm_r');
     const fore = this.bone('lowerarm_r');
@@ -526,7 +579,9 @@ export class ModelCharacter implements PlayerView {
       ? swingPose(this.swingKind, p)
       : armsUp > 0
         ? blendPose(READY, { upper: [0.3, 1, 0.1], fore: [0.15, pump, 0.1], yaw: 0 }, armsUp)
-        : READY;
+        : this.serve
+          ? SERVE_READY
+          : READY;
     const w = swinging ? 1 : 1 - 0.5 * sprint;
     if (swinging) turnBone(this.bone('spine_03'), UP, pose.yaw);
     aimBone(upper, fore, this.dirWorld(pose.upper), w);
@@ -538,7 +593,13 @@ export class ModelCharacter implements PlayerView {
         hand,
         mid,
         thumb,
-        this.dirWorld(this.swingKind === 'overhead' && swinging ? [0, -0.3, 1] : [0, 0, 1]),
+        this.dirWorld(
+          this.swingKind === 'overhead' && swinging
+            ? [0, -0.3, 1]
+            : this.serve && !swinging
+              ? [0, 1, 0] // face up, under the ball
+              : [0, 0, 1],
+        ),
       );
   }
 }

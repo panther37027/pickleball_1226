@@ -45,6 +45,12 @@
         text-align: center;
         pointer-events: none;
       }
+      /* Wide windows: at the very top, clear of the gym's scoreboard. */
+      @media (min-width: 1200px) {
+        #prompt {
+          top: 10px;
+        }
+      }
       #prompt[hidden] {
         display: none;
       }

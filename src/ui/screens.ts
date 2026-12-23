@@ -524,7 +524,7 @@ export class Menus {
       h(
         'p',
         { class: 'lead' },
-        'Press a shot just before the ball reaches you. Hold a direction while you hit to aim. On a serve: dink = soft, drive = deep, lob = high.',
+        'Press a shot just before the ball reaches you. Hold a direction while you hit to aim. On a serve: move left or right first, then a shot button drops the ball and hits it (dink = soft, drive = deep, lob = high).',
       ),
       h('div', { class: 'grid two' }, ...cards),
       this.toggle('Show this before every match', this.settings.controlsPopup, (v) => {

@@ -209,6 +209,17 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 
 ---
 
+## v1.4 — Drop serve and Hillside Gymnasium
+
+- [x] Serve: the server holds the ball over the paddle in the free hand; a shot button drops it and the paddle meets it below the waist
+- [x] Before the serve the server and the receiver move left and right (people and CPUs)
+- [x] Gym restyled after photos of the Hillside gym: wood walls, pitched timber roof, end and side windows, green air ducts, wall pads, doors, side hoops, bell lamps; floor and court unchanged
+- [x] A live scoreboard ("Hillside Gymnasium") under the windows at each end, in place of the hoops and the banner
+- [x] Tests: GAME-11..12, CHR-08, VEN-05, E2E-20
+- [ ] Hands-on: serve feel, and the gym from every camera
+
+---
+
 ## Ongoing (every change)
 
 Standing rules for every change.
