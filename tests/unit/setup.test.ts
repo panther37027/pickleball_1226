@@ -96,12 +96,12 @@ describe('settings', () => {
     const s = parseSettings(
       JSON.stringify({
         looks: [
-          { tone: 'dark', hair: 2, hairColor: 4 },
-          { tone: 'blue', hair: 99, hairColor: -3 },
+          { skin: 5, hair: 2, hairColor: 4 },
+          { skin: 42, tone: 'dark', hair: 99, hairColor: -3 },
         ],
       }),
     );
-    expect(s.looks[0]).toEqual({ tone: 'dark', hair: 2, hairColor: 4 });
+    expect(s.looks[0]).toEqual({ skin: 5, hair: 2, hairColor: 4 });
     expect(s.looks[1]).toEqual(DEFAULT_LOOKS[1]);
     expect(parseSettings(JSON.stringify({ looks: 'x' })).looks).toEqual(DEFAULT_LOOKS);
   });

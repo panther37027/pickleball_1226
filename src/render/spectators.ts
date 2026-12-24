@@ -8,7 +8,11 @@ import {
   bakeFigure,
   crowdMotion,
 } from './modelCharacter';
+import { SKINS } from './skin';
 import { std } from './venueKit';
+
+/** A few skin tones, from fair to dark brown: each one more is another draw call or two. */
+const CROWD_SKINS = [0, 2, 3, 5].map((i) => SKINS[i]!.color);
 
 const CROWD_COLORS = [
   0xd35400, 0x2980b9, 0x27ae60, 0x8e44ad, 0xc0392b, 0xf1c40f, 0x7f8c8d, 0xecf0f1,
@@ -39,7 +43,7 @@ export function spectator(
   const look = {
     hair: rand() < 0.15 ? null : pick(HAIRSTYLES),
     body: pick(['male', 'female'] as const),
-    tone: pick(['light', 'dark'] as const),
+    skin: pick(CROWD_SKINS),
     hairColor: pick(MODEL_HAIR_COLORS),
     shirt: color,
     shorts: pick([0x23262d, 0x34495e, 0x6b5b45]),

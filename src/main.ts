@@ -42,6 +42,7 @@ import {
   ringCss,
 } from './render/playerMarks';
 import { createScene } from './render/scene';
+import { CPU_SKINS, SKINS } from './render/skin';
 import { type VenueHandle, loadVenue } from './render/venues';
 import { HALF_WIDTH, type Side, sideSign as facing } from './sim/court';
 import { type Actions, Game, SERVE_HOLD } from './sim/game';
@@ -141,13 +142,10 @@ let playerViews: PlayerView[] = [];
 /** The coloured ring under each person (null for CPUs). */
 let rings: (THREE.Mesh | null)[] = [];
 
-/** CPU looks: a fixed mix of skin tones and hair colours by position, and hair to suit. */
-const CPU_LOOKS: Pick<ModelLook, 'tone' | 'hairColor'>[] = [
-  { tone: 'light', hairColor: MODEL_HAIR_COLORS[2]! },
-  { tone: 'dark', hairColor: MODEL_HAIR_COLORS[3]! },
-  { tone: 'dark', hairColor: MODEL_HAIR_COLORS[0]! },
-  { tone: 'light', hairColor: MODEL_HAIR_COLORS[4]! },
-];
+/** CPU looks: hair colour by position, hair to suit, and a tan. */
+const CPU_HAIR_COLORS = [2, 3, 0, 4].map((i) => MODEL_HAIR_COLORS[i]!);
+/** Each a different tan; who gets which changes from visit to visit. */
+const firstSkin = Math.floor(Math.random() * CPU_SKINS);
 const CPU_HAIR = {
   female: ['Hair_Long', 'Hair_Buns'],
   male: ['Hair_SimpleParted', 'Hair_Buzzed'],
@@ -161,12 +159,17 @@ function modelLookFor(id: number, shirt: number): ModelLook {
     const c = settings.looks[human]!;
     return {
       ...base,
-      tone: c.tone,
+      skin: SKINS[c.skin]!.color,
       hair: c.hair >= 0 ? HAIRSTYLES[c.hair]! : null,
       hairColor: MODEL_HAIR_COLORS[c.hairColor]!,
     };
   }
-  return { ...base, ...CPU_LOOKS[id % CPU_LOOKS.length]!, hair: CPU_HAIR[body][id % 2]! };
+  return {
+    ...base,
+    skin: SKINS[(firstSkin + id) % CPU_SKINS]!.color,
+    hair: CPU_HAIR[body][id % 2]!,
+    hairColor: CPU_HAIR_COLORS[id % CPU_HAIR_COLORS.length]!,
+  };
 }
 
 /** Shirt colour for a player: the team's first colour, or its second for the second player. */

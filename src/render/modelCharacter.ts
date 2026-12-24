@@ -13,13 +13,15 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Vec3 } from '../sim/vec';
-import type { BodyId, GameAssets, SkinTone } from './assets';
+import type { BodyId, GameAssets } from './assets';
 import { type FinalePose, type PlayerView, type ServePose, holdWeight } from './character';
 import { buildPaddle } from './paddle';
+import { PAINTED_SKIN } from './skin';
 
 export interface ModelLook {
   body: BodyId;
-  tone: SkinTone;
+  /** Skin colour: see SKINS. */
+  skin: number;
   /** A hairstyle name from the hair file, or null for none. */
   hair: string | null;
   hairColor: number;
@@ -112,15 +114,36 @@ export function clothingColors(mesh: THREE.SkinnedMesh, look: ModelLook): Float3
   return out;
 }
 
-/** Skin texture mixed with the clothing colours from the vertex colours. */
-export function bodyMaterial(map: THREE.Texture | null): THREE.MeshStandardMaterial {
+/**
+ * The painted skin moved to another skin colour, keeping (and softening) its shading, mixed with
+ * the clothing colours from the vertex colours.
+ */
+export function bodyMaterial(map: THREE.Texture | null, skin: number): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.72 });
   m.name = BODY_MATERIAL;
+  const uniforms = {
+    skinColor: { value: new THREE.Color(skin) },
+    paintedSkin: { value: new THREE.Color(PAINTED_SKIN) },
+  };
+  m.userData.skin = skin;
   m.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace(
-      '#include <color_fragment>',
-      '#if defined( USE_COLOR_ALPHA )\n\tdiffuseColor.rgb = mix( diffuseColor.rgb, vColor.rgb, vColor.a );\n#endif',
-    );
+    Object.assign(sh.uniforms, uniforms);
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nuniform vec3 skinColor; uniform vec3 paintedSkin;',
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#ifdef USE_MAP
+          diffuseColor.rgb = skinColor * pow( diffuseColor.rgb / paintedSkin, vec3( 0.7 ) );
+        #else
+          diffuseColor.rgb = skinColor;
+        #endif
+        #if defined( USE_COLOR_ALPHA )
+          diffuseColor.rgb = mix( diffuseColor.rgb, vColor.rgb, vColor.a );
+        #endif`,
+      );
   };
   m.customProgramCacheKey = () => 'pickleball-cloth';
   return m;
@@ -165,7 +188,7 @@ export function buildFigure(assets: GameAssets, look: ModelLook, lod = false): F
     g.setIndex(m.geometry.index);
     g.setAttribute('color', new THREE.BufferAttribute(clothingColors(m, look), 4));
     m.geometry = g;
-    const mat = bodyMaterial(assets.skins.get(`${look.body}_${look.tone}`) ?? null);
+    const mat = bodyMaterial(assets.skins.get(look.body) ?? null, look.skin);
     m.material = mat;
     owned.push(g, mat);
   }
@@ -938,8 +961,8 @@ export function bakeFigure(
     g.computeVertexNormals();
     const own = m.material as THREE.MeshStandardMaterial;
     const mat = isBody(m)
-      ? crowdMaterial(`body:${look.body}_${look.tone}`, () =>
-          bodyMaterial(assets.skins.get(`${look.body}_${look.tone}`) ?? null),
+      ? crowdMaterial(`body:${look.body}_${look.skin}`, () =>
+          bodyMaterial(assets.skins.get(look.body) ?? null, look.skin),
         )
       : crowdMaterial(`${own.name}:${own.color.getHexString()}`, () => own.clone());
     const mesh = new THREE.Mesh(g, mat);

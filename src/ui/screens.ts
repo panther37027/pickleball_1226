@@ -25,6 +25,7 @@ import {
   positions,
   setupProblems,
 } from './setup';
+import { SKINS } from '../render/skin';
 import { NAME_MAX, cleanName } from './names';
 import { CREDITS, LICENCE_URLS, MADE_BY } from './credits';
 
@@ -32,10 +33,7 @@ const GENDERS = [
   { value: 'male', label: 'Male' },
   { value: 'female', label: 'Female' },
 ] as const;
-const LOOK_TONES = [
-  { value: 'light', label: 'Lighter' },
-  { value: 'dark', label: 'Darker' },
-] as const;
+const LOOK_SKINS = SKINS.map((s, value) => ({ value, label: s.label }));
 const LOOK_HAIR = [
   { value: 0, label: 'Short' },
   { value: 1, label: 'Buzzed' },
@@ -681,8 +679,8 @@ export class Menus {
       'div',
       { class: 'look' },
       h('h4', {}, `Player ${n}`),
-      this.select('Skin', look.tone, LOOK_TONES, (v) => {
-        look.tone = v;
+      this.select('Skin', look.skin, LOOK_SKINS, (v) => {
+        look.skin = v;
         save();
       }),
       this.select('Hair', look.hair, LOOK_HAIR, (v) => {

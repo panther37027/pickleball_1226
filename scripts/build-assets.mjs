@@ -160,14 +160,12 @@ const BASE = 'Universal Base Characters';
 const BODIES = {
   male: {
     gltf: 'Superhero_Male_FullBody.gltf',
-    skins: { light: 'T_Superhero_Male_Ligh.png', dark: 'T_Superhero_Male_Dark.png' },
+    // The pack's "Dark" files have the same skin (only the underwear differs): see src/render/skin.ts.
+    skins: { light: 'T_Superhero_Male_Ligh.png' },
   },
   female: {
     gltf: 'Superhero_Female_FullBody.gltf',
-    skins: {
-      light: 'T_Superhero_Female_Light_BaseColor.png',
-      dark: 'T_Superhero_Female_Dark_BaseColor.png',
-    },
+    skins: { light: 'T_Superhero_Female_Light_BaseColor.png' },
   },
 };
 const HAIR = [

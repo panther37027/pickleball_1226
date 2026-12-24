@@ -52,10 +52,10 @@ export const finalePose = (p: FinalePart, t: number): FinalePose => ({
   t: t + p.to.x, // each in their own time
 });
 
-const DROPS = 30;
-const LIFE = 0.95;
+const DROPS = 8;
+const LIFE = 0.75;
 
-/** Cartoon tears: two fountains of drops from the eyes, and a puddle that slowly grows. */
+/** Cartoon tears: a few drops from each eye, and a small puddle. */
 export class Tears {
   readonly group = new THREE.Group();
   private drops: THREE.InstancedMesh;
@@ -80,7 +80,7 @@ export class Tears {
       color: 0x5fb4ea,
       roughness: 0.1,
       transparent: true,
-      opacity: 0.6,
+      opacity: 0.45,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -2,
@@ -109,9 +109,9 @@ export class Tears {
         const vary = 0.8 + ((i * 7) % 10) * 0.04;
         const at = this.tmp.position
           .copy(eyes)
-          .addScaledVector(right, side * (0.035 + 1.15 * vary * flow * age))
-          .addScaledVector(ahead, 0.25 * age);
-        at.y += 1.75 * vary * flow * age - 4.9 * age * age;
+          .addScaledVector(right, side * (0.035 + 0.5 * vary * flow * age))
+          .addScaledVector(ahead, 0.2 * age);
+        at.y += 1.05 * vary * flow * age - 4.9 * age * age;
         this.tmp.scale.setScalar(settled < 1 || at.y < 0.02 ? 0 : 0.7 + ((i * 3) % 5) * 0.16);
         this.tmp.updateMatrix();
         this.drops.setMatrixAt(c * DROPS + i, this.tmp.matrix);
@@ -119,7 +119,7 @@ export class Tears {
       const p = this.puddles[c]!;
       p.visible = settled >= 1;
       p.position.set(eyes.x, 0.012, eyes.z);
-      p.scale.setScalar(0.12 + 0.6 * (1 - Math.exp(-Math.max(0, t) / 9)));
+      p.scale.setScalar(0.06 + 0.2 * (1 - Math.exp(-Math.max(0, t) / 12)));
     }
     this.drops.instanceMatrix.needsUpdate = true;
   }

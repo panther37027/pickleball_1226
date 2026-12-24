@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## v1.6.2 — 2026-12-24
+
+### Changed
+
+- Fewer, gentler tears at the end of a match, and a much smaller puddle.
+- Lighter skin for the players, each with a different tan.
+- Options has six skin tones, from fair to dark brown. The crowd is more varied too.
+- Tests: CHR-10.
+
+### Fixed
+
+- The Skin option did nothing: the models' "light" and "dark" files have the same skin.
+
 ## v1.6.1 — 2026-12-24
 
 ### Added
