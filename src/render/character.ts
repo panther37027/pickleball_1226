@@ -60,6 +60,18 @@ export function holdWeight(serve: ServePose | null): number {
   return serve.dropped === null ? 1 : 1 - ease(Math.min(1, Math.max(0, serve.dropped / 0.3)));
 }
 
+/** At the end of a match: winners dance, losers sit or lie down and cry. */
+export type FinaleMood = 'dance' | 'sit' | 'lie';
+export interface FinalePose {
+  mood: FinaleMood;
+  /** 0 = still walking up, 1 = fully in the pose. */
+  settled: number;
+  /** Seconds, for the movement. */
+  t: number;
+  /** Hold the pose without moving (reduced motion). */
+  still: boolean;
+}
+
 /** What the game needs from a player's 3D figure: this built-in one, or ModelCharacter. */
 export interface PlayerView {
   readonly root: THREE.Object3D;
@@ -75,6 +87,10 @@ export interface PlayerView {
   celebrate(win: boolean, simT: number, style?: number): void;
   /** Set before each update: how this player is serving, or null when they aren't. */
   setServe(serve: ServePose | null): void;
+  /** Set before each update: the end-of-match pose, or null during play. */
+  setFinale(pose: FinalePose | null): void;
+  /** Where the eyes are, in the world (for tears). */
+  eyes(): THREE.Vector3;
   dispose(): void;
 }
 
@@ -104,6 +120,7 @@ export class Character implements PlayerView {
   private celebrateWin = true;
   private celebrateStyle = 0;
   private serve: ServePose | null = null;
+  private finale: FinalePose | null = null;
 
   constructor(look: Look) {
     const shirt = mat(look.shirt);
@@ -211,6 +228,43 @@ export class Character implements PlayerView {
 
   setServe(serve: ServePose | null): void {
     this.serve = serve;
+  }
+
+  setFinale(pose: FinalePose | null): void {
+    this.finale = pose;
+  }
+
+  eyes(): THREE.Vector3 {
+    this.root.updateMatrixWorld(true);
+    return this.head.localToWorld(new THREE.Vector3(0, 0.03, -0.14));
+  }
+
+  /** The end-of-match pose, blended over whatever the figure was doing. */
+  private poseFinale(f: FinalePose): void {
+    const k = ease(f.settled);
+    const to = (g: THREE.Group, x: number, y = 0, z = 0) =>
+      g.rotation.set(mix(g.rotation.x, x, k), mix(g.rotation.y, y, k), mix(g.rotation.z, z, k));
+    if (f.mood === 'dance') {
+      const beat = f.still ? 0 : f.t * 7;
+      this.root.rotation.y += f.still ? 0 : Math.sin(f.t * 0.9) * 0.9 * k;
+      this.body.position.y += Math.abs(Math.sin(beat)) * 0.12 * k;
+      to(this.shoulderR, 2.7 + Math.sin(beat) * 0.3, 0, 0.35);
+      to(this.shoulderL, 2.7 - Math.sin(beat) * 0.3, 0, -0.35);
+      to(this.torso, -0.05, Math.sin(beat) * 0.25, 0);
+      return;
+    }
+    const sob = f.still ? 0 : Math.sin(f.t * 11) * 0.05;
+    const lying = f.mood === 'lie';
+    this.body.position.y = mix(this.body.position.y, lying ? 0.17 : 0.14, k);
+    this.body.rotation.x = lying ? (Math.PI / 2) * k : 0;
+    for (const hip of [this.hipR, this.hipL]) to(hip, lying ? 0.85 : 2.15);
+    for (const knee of [this.kneeR, this.kneeL]) to(knee, lying ? -1.5 : -1.75);
+    to(this.torso, lying ? sob : -0.35 + sob);
+    to(this.head, lying ? 0 : -0.45);
+    to(this.shoulderR, 1.5, 0, -0.25);
+    to(this.shoulderL, 1.5, 0, 0.25);
+    this.elbowR.rotation.x = mix(this.elbowR.rotation.x, 2, k);
+    this.elbowL.rotation.x = mix(this.elbowL.rotation.x, 2, k);
   }
 
   /** React to a point: arms up for the winners, a slump for the losers. */
@@ -347,5 +401,8 @@ export class Character implements PlayerView {
         this.shoulderR.rotation.set(0.2, 0, 0.15);
       }
     }
+
+    this.body.rotation.x = 0;
+    if (this.finale) this.poseFinale(this.finale);
   }
 }

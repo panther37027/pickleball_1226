@@ -98,7 +98,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 - [x] Gamepad API: connect/disconnect, deadzones, mapping, assign pad → slot
 - [x] Versus camera: shared broadcast-style side camera
 - [x] Key Test screen (live pressed-key display, ghosting check)
-- [x] Key rebinding UI, saved to localStorage (wrapped in try/catch)
+- [x] Key rebinding UI, saved to localStorage (removed in v1.6)
 - **Done when:** ✅ 2 keyboard humans + 2 CPU can complete a doubles game; 4 humans work with gamepads (gamepad play still needs a hands-on check with real controllers).
 
 ## Phase 7 — Characters and animation
@@ -238,6 +238,21 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 - [x] Tests: LOC-01..03, SET-11, SND-01, CRD-01, VEN-11..13, E2E-24..28
 - [ ] Hands-on: listen to the birds; both courts from every camera
 - [ ] Recorded bird calls in place of the synthesized ones (needs a free-to-use source)
+
+---
+
+## v1.6 — The end of a match, names and rare sights
+
+- [x] Doubles at every location (the singles-only rule from v1.5 is gone)
+- [x] A scoreboard to suit each location, at both ends
+- [x] End of a match: winners dance, losers sit or lie and cry, the camera circles, stats count up
+- [x] Names and genders: random, changed in Match setup, remembered; names shown before the first point; Bob suggested at the gym
+- [x] Key remapping removed (Player 2's two layouts and the key test stay)
+- [x] Jones Farm: volleyball net turned, players with laptops
+- [x] Wailupe: stream with sound, plantation houses
+- [x] Rare sights every five to ten minutes: janitor, helicopter, parakeets
+- [x] Tests: STA-01..02, END-01..04, NAM-01..05, SET-12, VEN-14..17, E2E-29..31
+- [ ] Hands-on: listen to the stream, helicopter, parakeets and mop
 
 ---
 

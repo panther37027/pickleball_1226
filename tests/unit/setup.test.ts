@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { P2_NUMPAD_KEYS } from '../../src/input/bindings';
+import { P1_KEYS, P2_LAPTOP_KEYS, P2_NUMPAD_KEYS } from '../../src/input/bindings';
 import { DEFAULT_LOOKS, defaultSettings, p2KeysFor, parseSettings } from '../../src/ui/settings';
 import {
   DEFAULT_SETUP,
@@ -81,19 +81,27 @@ describe('settings', () => {
   });
 
   it('SET-07 picking the numpad layout gives Player 2 the numpad keys', () => {
-    expect(p2KeysFor('numpad', defaultSettings().p2Keys)).toEqual(P2_NUMPAD_KEYS);
+    expect(p2KeysFor('numpad')).toEqual(P2_NUMPAD_KEYS);
+  });
+
+  it('SET-12 keys are fixed: keys saved by older versions, and the custom layout, are ignored', () => {
+    const old = parseSettings(
+      JSON.stringify({ p1Keys: { ...P1_KEYS, lob: 'KeyJ' }, p2Layout: 'custom', volume: 0.5 }),
+    );
+    expect(old).toEqual({ ...defaultSettings(), volume: 0.5 });
+    expect(p2KeysFor(old.p2Layout)).toEqual(P2_LAPTOP_KEYS);
   });
 
   it('SET-08 saved player looks: valid ones are kept, broken ones fall back', () => {
     const s = parseSettings(
       JSON.stringify({
         looks: [
-          { body: 'female', tone: 'dark', hair: 2, hairColor: 4 },
-          { body: 'robot', tone: 'blue', hair: 99, hairColor: -3 },
+          { tone: 'dark', hair: 2, hairColor: 4 },
+          { tone: 'blue', hair: 99, hairColor: -3 },
         ],
       }),
     );
-    expect(s.looks[0]).toEqual({ body: 'female', tone: 'dark', hair: 2, hairColor: 4 });
+    expect(s.looks[0]).toEqual({ tone: 'dark', hair: 2, hairColor: 4 });
     expect(s.looks[1]).toEqual(DEFAULT_LOOKS[1]);
     expect(parseSettings(JSON.stringify({ looks: 'x' })).looks).toEqual(DEFAULT_LOOKS);
   });

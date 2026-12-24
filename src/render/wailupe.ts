@@ -10,7 +10,12 @@ import type { GameAssets } from './assets';
 import { buildCourt } from './court';
 import { LEAF, shrub, tree } from './foliage';
 import { fairDay } from './island';
+import { hibiscus, plantationHouse } from './plantationHouse';
+import { buildParakeets } from './parakeets';
+import type { RareEvent } from './rareEvent';
+import { buildStream } from './stream';
 import {
+  type ScoreboardTeam,
   basketballLines,
   box,
   canvasTexture,
@@ -18,6 +23,8 @@ import {
   fence,
   hoop,
   palm,
+  scoreboard,
+  scoreboardFace,
   std,
 } from './venueKit';
 import { WAILUPE_TERRAIN } from './wailupeTerrain';
@@ -126,33 +133,15 @@ function buildValley(): THREE.Mesh {
   return m;
 }
 
-/** A simple house: walls, a hipped roof, windows and a lanai. Faces +x. */
-function house(wall: number, roof: number, w: number, d: number, floors: number): THREE.Group {
-  const g = new THREE.Group();
-  const H = 2.9 * floors;
-  g.add(box(d, H, w, std(wall), 0, H / 2, 0));
-  const top = new THREE.Mesh(new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1), std(roof));
-  top.rotation.y = Math.PI / 4;
-  const hip = new THREE.Group().add(top);
-  hip.scale.set(d + 1.4, 1.9, w + 1.4);
-  hip.position.y = H + 0.95;
-  g.add(hip);
-  const glass = std(0x33424d, { roughness: 0.3 });
-  const trim = std(0xf4f4f0);
-  for (let f = 0; f < floors; f++)
-    for (let i = 0; i < 3; i++) {
-      const z = (i - 1) * w * 0.3;
-      g.add(box(0.06, 1.25, 1.7, trim, d / 2 + 0.02, f * 2.9 + 1.6, z));
-      g.add(box(0.08, 1.05, 1.5, glass, d / 2 + 0.03, f * 2.9 + 1.6, z));
-    }
-  castShadows(g, false);
-  return g;
-}
-
 export function buildWailupe(
   scene: THREE.Scene,
   assets: GameAssets | null,
-): { group: THREE.Group; update: (t: number) => void } {
+): {
+  group: THREE.Group;
+  update: (t: number, heading?: number) => void;
+  rare: RareEvent;
+  setScore: (teams: readonly ScoreboardTeam[]) => void;
+} {
   let seed = 5239;
   const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
   const day = fairDay(scene, {
@@ -249,25 +238,61 @@ export function buildWailupe(
   group.add(sign, box(3.3, 1.1, 0.06, std(0xe8e8e2), -7.6, 1.45, -22.05));
   for (const x of [-9, -6.2]) group.add(box(0.1, 1.5, 0.1, std(0xe8e8e2), x, 0.75, -22.1));
 
-  // Hind Iuka Drive, a white fence and houses across it.
+  // The scoreboard: a painted park sign by each hoop, off to the side so the hoop doesn't hide it
+  // and the valley stays open.
+  const board = scoreboard('WAILUPE VALLEY', 'park');
+  const timber = std(0x6b4a30);
+  for (const s of [-1, 1]) {
+    const g = new THREE.Group();
+    g.position.set(-s * 6, 0, s * 20.2);
+    g.rotation.y = s < 0 ? 0 : Math.PI;
+    const face = scoreboardFace(board.material, 7, 1.9);
+    face.position.set(0, 2.1, 0.08);
+    g.add(face, box(7.2, 2.1, 0.12, timber, 0, 2.1, 0));
+    for (const x of [-3.3, 3.3]) g.add(box(0.2, 3.3, 0.2, timber, x, 1.65, -0.1));
+    // A little shingled roof over it.
+    for (const [z, tilt] of [
+      [0.22, 0.6],
+      [-0.22, -0.6],
+    ] as const) {
+      const roof = box(7.7, 0.07, 0.6, std(0x5a4636), 0, 3.35, z);
+      roof.rotation.x = tilt;
+      g.add(roof);
+    }
+    castShadows(g, false);
+    group.add(g);
+  }
+
+  // The stream, between the court and the road.
+  const stream = buildStream(rand, -17.7, -50, 50);
+  group.add(stream.group);
+
+  // Hind Iuka Drive, a lava-rock wall and plantation houses across it.
   const road = new THREE.Mesh(
     new THREE.PlaneGeometry(9, 100),
     std(0x5b5e61, { flatShading: false, roughness: 0.95 }),
   );
   road.rotation.x = -Math.PI / 2;
-  road.position.set(-21, -0.012, 0);
+  road.position.set(-25.2, -0.012, 0);
   group.add(road);
-  const picket = std(0xf1f1ec);
-  group.add(box(0.06, 0.08, 74, picket, -27, 1.05, -2), box(0.06, 0.08, 74, picket, -27, 0.4, -2));
-  for (let z = -38; z <= 34; z += 0.75) group.add(box(0.05, 1.2, 0.09, picket, -27, 0.6, z));
-  for (const [z, wall, roof, w, floors] of [
-    [-27, 0xe9e2cf, 0x6d5445, 12, 1],
-    [-9, 0x8fb0d6, 0x707a86, 15, 2],
-    [11, 0xf0ede4, 0x5b6f66, 13, 1],
-    [29, 0xd8c7a8, 0x7d4b3d, 12, 2],
+  for (let i = 0; i < 230; i++) {
+    const z = -39 + Math.floor(i / 2) * 0.64;
+    const rock = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.36 + rand() * 0.14, 0),
+      std(stones[Math.floor(rand() * 4)]!),
+    );
+    rock.position.set(-30.8 + (rand() - 0.5) * 0.25, 0.22 + (i % 2) * 0.46, z);
+    rock.rotation.set(rand() * 6, rand() * 6, rand() * 6);
+    group.add(rock);
+  }
+  for (const [z, wall, roof, width, door, yard] of [
+    [-27, 0xf0e2b6, 0x8c3b2e, 12, 0x2f6f73, 'canoe'],
+    [-9, 0x7fb3a6, 0x3f6b4f, 14.5, 0xb8432f, 'surfboards'],
+    [11, 0x4f8a5b, 0x8c3b2e, 13, 0xf1d9a0, 'plumeria'],
+    [29, 0xe7b768, 0x3f6b4f, 12, 0x2d5f8a, 'surfboards'],
   ] as const) {
-    const h = house(wall, roof, w, 9, floors);
-    h.position.set(-36, 0, z);
+    const h = plantationHouse(rand, { wall, roof, width, door, yard });
+    h.position.set(-42.5, 0, z);
     group.add(h);
   }
   // The school's long white roofs, beyond the far corner of the lawn.
@@ -283,9 +308,9 @@ export function buildWailupe(
   // Palms: the small one by the court, a row across the road.
   const PALMS: [number, number, number][] = [
     [11.6, -23.5, 4],
-    [-29, -19, 7.5],
-    [-29.5, -1, 8.5],
-    [-29, 20, 7],
+    [-33, -18, 7.5],
+    [-33.5, 1.2, 8.5],
+    [-33, 20, 7],
   ];
   PALMS.forEach(([x, z, h], i) => {
     const src = assets?.nature.get(`PalmTree_${(i % 4) + 1}`);
@@ -328,6 +353,22 @@ export function buildWailupe(
     put(shrub(rand, size, colors), Math.sin(a) * r, -Math.cos(a) * r);
   }
 
+  // Hibiscus along the near bank.
+  for (const z of [-30, -23, -17.5, 4, 11, 18, 26])
+    put(hibiscus(rand, 0.9 + rand() * 0.4, z % 2 ? 0xffc53d : 0xe8274b), -14.6, z);
+
+  const parakeets = buildParakeets(rand);
+  group.add(parakeets.group);
+
   scene.add(group);
-  return { group, update: day.update };
+  return {
+    group,
+    rare: parakeets,
+    update: (t, heading) => {
+      day.update(t);
+      parakeets.update(t, heading);
+      stream.update(t);
+    },
+    setScore: board.set,
+  };
 }

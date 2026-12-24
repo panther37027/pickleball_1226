@@ -17,25 +17,23 @@ import {
   type ScoreboardTeam,
   box,
   canvasTexture,
+  castShadows,
   ground,
   isSharedMaterial,
   palm,
   scoreboard,
+  scoreboardFace,
   std,
   sunLight,
 } from './venueKit';
+import { buildJanitor } from './janitor';
 import type { Jets } from './jets';
+import type { RareEvent } from './rareEvent';
 import { buildJonesFarm } from './jonesFarm';
 import { buildWailupe } from './wailupe';
 import { type IslandScene, buildIsland, isYuccaMaterial, yucca } from './island';
-import {
-  CROWD_ATTRIBUTES,
-  HAIRSTYLES,
-  MODEL_HAIR_COLORS,
-  bakeFigure,
-  crowdMotion,
-  isCrowdMaterial,
-} from './modelCharacter';
+import { CROWD_ATTRIBUTES, isCrowdMaterial } from './modelCharacter';
+import { crowdDriver, spectator } from './spectators';
 
 export type VenueId = 'gym' | 'tropical' | 'wailupe' | 'jones-farm';
 export type Ambience = AmbienceKind;
@@ -58,86 +56,10 @@ export interface VenueHandle {
   island?: IslandScene;
   /** Planes that fly over now and then. */
   jets?: Jets;
-  /** Show the score on the venue's scoreboard, if it has one. Cheap to call every frame. */
-  setScore?(teams: readonly ScoreboardTeam[]): void;
-}
-
-// ---------------------------------------------------------------- Spectators
-
-const CROWD_COLORS = [
-  0xd35400, 0x2980b9, 0x27ae60, 0x8e44ad, 0xc0392b, 0xf1c40f, 0x7f8c8d, 0xecf0f1,
-];
-
-/**
- * Someone seated: a Quaternius figure baked into a still pose (cheap to draw), or a simple shape
- * until the models have loaded. `at.y` is the top of the seat; `yaw` 0 faces +z.
- */
-function spectator(
-  assets: GameAssets | null,
-  rand: () => number,
-  at: { x: number; y: number; z: number; yaw: number },
-  seed: number,
-): THREE.Mesh[] {
-  const pick = <T>(list: readonly T[]): T => list[Math.floor(rand() * list.length)]!;
-  const color = pick(CROWD_COLORS);
-  if (!assets?.bodies) {
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.45, 3, 6), std(color));
-    body.position.set(at.x, at.y + 0.45, at.z);
-    body.castShadow = true;
-    const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.14, 0), std(0xd9a066));
-    head.position.set(at.x, at.y + 0.95, at.z);
-    return [body, head];
-  }
-  const look = {
-    hair: rand() < 0.15 ? null : pick(HAIRSTYLES),
-    body: pick(['male', 'female'] as const),
-    tone: pick(['light', 'dark'] as const),
-    hairColor: pick(MODEL_HAIR_COLORS),
-    shirt: color,
-    shorts: pick([0x23262d, 0x34495e, 0x6b5b45]),
-    shoes: 0xdddddd,
-  };
-  const clip = pick(['Sitting_Idle_Loop', 'Sitting_Talking_Loop']);
-  const turn = at.yaw + (rand() - 0.5) * 0.5;
-  return bakeFigure(
-    assets,
-    look,
-    clip,
-    rand() * 3,
-    (pelvis) => {
-      const rot = new THREE.Matrix4().makeRotationY(turn);
-      const p = pelvis.clone().applyMatrix4(rot);
-      return new THREE.Matrix4()
-        .makeTranslation(at.x - p.x, at.y + 0.14 - p.y, at.z - p.z)
-        .multiply(rot);
-    },
-    seed,
-  );
-}
-
-/** How long spectators keep their arms up after a long rally, seconds. */
-const CHEER_TIME = 2.6;
-
-/** Moves a venue's spectators: small movements all the time, arms up when they cheer. */
-function crowdDriver(): { update: (t: number) => void; cheer: () => void } {
-  let last: number | null = null;
-  let cheerFor = 0;
-  crowdMotion.crowdCheer.value = 0;
-  return {
-    update: (t) => {
-      const dt = last === null ? 0 : Math.min(0.1, Math.max(0, t - last));
-      last = t;
-      crowdMotion.crowdTime.value += dt;
-      cheerFor = Math.max(0, cheerFor - dt);
-      // Up quickly, down slowly.
-      const want = cheerFor > 0 ? 1 : 0;
-      const c = crowdMotion.crowdCheer;
-      c.value += Math.min(Math.max(want - c.value, -dt / 0.9), dt / 0.35);
-    },
-    cheer: () => {
-      cheerFor = CHEER_TIME;
-    },
-  };
+  /** A sight that comes round every five to ten minutes (the beach has its whales). */
+  rare?: RareEvent;
+  /** Show the score on the venue's scoreboards. Cheap to call every frame. */
+  setScore(teams: readonly ScoreboardTeam[]): void;
 }
 
 // ---------------------------------------------------------------- Gymnasium
@@ -323,10 +245,8 @@ function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueHandle {
     const z = -L;
     // The scoreboard hangs under the windows, where the hoop was.
     end.add(box(9.4, 2.7, 0.2, black, 0, 4.4, z + 0.12));
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(9.2, 2.5), board.material);
+    const face = scoreboardFace(board.material, 9.2, 2.5);
     face.position.set(0, 4.4, z + 0.24);
-    face.name = 'scoreboard';
-    face.userData.dynamic = true; // its picture changes with the score
     end.add(face);
     // Blue wall pads below it, doors with exit signs on either side.
     for (let n = 0; n < 5; n++) end.add(box(1.36, 1.9, 0.12, blue, (n - 2) * 1.4, 1.05, z + 0.07));
@@ -474,6 +394,8 @@ function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueHandle {
   }
 
   const crowd = crowdDriver();
+  const janitor = buildJanitor(assets, rand, L, -5.3);
+  group.add(janitor.group);
 
   scene.add(group);
   return {
@@ -482,8 +404,12 @@ function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueHandle {
     group,
     surface: 'wood',
     ambience: 'gym',
-    update: crowd.update,
+    update: (t, heading) => {
+      crowd.update(t);
+      janitor.update(t, heading);
+    },
     cheer: crowd.cheer,
+    rare: janitor,
     setScore: board.set,
   };
 }
@@ -628,6 +554,46 @@ function buildTropical(scene: THREE.Scene, assets: GameAssets | null): VenueHand
   }
   const crowd = crowdDriver();
 
+  // A driftwood scoreboard at each end, between two surfboards. Low, so the sea shows over it.
+  const board = scoreboard('TROPICAL RESORT', 'driftwood');
+  const bamboo = std(0xc9a866);
+  const thatch = std(0xb08d4f, { roughness: 1 });
+  for (const s of [-1, 1]) {
+    const g = new THREE.Group();
+    g.position.z = s * 18.8;
+    g.rotation.y = s < 0 ? 0 : Math.PI;
+    const face = scoreboardFace(board.material, 6.4, 1.74);
+    face.position.set(0, 1.85, 0.08);
+    g.add(face, box(6.6, 1.92, 0.12, std(0x7a5a3a), 0, 1.85, 0));
+    for (const x of [-3.1, 3.1]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 3.1, 8), bamboo);
+      post.position.set(x, 1.55, -0.12);
+      g.add(post);
+    }
+    // A strip of thatch along the top.
+    for (let i = 0; i < 34; i++) {
+      const tuft = box(0.24, 0.42, 0.05, thatch, -3.3 + i * 0.2, 2.86, 0.1);
+      tuft.rotation.set(-0.5, 0, ((i % 5) - 2) * 0.09);
+      g.add(tuft);
+    }
+    const surf = new THREE.SphereGeometry(1, 14, 10);
+    for (const [x, color, stripe, lean] of [
+      [-4.1, 0x2fb5b0, 0xfff4d8, 0.08],
+      [4.1, 0xf0704a, 0xffe27a, -0.08],
+    ] as const) {
+      const plank = new THREE.Mesh(surf.clone(), std(color, { flatShading: false }));
+      plank.scale.set(0.34, 1.35, 0.045);
+      const line = new THREE.Mesh(surf.clone(), std(stripe, { flatShading: false }));
+      line.scale.set(0.07, 1.3, 0.052);
+      const both = new THREE.Group().add(plank, line);
+      both.position.set(x, 1.28, 0);
+      both.rotation.z = lean;
+      g.add(both);
+    }
+    castShadows(g, false);
+    group.add(g);
+  }
+
   scene.add(group);
   return {
     id: 'tropical',
@@ -640,6 +606,7 @@ function buildTropical(scene: THREE.Scene, assets: GameAssets | null): VenueHand
       crowd.update(t);
     },
     cheer: crowd.cheer,
+    setScore: board.set,
     island,
   };
 }
@@ -656,12 +623,12 @@ export const VENUES: Readonly<
     ambience: 'wailupe',
     ...buildWailupe(scene, assets),
   }),
-  'jones-farm': (scene) => ({
+  'jones-farm': (scene, assets) => ({
     id: 'jones-farm',
     name: 'Intel Jones Farm',
     surface: 'court',
     ambience: 'campus',
-    ...buildJonesFarm(scene),
+    ...buildJonesFarm(scene, assets),
   }),
 };
 

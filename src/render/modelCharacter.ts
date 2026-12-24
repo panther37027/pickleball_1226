@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Vec3 } from '../sim/vec';
 import type { BodyId, GameAssets, SkinTone } from './assets';
-import { type PlayerView, type ServePose, holdWeight } from './character';
+import { type FinalePose, type PlayerView, type ServePose, holdWeight } from './character';
 import { buildPaddle } from './paddle';
 
 export interface ModelLook {
@@ -26,6 +26,8 @@ export interface ModelLook {
   shirt: number;
   shorts: number;
   shoes: number;
+  /** Long trousers in the shorts' colour. */
+  trousers?: boolean;
 }
 
 export const HAIRSTYLES = ['Hair_SimpleParted', 'Hair_Buzzed', 'Hair_Long', 'Hair_Buns'] as const;
@@ -92,7 +94,8 @@ export function clothingColors(mesh: THREE.SkinnedMesh, look: ModelLook): Float3
     p.fromBufferAttribute(pos, v).applyMatrix4(mesh.bindMatrix);
     const side = name.endsWith('_r') ? 'r' : 'l';
     let cloth: Cloth = 'skin';
-    if (/^spine_|^clavicle_/.test(name)) cloth = 'shirt';
+    if (look.trousers && /^thigh_|^calf_/.test(name)) cloth = 'shorts';
+    else if (/^spine_|^clavicle_/.test(name)) cloth = 'shirt';
     else if (name === 'pelvis') cloth = 'shorts';
     else if (name.startsWith('upperarm_'))
       cloth = along(p, at(`upperarm_${side}`), at(`lowerarm_${side}`)) < 0.42 ? 'shirt' : 'skin';
@@ -206,7 +209,7 @@ const _bq = new THREE.Quaternion();
 const _target = new THREE.Quaternion();
 
 /** Turn a bone (in world space) so it points from itself toward `dir`, blended by `w`. */
-function aimBone(bone: THREE.Bone, child: THREE.Bone, dir: THREE.Vector3, w: number): void {
+export function aimBone(bone: THREE.Bone, child: THREE.Bone, dir: THREE.Vector3, w: number): void {
   if (w <= 0 || !bone.parent) return;
   bone.getWorldPosition(_a);
   child.getWorldPosition(_b);
@@ -338,11 +341,20 @@ export class ModelCharacter implements PlayerView {
   /** Each bone as the clips left it, before the turns and aiming done in code. */
   private clipPose = new Map<THREE.Bone, THREE.Quaternion>();
   private serve: ServePose | null = null;
+  private finale: FinalePose | null = null;
+  /** Holds the model, so it can sit on the ground or lie on its back. */
+  private tilt = new THREE.Group();
+  /** Points on the face in the head bone's own space, found in the bind pose. */
+  private face: { eyes: THREE.Vector3; cheeks: Record<'l' | 'r', THREE.Vector3> } | null = null;
+  /** The paddle in the hand, and the one dropped on the ground by someone crying. */
+  private paddle: THREE.Object3D | null = null;
+  private dropped: THREE.Object3D | null = null;
 
   constructor(assets: GameAssets, fig: Figure) {
     this.fig = fig;
     fig.model.rotation.y = FACE_FIX;
-    this.root.add(fig.model);
+    this.tilt.add(fig.model);
+    this.root.add(this.tilt);
     this.bone = (n) => fig.bones.get(n);
     for (const b of fig.bones.values()) this.clipPose.set(b, b.quaternion.clone());
     this.mixer = new THREE.AnimationMixer(fig.model);
@@ -362,6 +374,7 @@ export class ModelCharacter implements PlayerView {
       this.actions.set(name, a);
     }
     this.addPaddle(fig);
+    this.findFace();
   }
 
   /** A paddle in the right hand, built in the bind pose so it sits in the grip. */
@@ -392,7 +405,78 @@ export class ModelCharacter implements PlayerView {
     paddle.matrixAutoUpdate = false;
     paddle.matrix.copy(hand.matrixWorld.clone().invert().multiply(world));
     hand.add(paddle);
+    this.paddle = paddle;
     this.fig.owned.push(...owned);
+    const floor = group.clone();
+    floor.rotation.set(-Math.PI / 2, 0, 0.7);
+    floor.position.set(0.62, 0.02, -0.15);
+    floor.visible = false;
+    this.root.add(floor);
+    this.dropped = floor;
+  }
+
+  private findFace(): void {
+    const head = this.bone('Head');
+    if (!head) return;
+    this.root.updateMatrixWorld(true);
+    const h = head.getWorldPosition(new THREE.Vector3());
+    // The figure faces -z here.
+    const at = (x: number, y: number, z: number) =>
+      head.worldToLocal(new THREE.Vector3(h.x + x, h.y + y, h.z - z));
+    this.face = {
+      eyes: at(0, 0.1, 0.12),
+      cheeks: { l: at(-0.06, 0, 0.17), r: at(0.06, 0, 0.17) },
+    };
+  }
+
+  setFinale(pose: FinalePose | null): void {
+    this.finale = pose;
+  }
+
+  eyes(): THREE.Vector3 {
+    const head = this.bone('Head');
+    if (!head || !this.face) return this.root.position.clone().setY(1.6);
+    head.updateWorldMatrix(true, false);
+    return head.localToWorld(this.face.eyes.clone());
+  }
+
+  /** Losing the match: down on the ground, knees up, hands over the face, shoulders heaving. */
+  private grieve(f: FinalePose, k: number): void {
+    const lying = f.mood === 'lie';
+    const pelvis = this.bone('pelvis');
+    if (!pelvis) return;
+    // Sitting, the hips come down to the ground; on their back, the hips' depth is their height.
+    const hips = this.root.worldToLocal(pelvis.getWorldPosition(new THREE.Vector3()));
+    this.tilt.rotation.x = lying ? (Math.PI / 2) * k : 0;
+    this.tilt.position.y = (lying ? 0.15 + hips.z : 0.13 - hips.y) * k;
+    this.root.updateMatrixWorld(true);
+
+    const sob = f.still ? 0 : Math.sin(f.t * 11) * (0.6 + 0.4 * Math.sin(f.t * 1.7));
+    const right = this.dirWorld([1, 0, 0]);
+    turnBone(this.bone('spine_01'), right, (lying ? 0 : -0.3) * k);
+    turnBone(this.bone('spine_02'), right, ((lying ? -0.08 : -0.32) + sob * 0.05) * k);
+    turnBone(this.bone('Head'), right, ((lying ? -0.2 : -0.3) + sob * 0.05) * k);
+    for (const [s, x] of [
+      ['l', -1],
+      ['r', 1],
+    ] as const) {
+      const leg = (from: string, to: string, dir: Dir) => {
+        const a = this.bone(`${from}_${s}`);
+        const b = this.bone(`${to}_${s}`);
+        if (a && b) aimBone(a, b, this.dirWorld(dir), k);
+      };
+      leg('thigh', 'calf', [x * 0.17, 0.64, 0.75]);
+      leg('calf', 'foot', [x * 0.03, -0.74, 0.6]);
+      leg('foot', 'ball', [x * 0.1, -0.25, 1]);
+      if (!this.face) continue;
+      const head = this.bone('Head')!;
+      const wrist = head.localToWorld(this.face.cheeks[s].clone());
+      this.reachArm(s, wrist, this.dirWorld(lying ? [x, 0.1, 0.8] : [x * 0.6, -1, 0.3]), k);
+      const hand = this.bone(`hand_${s}`);
+      const mid = this.bone(`middle_01_${s}`);
+      if (hand && mid)
+        aimBone(hand, mid, this.dirWorld(lying ? [-x * 0.25, 0.05, -1] : [-x * 0.25, 1, 0.1]), k);
+    }
   }
 
   dispose(): void {
@@ -426,32 +510,36 @@ export class ModelCharacter implements PlayerView {
     return Math.atan2(-across.z, across.x);
   }
 
-  /** Bend the left arm so the hand is just above a point (holding the ball from the top). */
-  private reachLeft(to: Vec3, w: number): void {
-    const ul = this.bone('upperarm_l');
-    const fl = this.bone('lowerarm_l');
-    const hl = this.bone('hand_l');
-    const ml = this.bone('middle_01_l');
-    if (!ul || !fl || !hl) return;
-    const s = ul.getWorldPosition(new THREE.Vector3());
-    const e = fl.getWorldPosition(new THREE.Vector3());
-    const h = hl.getWorldPosition(new THREE.Vector3());
+  /** Bend an arm so its wrist is at a point, the elbow toward `pole`. */
+  private reachArm(side: 'l' | 'r', wrist: THREE.Vector3, pole: THREE.Vector3, w: number): void {
+    const upper = this.bone(`upperarm_${side}`);
+    const fore = this.bone(`lowerarm_${side}`);
+    const hand = this.bone(`hand_${side}`);
+    if (!upper || !fore || !hand) return;
+    const s = upper.getWorldPosition(new THREE.Vector3());
+    const e = fore.getWorldPosition(new THREE.Vector3());
+    const h = hand.getWorldPosition(new THREE.Vector3());
     const a = s.distanceTo(e);
     const b = e.distanceTo(h);
-    // The wrist sits behind and above the ball; the fingers close over it.
-    const wrist = new THREE.Vector3(to.x, to.y + 0.13, to.z).add(this.dirWorld([-0.05, 0, -0.07]));
-    const line = wrist.sub(s);
+    const line = wrist.clone().sub(s);
     const d = clamp(line.length(), Math.abs(a - b) + 0.01, a + b - 0.005);
     line.normalize();
-    // Elbow: out to the left and down.
     const along = (a * a - b * b + d * d) / (2 * d);
     const out = Math.sqrt(Math.max(0, a * a - along * along));
-    const pole = this.dirWorld([-0.6, -0.8, 0]);
-    pole.addScaledVector(line, -pole.dot(line)).normalize();
-    const elbow = line.clone().multiplyScalar(along).addScaledVector(pole, out);
-    aimBone(ul, fl, elbow, w);
-    aimBone(fl, hl, line.clone().multiplyScalar(d).sub(elbow), w);
-    if (ml) aimBone(hl, ml, this.dirWorld([0.25, -0.7, 0.6]), w);
+    const bend = pole.clone().addScaledVector(line, -pole.dot(line)).normalize();
+    const elbow = line.clone().multiplyScalar(along).addScaledVector(bend, out);
+    aimBone(upper, fore, elbow, w);
+    aimBone(fore, hand, line.clone().multiplyScalar(d).sub(elbow), w);
+  }
+
+  /** Bend the left arm so the hand is just above a point (holding the ball from the top). */
+  private reachLeft(to: Vec3, w: number): void {
+    // The wrist sits behind and above the ball; the fingers close over it. Elbow out and down.
+    const wrist = new THREE.Vector3(to.x, to.y + 0.13, to.z).add(this.dirWorld([-0.05, 0, -0.07]));
+    this.reachArm('l', wrist, this.dirWorld([-0.6, -0.8, 0]), w);
+    const hand = this.bone('hand_l');
+    const mid = this.bone('middle_01_l');
+    if (hand && mid) aimBone(hand, mid, this.dirWorld([0.25, -0.7, 0.6]), w);
   }
 
   update(
@@ -479,6 +567,16 @@ export class ModelCharacter implements PlayerView {
     const dx = faceToward.x - feet.x;
     const dz = faceToward.z - feet.z;
     if (dx * dx + dz * dz > 1e-4) this.root.rotation.y = Math.atan2(-dx, -dz);
+    const end = this.finale;
+    const endW = end ? ease(clamp(end.settled, 0, 1)) : 0;
+    const party = end?.mood === 'dance' ? endW : 0;
+    const grief = end && end.mood !== 'dance' ? endW : 0;
+    // Dancers turn this way and that.
+    if (end && party > 0 && !end.still) this.root.rotation.y += Math.sin(end.t * 0.9) * party;
+    this.tilt.position.set(0, 0, 0);
+    this.tilt.rotation.set(0, 0, 0);
+    if (this.paddle) this.paddle.visible = grief < 0.4;
+    if (this.dropped) this.dropped.visible = grief >= 0.4;
     this.root.updateMatrixWorld();
 
     if (swingStart !== this.lastSwingStart) {
@@ -506,10 +604,18 @@ export class ModelCharacter implements PlayerView {
     const c = (simT - this.celebrateStart) / CELEBRATE_TIME;
     const celebrating = this.celebrateWin && c >= 0 && c <= 1 && speed < 1;
     const dancing = celebrating && this.celebrateStyle === 0 && !reducedMotion;
-    const dance = dancing
-      ? Math.sin(Math.min(1, c * 4) * Math.PI * 0.5) * (c > 0.8 ? (1 - c) / 0.2 : 1)
-      : 0;
-    const armsUp = celebrating && this.celebrateStyle !== 0 ? Math.sin(c * Math.PI) : 0;
+    const dance = end
+      ? end.still
+        ? 0
+        : party
+      : dancing
+        ? Math.sin(Math.min(1, c * 4) * Math.PI * 0.5) * (c > 0.8 ? (1 - c) / 0.2 : 1)
+        : 0;
+    const armsUp = end?.still
+      ? party
+      : !end && celebrating && this.celebrateStyle !== 0
+        ? Math.sin(c * Math.PI)
+        : 0;
     const run = clamp((speed - 0.25) / (JOG_SPEED - 0.25), 0, 1);
     const moving = clamp((speed - 0.2) / 0.4, 0, 1);
     const jogMix = clamp((speed - 1.3) / 1.0, 0, 1);
@@ -517,8 +623,8 @@ export class ModelCharacter implements PlayerView {
     const set = (n: string, w: number) => this.actions.get(n)?.setEffectiveWeight(w);
     const still = (1 - moving) * (1 - dance);
     const walking = this.actions.has('Walk_Loop') ? 1 - jogMix : 0;
-    set('Idle_Loop', still * 0.6);
-    set('Crouch_Idle_Loop', still * 0.4);
+    set('Idle_Loop', still * (0.6 + 0.4 * grief));
+    set('Crouch_Idle_Loop', still * 0.4 * (1 - grief));
     set('Walk_Loop', moving * walking * (1 - dance));
     set('Jog_Fwd_Loop', moving * (1 - walking) * (1 - sprint) * (1 - dance));
     set('Sprint_Loop', moving * (1 - walking) * sprint * (1 - dance));
@@ -537,6 +643,10 @@ export class ModelCharacter implements PlayerView {
     this.mixer.update(dt);
     for (const [b, q] of this.clipPose) q.copy(b.quaternion);
     this.fig.model.updateMatrixWorld(true);
+    if (end && grief > 0) {
+      this.grieve(end, grief);
+      return;
+    }
 
     // --- Shuffle: hips turn toward the direction of travel, chest stays on the ball ---
     const along = backwards ? -fwd : fwd;
@@ -552,7 +662,7 @@ export class ModelCharacter implements PlayerView {
     if (steady > 0) turnBone(this.bone('spine_03'), UP, -this.chestYaw() * steady);
 
     // --- Losing a point: a slump, a shake of the head, or a look up at the sky ---
-    if (!this.celebrateWin && c >= 0 && c <= 1) {
+    if (!end && !this.celebrateWin && c >= 0 && c <= 1) {
       const k = Math.sin(c * Math.PI);
       const right = this.dirWorld([1, 0, 0]);
       if (this.celebrateStyle === 0) {
@@ -569,7 +679,7 @@ export class ModelCharacter implements PlayerView {
     }
 
     // --- Winning a point (not dancing): left arm up too for "both arms up" ---
-    if (armsUp > 0 && this.celebrateStyle === 2) {
+    if (armsUp > 0 && (end || this.celebrateStyle === 2)) {
       const ul = this.bone('upperarm_l');
       const fl = this.bone('lowerarm_l');
       const hl = this.bone('hand_l');
@@ -577,6 +687,26 @@ export class ModelCharacter implements PlayerView {
         aimBone(ul, fl, this.dirWorld([-0.35, 1, 0.1]), armsUp);
         aimBone(fl, hl, this.dirWorld([-0.2, 1, 0]), armsUp);
       }
+    }
+
+    // --- Winning the match: every few seconds the dance breaks into both arms pumping overhead ---
+    if (end && dance > 0) {
+      const wave = Math.sin(end.t * 0.8 + 0.6);
+      const up = dance * ease(clamp((wave - 0.15) / 0.35, 0, 1));
+      const beat = Math.abs(Math.sin(end.t * 6.5));
+      if (up > 0)
+        for (const [s, x] of [
+          ['l', -1],
+          ['r', 1],
+        ] as const) {
+          const ul = this.bone(`upperarm_${s}`);
+          const fl = this.bone(`lowerarm_${s}`);
+          const hl = this.bone(`hand_${s}`);
+          if (!ul || !fl || !hl) continue;
+          aimBone(ul, fl, this.dirWorld([x * 0.45, 0.7 + 0.5 * beat, 0.15]), up);
+          aimBone(fl, hl, this.dirWorld([x * (0.5 - 0.45 * beat), 1, 0.1]), up);
+        }
+      this.tilt.position.y = 0.09 * up * beat;
     }
 
     // --- Serving: the free hand holds the ball out over the paddle, then lets go ---
@@ -686,6 +816,31 @@ export const isCrowdMaterial = (m: THREE.Material): boolean =>
   [...crowdMaterials.values()].includes(m as THREE.MeshStandardMaterial);
 
 /**
+ * Changes a baked figure's pose before it's photographed. `aim` points a bone at a direction in the
+ * figure's own frame (x = its left, y = up, z = forward); `step` is 0, then 1 a moment later, and
+ * the crowd sways between the two.
+ */
+export type PoseTweak = (
+  aim: (bone: string, child: string, dir: readonly [number, number, number]) => void,
+  step: 0 | 1,
+) => void;
+
+/** Hands on the keys of a laptop, head down to the screen. */
+export const TYPING: PoseTweak = (aim, step) => {
+  aim('neck_01', 'Head', [0, 0.85, 0.5]);
+  for (const [s, side] of [
+    ['l', 1],
+    ['r', -1],
+  ] as const) {
+    aim(`upperarm_${s}`, `lowerarm_${s}`, [side * 0.22, -0.93, 0.25]);
+    // The hands go up and down in turn.
+    const tap = (step === 0) === (s === 'l') ? 0.05 : -0.05;
+    aim(`lowerarm_${s}`, `hand_${s}`, [side * -0.3, 0.02 + tap, 0.95]);
+    aim(`hand_${s}`, `middle_01_${s}`, [side * -0.1, -0.25 - tap * 3, 0.95]);
+  }
+};
+
+/**
  * A still figure for the crowd: the light body in one frame of a clip, baked into plain meshes
  * (no skeleton to update each frame). `place` positions it in the world. Three more poses are
  * baked as offsets from the first, for the shader to blend in: hands a moment later in the clip,
@@ -698,6 +853,7 @@ export function bakeFigure(
   time: number,
   place: (pelvis: THREE.Vector3) => THREE.Matrix4,
   seed = 0,
+  tweak?: PoseTweak,
 ): THREE.Mesh[] {
   const fig = buildFigure(assets, look, true);
   const clip = assets.clips.get(clipName);
@@ -708,6 +864,15 @@ export function bakeFigure(
     mixer.setTime(time % clip.duration);
   }
   fig.model.updateMatrixWorld(true);
+  const pose = (step: 0 | 1) => {
+    fig.model.updateMatrixWorld(true);
+    tweak?.((bone, child, dir) => {
+      const b = fig.bones.get(bone);
+      const to = fig.bones.get(child);
+      if (b && to) aimBone(b, to, new THREE.Vector3(...dir), 1);
+    }, step);
+  };
+  pose(0);
   const pelvis =
     fig.bones.get('pelvis')?.getWorldPosition(new THREE.Vector3()) ?? new THREE.Vector3();
   const to = place(pelvis);
@@ -728,12 +893,13 @@ export function bakeFigure(
     });
   };
   const still = shoot();
-  const pose = new Map([...fig.bones.values()].map((b) => [b, b.quaternion.clone()]));
+  const rest = new Map([...fig.bones.values()].map((b) => [b, b.quaternion.clone()]));
   const restore = () => {
-    for (const [b, q] of pose) b.quaternion.copy(q);
+    for (const [b, q] of rest) b.quaternion.copy(q);
     fig.model.updateMatrixWorld(true);
   };
-  if (clip) mixer.setTime((time + 0.8) % clip.duration);
+  if (clip) mixer.setTime((time + (tweak ? 0 : 0.8)) % clip.duration);
+  pose(1);
   const swayed = shoot();
   restore();
   turnBone(fig.bones.get('Head'), UP, 0.5);

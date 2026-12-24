@@ -4,14 +4,7 @@
  * Everything is reachable with the keyboard alone (Tab / arrows / Enter / Esc)
  * and with a gamepad alone (D-pad; A = select, B = back on Xbox pads, the other way round on Switch controllers).
  */
-import {
-  BIND_ACTIONS,
-  BIND_LABELS,
-  type Binding,
-  bindingProblems,
-  keyName,
-  RESERVED_CODES,
-} from '../input/bindings';
+import { P1_KEYS, keyName } from '../input/bindings';
 import type { PadInfo } from '../input/devices';
 import { CAMERA_LABELS, CAMERA_MODES, type CameraMode } from '../render/cameraMath';
 import {
@@ -19,7 +12,6 @@ import {
   type LookChoice,
   type P2Layout,
   type Settings,
-  defaultSettings,
   p2KeysFor,
 } from './settings';
 import {
@@ -32,12 +24,11 @@ import {
   VENUE_CHOICES,
   positions,
   setupProblems,
-  chooseFormat,
-  chooseVenue,
 } from './setup';
+import { NAME_MAX, cleanName } from './names';
 import { CREDITS, LICENCE_URLS, MADE_BY } from './credits';
 
-const LOOK_BODIES = [
+const GENDERS = [
   { value: 'male', label: 'Male' },
   { value: 'female', label: 'Female' },
 ] as const;
@@ -74,6 +65,10 @@ export interface MenuCallbacks {
   quitToTitle(): void;
   settingsChanged(s: Settings): void;
   click(): void;
+  /** The name showing for a position on the setup screen: typed, or random. */
+  nameOf(position: number): string;
+  /** The same for their gender. */
+  genderOf(position: number): 'male' | 'female';
   /** Connected controllers, for the setup screen. */
   pads?(): PadInfo[];
 }
@@ -81,6 +76,12 @@ export interface MenuCallbacks {
 export interface ResultsInfo {
   headline: string;
   detail: string;
+  /** Column headings: each team's players, and CSS colour. */
+  teams: { name: string; color: string }[];
+  /** One row per stat, a number for each team. */
+  rows: { label: string; values: [number, number]; unit?: string }[];
+  /** Numbers for the whole match. */
+  facts: { label: string; value: number; unit?: string }[];
 }
 
 /** The controls screen before a match: one card per person. */
@@ -118,13 +119,11 @@ function h(
 export class Menus {
   readonly root: HTMLElement;
   current: ScreenId | null = null;
-  /** True while waiting for a key to bind: the game must ignore key presses. */
-  capturing = false;
   setup: SetupChoices;
   private history: ScreenId[] = [];
-  /** Something the setup screen changed on its own, shown once. */
-  private note: string | null = null;
-  private results: ResultsInfo = { headline: '', detail: '' };
+  private results: ResultsInfo = { headline: '', detail: '', teams: [], rows: [], facts: [] };
+  /** The stats have rolled up once for this match: show them settled from then on. */
+  private rolled = false;
   private ready: ReadyInfo = { players: [] };
   private keytestHeld = new Set<string>();
   private keytestPeak = 0;
@@ -170,7 +169,6 @@ export class Menus {
 
   /** Esc / gamepad B. Returns false when there's nowhere to go back to. */
   back(): boolean {
-    if (this.capturing) return true;
     if (this.current === 'pause') {
       this.cb.resume();
       return true;
@@ -194,6 +192,7 @@ export class Menus {
 
   showResults(info: ResultsInfo): void {
     this.results = info;
+    this.rolled = false;
     this.history = [];
     this.show('results', false);
   }
@@ -247,7 +246,6 @@ export class Menus {
   }
 
   private arrowNav(e: KeyboardEvent): void {
-    if (this.capturing) return;
     const t = e.target as HTMLElement;
     if (t instanceof HTMLSelectElement || (t instanceof HTMLInputElement && t.type === 'range'))
       return;
@@ -285,13 +283,7 @@ export class Menus {
           this.btn('Quit to title', () => this.cb.quitToTitle()),
         );
       case 'results':
-        return this.panel(
-          this.results.headline,
-          h('p', { class: 'lead' }, this.results.detail),
-          this.btn('Rematch', () => this.cb.restart(), true),
-          this.btn('Change setup', () => this.show('setup')),
-          this.btn('Title', () => this.cb.quitToTitle()),
-        );
+        return this.resultsScreen();
       case 'options':
         return this.optionsScreen();
       case 'keytest':
@@ -373,11 +365,48 @@ export class Menus {
     return h('label', { class: 'field check' }, box, h('span', {}, label));
   }
 
+  /** The name of whoever plays position `i`. Clearing it brings back their random name. */
+  private nameField(i: number): HTMLElement {
+    const box = h('input', {
+      type: 'text',
+      class: 'name',
+      maxlength: NAME_MAX,
+      autocomplete: 'off',
+      spellcheck: 'false',
+      'aria-label': `Name of position ${i + 1}`,
+      title: 'Name (clear it for a random one)',
+      value: this.cb.nameOf(i),
+      oninput: () => {
+        this.settings.names[i] = cleanName(box.value);
+        this.save();
+      },
+      onchange: () => {
+        box.value = this.cb.nameOf(i);
+      },
+    }) as HTMLInputElement;
+    return box;
+  }
+
+  /** Male or female, starting from a random one. An untyped name changes to match. */
+  private genderField(i: number, changed: () => void): HTMLElement {
+    const now = this.cb.genderOf(i);
+    const box = h('select', {
+      class: 'gender',
+      'aria-label': `Gender of position ${i + 1}`,
+      onchange: () => {
+        this.settings.genders[i] = box.value === 'female' ? 'female' : 'male';
+        this.save();
+        changed();
+      },
+    }) as HTMLSelectElement;
+    for (const o of GENDERS)
+      box.append(h('option', { value: o.value, selected: o.value === now }, o.label));
+    return box;
+  }
+
   private setupScreen(): HTMLElement {
     const c = this.setup;
     const rerender = () => this.show('setup', false);
-    const note = this.note;
-    this.note = null;
     const format = h(
       'div',
       { class: 'segmented', role: 'radiogroup', 'aria-label': 'Format' },
@@ -391,7 +420,7 @@ export class Menus {
             'data-autofocus': c.format === f,
             onclick: () => {
               this.cb.click();
-              this.note = chooseFormat(c, f);
+              c.format = f;
               rerender();
             },
           },
@@ -400,7 +429,6 @@ export class Menus {
       ),
     );
     const names = c.format === 'singles' ? SLOT_NAMES_SINGLES : SLOT_NAMES_DOUBLES;
-    const slotIndex = (i: number) => (c.format === 'singles' ? i : i);
     // Gamepad options show what's connected ("Gamepad 2 · Joy-Con pair").
     const pads = this.cb.pads?.() ?? [];
     const choices = SLOT_CHOICES.map((o) => {
@@ -412,10 +440,15 @@ export class Menus {
       };
     });
     const slots = names.map((name, i) =>
-      this.select<SlotChoice>(name, c.slots[slotIndex(i)]!, choices, (v) => {
-        c.slots[slotIndex(i)] = v;
-        rerender();
-      }),
+      h(
+        'div',
+        { class: 'slot' },
+        this.select<SlotChoice>(name, c.slots[i]!, choices, (v) => {
+          c.slots[i] = v;
+          rerender();
+        }),
+        h('div', { class: 'who' }, this.nameField(i), this.genderField(i, rerender)),
+      ),
     );
     const problems = setupProblems(c);
     const missingPads = positions(c)
@@ -435,7 +468,7 @@ export class Menus {
       { class: 'panel wide' },
       h('h2', {}, 'Match setup'),
       format,
-      h('div', { class: 'grid' }, ...slots),
+      h('div', { class: 'grid two' }, ...slots),
       h(
         'div',
         { class: 'grid' },
@@ -468,12 +501,11 @@ export class Menus {
           (v) => (c.bestOf = v),
         ),
         this.select('Venue', c.venue, VENUE_CHOICES, (v) => {
-          this.note = chooseVenue(c, v);
-          rerender();
+          c.venue = v;
+          rerender(); // Bob is only at the gym
         }),
       ),
       problems.length ? h('p', { class: 'warn', role: 'alert' }, problems.join('. ')) : null,
-      note ? h('p', { class: 'hint note', role: 'status' }, note) : null,
       missingPads.length
         ? h(
             'p',
@@ -484,7 +516,7 @@ export class Menus {
       h(
         'p',
         { class: 'hint' },
-        'Keyboard: up to two people (Player 1 W A S D + V B N, Player 2 the arrows + K L ;). Controllers: up to four, including Switch Pro Controllers and Joy-Cons (see How to play).',
+        'Keyboard: up to two people (see How to play for the keys). Controllers: up to four, including Switch Pro Controllers and Joy-Cons (see How to play).',
       ),
       h(
         'p',
@@ -500,6 +532,84 @@ export class Menus {
         this.btn('Back', () => this.back()),
       ),
     );
+  }
+
+  /** The end of a match, beside the celebration: the result, and stats that roll up in turn. */
+  private resultsScreen(): HTMLElement {
+    const r = this.results;
+    const rolling: { el: HTMLElement; to: number; at: number }[] = [];
+    let turn = 0;
+    const num = (value: number, at: number, unit = '') => {
+      const el = h('span', { class: 'num' }, String(value));
+      rolling.push({ el, to: value, at });
+      return h('span', { 'aria-label': `${value}${unit}` }, el, unit);
+    };
+    const table = h(
+      'table',
+      { class: 'stats' },
+      h(
+        'tr',
+        {},
+        h('td', {}),
+        ...r.teams.map((t) => h('th', { scope: 'col', style: `border-color:${t.color}` }, t.name)),
+      ),
+      ...r.rows.map((row) => {
+        const at = turn++;
+        const best = Math.max(...row.values);
+        return h(
+          'tr',
+          {},
+          h('th', { scope: 'row' }, row.label),
+          ...row.values.map((v) =>
+            h('td', { class: v === best && v > 0 ? 'best' : '' }, num(v, at, row.unit)),
+          ),
+        );
+      }),
+    );
+    const facts = h(
+      'p',
+      { class: 'facts' },
+      ...r.facts.map((f) =>
+        h('span', {}, h('strong', {}, num(f.value, turn, f.unit)), ` ${f.label}`),
+      ),
+    );
+    if (!this.rolled && !this.settings.reducedMotion) this.roll(rolling);
+    this.rolled = true;
+    return h(
+      'div',
+      { class: 'panel results' },
+      h('h2', {}, r.headline),
+      h('p', { class: 'lead' }, r.detail),
+      table,
+      facts,
+      h(
+        'div',
+        { class: 'row' },
+        this.btn('Rematch', () => this.cb.restart(), true, 'primary'),
+        this.btn('Change setup', () => this.show('setup')),
+        this.btn('Title', () => this.cb.quitToTitle()),
+      ),
+    );
+  }
+
+  /** Count numbers up from zero, one row after another. */
+  private roll(items: { el: HTMLElement; to: number; at: number }[]): void {
+    const STAGGER = 260;
+    const EACH = 900;
+    let start: number | null = null;
+    for (const i of items) i.el.textContent = '0';
+    const tick = (now: number) => {
+      if (!items[0]?.el.isConnected) return;
+      start ??= now;
+      let busy = false;
+      for (const { el, to, at } of items) {
+        const k = Math.min(1, Math.max(0, (now - start - at * STAGGER) / EACH));
+        el.textContent = String(Math.round(to * (1 - (1 - k) ** 3)));
+        if (k < 1) busy = true;
+      }
+      if (busy) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
   }
 
   private readyScreen(): HTMLElement {
@@ -558,68 +668,13 @@ export class Menus {
     );
   }
 
-  private bindingTable(player: 1 | 2): HTMLElement {
-    const keys = player === 1 ? this.settings.p1Keys : this.settings.p2Keys;
-    const rows = BIND_ACTIONS.map((a) => {
-      const b = this.btn(keyName(keys[a]), () => this.capture(player, a, b));
-      b.setAttribute(
-        'aria-label',
-        `Player ${player} ${BIND_LABELS[a]}: ${keyName(keys[a])}. Press to change`,
-      );
-      return h('div', { class: 'bind' }, h('span', {}, BIND_LABELS[a]), b);
-    });
-    return h('div', { class: 'binds' }, h('h3', {}, `Player ${player}`), ...rows);
-  }
-
-  private capture(player: 1 | 2, action: (typeof BIND_ACTIONS)[number], button: HTMLElement): void {
-    this.capturing = true;
-    button.textContent = 'Press a key…';
-    const onKey = (e: KeyboardEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      window.removeEventListener('keydown', onKey, true);
-      this.capturing = false;
-      if (e.code === 'Escape') {
-        this.show('options', false);
-        return;
-      }
-      if (RESERVED_CODES.has(e.code)) {
-        this.show('options', false);
-        this.flash(`${keyName(e.code)} is reserved for the game or the browser`);
-        return;
-      }
-      const keys: Binding =
-        player === 1 ? { ...this.settings.p1Keys } : { ...this.settings.p2Keys };
-      keys[action] = e.code;
-      if (player === 1) this.settings.p1Keys = keys;
-      else {
-        this.settings.p2Keys = keys;
-        this.settings.p2Layout = 'custom';
-      }
-      this.save();
-      this.show('options', false);
-    };
-    window.addEventListener('keydown', onKey, true);
-  }
-
-  private flash(text: string): void {
-    const warn =
-      this.root.querySelector('.warn') ??
-      this.root.querySelector('.panel')?.appendChild(h('p', { class: 'warn', role: 'alert' }));
-    if (warn) warn.textContent = text;
-  }
-
-  /** Figure, skin, hair and hair colour for one human player. */
+  /** Skin, hair and hair colour for one human player. */
   private lookPicker(n: 1 | 2, look: LookChoice): HTMLElement {
     const save = () => this.save();
     return h(
       'div',
       { class: 'look' },
       h('h4', {}, `Player ${n}`),
-      this.select('Figure', look.body, LOOK_BODIES, (v) => {
-        look.body = v;
-        save();
-      }),
       this.select('Skin', look.tone, LOOK_TONES, (v) => {
         look.tone = v;
         save();
@@ -637,21 +692,16 @@ export class Menus {
 
   private optionsScreen(): HTMLElement {
     const s = this.settings;
-    const rerender = () => this.show('options', false);
-    const problems = bindingProblems([s.p1Keys, s.p2Keys]);
     const layout = this.select<P2Layout>(
       'Player 2 keys',
       s.p2Layout,
       [
         { value: 'laptop', label: 'Laptop: arrows + K L ;' },
         { value: 'numpad', label: 'Numpad: arrows + Num 1 2 3' },
-        { value: 'custom', label: 'Custom' },
       ],
       (v) => {
         s.p2Layout = v;
-        s.p2Keys = p2KeysFor(v, s.p2Keys);
         this.save();
-        rerender();
       },
     );
     const volume = h('input', {
@@ -671,22 +721,10 @@ export class Menus {
       h('h2', {}, 'Options'),
       h('h3', {}, 'Controls'),
       layout,
-      h('div', { class: 'grid two' }, this.bindingTable(1), this.bindingTable(2)),
-      problems.length
-        ? h('p', { class: 'warn', role: 'alert' }, problems.join('. '))
-        : h('p', { class: 'warn', role: 'alert' }),
       h(
         'div',
         { class: 'row' },
         this.btn('Key test', () => this.show('keytest')),
-        this.btn('Reset keys', () => {
-          const d = defaultSettings();
-          s.p1Keys = d.p1Keys;
-          s.p2Keys = d.p2Keys;
-          s.p2Layout = d.p2Layout;
-          this.save();
-          rerender();
-        }),
       ),
       h('h3', {}, 'Sound'),
       h('label', { class: 'field' }, h('span', {}, 'Volume'), volume),
@@ -744,7 +782,7 @@ export class Menus {
       h(
         'p',
         { class: 'hint' },
-        'Computer players get their own looks. Changes show from the next match. Body variety only changes looks: everyone reaches and runs the same.',
+        'Computer players get their own looks. Names and genders are in Match setup. Changes show from the next match. Body variety only changes looks: everyone reaches and runs the same.',
       ),
       h('h3', {}, 'Gameplay'),
       this.toggle(
@@ -802,7 +840,7 @@ export class Menus {
         'p',
         { class: 'lead' },
         'Hold down the keys two players would press at once (for example W + D + B and ↑ + ← + L). ' +
-          'If a key does not light up while others are held, your keyboard cannot read that combination: change the keys in Options, or use a gamepad.',
+          'If a key does not light up while others are held, your keyboard cannot read that combination: try the other Player 2 keys in Options, or use a gamepad.',
       ),
       this.keytestList,
       this.btn('Done', () => this.back(), true),
@@ -861,9 +899,8 @@ export class Menus {
   }
 
   private helpScreen(): HTMLElement {
-    const s = this.settings;
-    const k1 = s.p1Keys;
-    const k2 = s.p2Keys;
+    const k1 = P1_KEYS;
+    const k2 = p2KeysFor(this.settings.p2Layout);
     const row = (label: string, a: string, b: string) =>
       h('tr', {}, h('th', {}, label), h('td', {}, a), h('td', {}, b));
     const table = h(

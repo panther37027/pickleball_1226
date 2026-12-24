@@ -1,7 +1,7 @@
 import './ui/ui.css';
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { Sfx } from './audio/sfx';
-import { type Binding, keyName, screenToCourt } from './input/bindings';
+import { type Binding, P1_KEYS, keyName, screenToCourt } from './input/bindings';
 import {
   type DeviceId,
   InputDevices,
@@ -16,6 +16,7 @@ import {
   type CameraMode,
   type CameraPose,
   cameraTarget,
+  finaleCamera,
   orbitPose,
   smoothPose,
 } from './render/cameraMath';
@@ -30,6 +31,7 @@ import {
   buildFigure,
   crowdMotion,
 } from './render/modelCharacter';
+import { type FinalePart, Tears, castFinale, finaleAt, finalePose } from './render/finale';
 import {
   RING_COLOR_NAMES,
   applyBodyShape,
@@ -44,13 +46,15 @@ import { type VenueHandle, loadVenue } from './render/venues';
 import { HALF_WIDTH, type Side, sideSign as facing } from './sim/court';
 import { type Actions, Game, SERVE_HOLD } from './sim/game';
 import { DEFAULT_PHYSICS, SIM_DT } from './sim/physics';
+import { MatchStats } from './sim/stats';
 import { createRng } from './sim/rng';
 import type { TeamId } from './sim/rules';
 import { type Vec3, lerp } from './sim/vec';
 import { PerfOverlay } from './ui/perf';
-import { type ReadyInfo, Menus } from './ui/screens';
+import { type ReadyInfo, type ResultsInfo, Menus } from './ui/screens';
 import { locationFromUrl, nextLocation, randomLocation } from './ui/location';
-import { loadSettings, saveSettings } from './ui/settings';
+import { genderAt, lookIndex, nameAt, suggest } from './ui/names';
+import { loadSettings, p2KeysFor, saveSettings } from './ui/settings';
 import {
   type GameSetup,
   type SetupChoices,
@@ -58,7 +62,6 @@ import {
   TEAM_COLORS,
   TEAM_NAMES,
   buildGameSetup,
-  chooseVenue,
 } from './ui/setup';
 
 const $ = (id: string) => {
@@ -73,11 +76,13 @@ const perf = new PerfOverlay(document.body);
 
 // ---------- Settings, input, sound ----------
 const settings = loadSettings();
-const devices = new InputDevices({ ...settings.p1Keys }, { ...settings.p2Keys });
+/** Someone's keys: player 1's never change, player 2 has two layouts to pick from. */
+const keysOf = (dev: DeviceId): Readonly<Binding> =>
+  dev === 'kb1' ? P1_KEYS : p2KeysFor(settings.p2Layout);
+const devices = new InputDevices({ ...P1_KEYS }, { ...keysOf('kb2') });
 const sfx = new Sfx();
 const applySettings = () => {
-  devices.kb1 = { ...settings.p1Keys };
-  devices.kb2 = { ...settings.p2Keys };
+  devices.kb2 = { ...keysOf('kb2') };
   sfx.volume = settings.volume;
   sfx.ambienceVolume = settings.ambienceVolume;
   sfx.muted = settings.muted;
@@ -106,6 +111,14 @@ const makeGame = () =>
     movementAssist: settings.movementAssist,
   });
 let game = makeGame();
+let stats = new MatchStats();
+/** This visit's random names and genders; chosen ones (in settings) come first. */
+const suggestions = suggest(Math.random);
+/** The names in this match, by player. */
+let playerNames: string[] = [];
+const takeNames = () =>
+  (playerNames = game.players.map((p) => nameAt(choices, settings, suggestions, p.id)));
+takeNames();
 /** Ids of the people (not CPUs) in this match, in player order. */
 const humanIds = () => Object.keys(setup.humanDevices).map(Number);
 
@@ -118,6 +131,8 @@ function showVenue(id: VenueHandle['id']): void {
 /** Sounds that go with something passing by. */
 function connectVenue(): void {
   if (venue.jets) venue.jets.onStart = (seconds, direction) => sfx.jet(seconds, direction);
+  const rare = venue.rare;
+  if (rare) rare.onStart = (seconds, direction) => sfx.passing(rare.name, seconds, direction);
 }
 connectVenue();
 const ballView = new BallView(params.ballRadius);
@@ -126,36 +141,32 @@ let playerViews: PlayerView[] = [];
 /** The coloured ring under each person (null for CPUs). */
 let rings: (THREE.Mesh | null)[] = [];
 
-/** CPU looks: a fixed mix of figures, skin tones and hair, different from player to player. */
-const CPU_LOOKS: Omit<ModelLook, 'shirt' | 'shorts' | 'shoes'>[] = [
-  { body: 'female', tone: 'light', hair: 'Hair_Long', hairColor: MODEL_HAIR_COLORS[2]! },
-  { body: 'male', tone: 'dark', hair: 'Hair_Buzzed', hairColor: MODEL_HAIR_COLORS[3]! },
-  { body: 'female', tone: 'dark', hair: 'Hair_Buns', hairColor: MODEL_HAIR_COLORS[0]! },
-  { body: 'male', tone: 'light', hair: 'Hair_SimpleParted', hairColor: MODEL_HAIR_COLORS[4]! },
+/** CPU looks: a fixed mix of skin tones and hair colours by position, and hair to suit. */
+const CPU_LOOKS: Pick<ModelLook, 'tone' | 'hairColor'>[] = [
+  { tone: 'light', hairColor: MODEL_HAIR_COLORS[2]! },
+  { tone: 'dark', hairColor: MODEL_HAIR_COLORS[3]! },
+  { tone: 'dark', hairColor: MODEL_HAIR_COLORS[0]! },
+  { tone: 'light', hairColor: MODEL_HAIR_COLORS[4]! },
 ];
+const CPU_HAIR = {
+  female: ['Hair_Long', 'Hair_Buns'],
+  male: ['Hair_SimpleParted', 'Hair_Buzzed'],
+} as const;
 
 function modelLookFor(id: number, shirt: number): ModelLook {
-  const dev = setup.humanDevices[id];
-  const human =
-    dev === 'kb1'
-      ? 0
-      : dev === 'kb2'
-        ? 1
-        : dev
-          ? Object.keys(setup.humanDevices).indexOf(String(id)) % 2
-          : -1;
-  const clothes = { shirt, shorts: 0x23262d, shoes: 0xe9e9e9 };
-  if (human >= 0) {
+  const body = genderAt(choices, settings, suggestions, id);
+  const base = { body, shirt, shorts: 0x23262d, shoes: 0xe9e9e9 };
+  const human = lookIndex(choices, id);
+  if (human !== null) {
     const c = settings.looks[human]!;
     return {
-      body: c.body,
+      ...base,
       tone: c.tone,
       hair: c.hair >= 0 ? HAIRSTYLES[c.hair]! : null,
       hairColor: MODEL_HAIR_COLORS[c.hairColor]!,
-      ...clothes,
     };
   }
-  return { ...CPU_LOOKS[id % CPU_LOOKS.length]!, ...clothes };
+  return { ...base, ...CPU_LOOKS[id % CPU_LOOKS.length]!, hair: CPU_HAIR[body][id % 2]! };
 }
 
 /** Shirt colour for a player: the team's first colour, or its second for the second player. */
@@ -234,7 +245,10 @@ function startMatch(next: SetupChoices): void {
   if (setup.venue !== venue.id) showVenue(setup.venue);
   seed++;
   attract = false;
+  endFinale();
   game = makeGame();
+  stats = new MatchStats();
+  takeNames();
   buildPlayers();
   prev = capture();
   curr = prev;
@@ -265,7 +279,7 @@ function controlRows(dev: DeviceId): [string, string][] {
       ['Pause', b.pause],
     ];
   }
-  const k: Binding = dev === 'kb1' ? settings.p1Keys : settings.p2Keys;
+  const k = keysOf(dev);
   return [
     ['Move and aim', `${keyName(k.up)} ${keyName(k.left)} ${keyName(k.down)} ${keyName(k.right)}`],
     ['Dink / drop', keyName(k.dink)],
@@ -289,7 +303,7 @@ function readyInfo(): ReadyInfo {
             : `Gamepad ${Number(dev.slice(3)) + 1}${pad ? ` · ${pad.label}` : ''}`;
       const team = game.players[id]!.team;
       return {
-        name: soloHuman() ? `You (${device})` : device,
+        name: `${playerNames[id]} · ${soloHuman() ? `You (${device})` : device}`,
         team: `${TEAM_NAMES[team]} team`,
         shirt: `#${shirtOf(id).toString(16).padStart(6, '0')}`,
         ring: ringCss(n),
@@ -323,6 +337,8 @@ let cameraMode: CameraMode = settings.camera;
 let attract = true;
 /** Seconds the title view has been moving. */
 let orbitT = 0;
+/** The end of a match: everyone's part in it, the tears, and seconds since it began. */
+let finale: { t: number; parts: FinalePart[]; tears: Tears; from: number } | null = null;
 const camInputs = (f: Frame) => ({
   focus: f.players[focusId()] ?? f.players[0]!,
   ball: f.ball,
@@ -459,7 +475,7 @@ function serveKeys(dev: DeviceId): string {
     const b = padButtonNames(devices.kindOf(dev));
     return `${b.dink} soft · ${b.drive} deep · ${b.lob} lob — stick to move and aim`;
   }
-  const k: Binding = dev === 'kb1' ? settings.p1Keys : settings.p2Keys;
+  const k = keysOf(dev);
   return (
     `${keyName(k.dink)} soft · ${keyName(k.drive)} deep · ${keyName(k.lob)} lob` +
     ` — ${keyName(k.up)} ${keyName(k.left)} ${keyName(k.down)} ${keyName(k.right)} to move and aim`
@@ -501,6 +517,131 @@ function updateHud(): void {
   }
 }
 
+/** The names stay at least this long, seconds, even if the first serve comes at once. */
+const NAME_TIME = 3.5;
+const nameEls: HTMLElement[] = [];
+const nameBox = document.createElement('div');
+nameBox.id = 'names';
+document.body.append(nameBox);
+const spot = new THREE.Vector3();
+const across = new THREE.Vector3();
+/** Before the first point: each player's name beside them. Gone soon after the first serve. */
+function updateNames(feet: Vec3[]): void {
+  const show =
+    !attract &&
+    !finale &&
+    stats.rallies === 0 &&
+    game.phase !== 'over' &&
+    (game.phase === 'preServe' || game.t < NAME_TIME);
+  if (nameBox.hidden === show) nameBox.hidden = !show;
+  if (!show) return;
+  while (nameEls.length < playerNames.length) {
+    const el = document.createElement('span');
+    nameEls.push(el);
+    nameBox.append(el);
+  }
+  across.setFromMatrixColumn(camera.matrixWorld, 0);
+  nameEls.forEach((el, i) => {
+    const at = feet[i];
+    el.hidden = !at;
+    if (!at) return;
+    if (el.textContent !== playerNames[i]) el.textContent = playerNames[i]!;
+    el.style.borderColor = `#${shirtOf(i).toString(16).padStart(6, '0')}`;
+    spot.set(at.x, 1.45, at.z).addScaledVector(across, 0.5).project(camera);
+    if (spot.z > 1) el.hidden = true; // behind the camera
+    const x = ((spot.x + 1) / 2) * window.innerWidth;
+    const y = ((1 - spot.y) / 2) * window.innerHeight;
+    el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translateY(-50%)`;
+  });
+}
+
+const MPH = 2.23694;
+function resultsInfo(): ResultsInfo {
+  const st = game.match.state;
+  const w = (st.winner ?? 0) as TeamId;
+  const l: TeamId = w === 0 ? 1 : 0;
+  const names = (t: TeamId) =>
+    game.players
+      .filter((p) => p.team === t)
+      .map((p) => playerNames[p.id]!)
+      .join(' & ');
+  const both = (f: (t: MatchStats['teams'][number]) => number): [number, number] => [
+    f(stats.teams[0]),
+    f(stats.teams[1]),
+  ];
+  return {
+    headline: teamHasSoloHuman(w)
+      ? 'You win!'
+      : soloHuman()
+        ? 'You lose this one'
+        : `${names(w)} ${game.players.length > 2 ? 'win' : 'wins'}!`,
+    detail:
+      (setup.match.bestOf ?? 1) > 1
+        ? `${names(w)} beat ${names(l)}, ${st.games[w]}–${st.games[l]} in games. Last game ${st.score[w]}–${st.score[l]}.`
+        : `${names(w)} beat ${names(l)}, ${st.score[w]}–${st.score[l]}.`,
+    teams: ([0, 1] as const).map((t) => ({
+      name: names(t),
+      color: `#${TEAM_COLORS[t]![0]!.toString(16).padStart(6, '0')}`,
+    })),
+    rows: [
+      { label: 'Points', values: both((t) => t.points) },
+      { label: 'Rallies won', values: both((t) => t.rallies) },
+      { label: 'Shots', values: both((t) => t.shots) },
+      { label: 'Dinks and drops', values: both((t) => t.soft) },
+      { label: 'Drives', values: both((t) => t.drives) },
+      { label: 'Lobs', values: both((t) => t.lobs) },
+      { label: 'Smashes', values: both((t) => t.smashes) },
+      { label: 'Perfect timing', values: both((t) => t.perfect) },
+      { label: 'Fastest shot', values: both((t) => Math.round(t.fastest * MPH)), unit: ' mph' },
+    ],
+    facts: [
+      { label: 'rallies', value: stats.rallies },
+      { label: 'shots in the longest', value: stats.longest },
+      { label: 'played', value: Math.max(1, Math.round(game.t / 60)), unit: ' min' },
+    ],
+  };
+}
+
+/** Winners off to dance, losers down to cry, the camera round them all. */
+function startFinale(): void {
+  const winner = game.match.state.winner ?? 0;
+  const parts = castFinale(
+    game.players.map((p) => ({
+      pos: p.pos,
+      won: p.team === winner,
+      end: facing(game.sideOf(p.id)),
+    })),
+    seed,
+  );
+  finale = {
+    t: settings.reducedMotion ? 8 : 0, // reduced motion: straight to a still picture
+    parts,
+    tears: new Tears(parts.filter((p) => p.mood !== 'dance').length),
+    from: Math.atan2(pose.pos.x, pose.pos.z),
+  };
+  scene.add(finale.tears.group);
+}
+function endFinale(): void {
+  if (!finale) return;
+  finale.tears.dispose();
+  finale = null;
+  camera.clearViewOffset();
+}
+/** Matches the breakpoint in ui.css. */
+const wideWindow = () => window.innerWidth >= 900;
+/** The results panel covers one side (or the bottom of a narrow window): centre on the rest. */
+function frameFinale(): void {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const wide = wideWindow();
+  camera.setViewOffset(w, h, wide ? -0.15 * w : 0, wide ? 0 : 0.24 * h, w, h);
+}
+const finaleShowing = () => finale !== null && menus.current === 'results';
+/** The celebration keeps the location's sounds going; the other menus are quiet. */
+function finaleSound(): void {
+  if (finale) sfx.setAmbience(finaleShowing() && !document.hidden ? venue.ambience : null);
+}
+
 function checkPhase(): void {
   if (game.phase !== lastPhase) {
     if (game.phase === 'preServe') speakScore();
@@ -509,20 +650,12 @@ function checkPhase(): void {
   }
   if (game.phase === 'over' && !resultsShown && game.t - overSince > 1.8) {
     resultsShown = true;
-    const st = game.match.state;
-    const w = (st.winner ?? 0) as TeamId;
-    const l: TeamId = w === 0 ? 1 : 0;
-    const headline = teamHasSoloHuman(w)
-      ? 'You win!'
-      : soloHuman()
-        ? 'You lose this one'
-        : `${teamLabel(w)} wins`;
-    const detail =
-      (setup.match.bestOf ?? 1) > 1
-        ? `Games ${st.games[w]}–${st.games[l]} · last game ${st.score[w]}–${st.score[l]}`
-        : `${teamLabel(w)} ${st.score[w]} – ${st.score[l]} ${teamLabel(l)}`;
+    startFinale();
     setPaused(true);
-    menus.showResults({ headline, detail });
+    menus.showResults(resultsInfo());
+    venue.cheer?.();
+    sfx.applause(3.5);
+    if (!looping) draw(0, 0);
   }
 }
 
@@ -541,9 +674,12 @@ function draw(frameDt: number, alpha: number): void {
     live || game.phase === 'dead',
   );
   // On the title screen the players stand ready, breathing, on the title's own clock.
-  const simT = attract ? orbitT : game.t + alpha * SIM_DT;
+  const simT = attract ? orbitT : game.t + (finale?.t ?? 0) + alpha * SIM_DT;
+  const show = finale;
   const feet = game.players.map((p, i) =>
-    lerp(prev.players[i] ?? p.pos, curr.players[i] ?? p.pos, alpha),
+    show
+      ? finaleAt(show.parts[i]!, show.t).feet
+      : lerp(prev.players[i] ?? p.pos, curr.players[i] ?? p.pos, alpha),
   );
   game.players.forEach((p, i) => {
     const face = live ? ballPos : { x: feet[i]!.x * 0.5, y: 0, z: 0 };
@@ -560,15 +696,25 @@ function draw(frameDt: number, alpha: number): void {
           }
         : null,
     );
+    playerViews[i]?.setFinale(
+      show ? finalePose(show.parts[i]!, show.t, settings.reducedMotion) : null,
+    );
     playerViews[i]?.update(feet[i]!, face, simT, p.swingStart, ballPos, settings.reducedMotion);
     rings[i]?.position.set(feet[i]!.x, 0.015, feet[i]!.z);
   });
+  if (show) {
+    const criers = game.players.filter((_, i) => show.parts[i]!.mood !== 'dance');
+    show.tears.update(
+      criers.map((p) => playerViews[p.id]!),
+      criers.map((p) => finalePose(show.parts[p.id]!, show.t, settings.reducedMotion)),
+    );
+  }
   venue.update(
     performance.now() / 1000,
     Math.atan2(pose.look.x - pose.pos.x, pose.pos.z - pose.look.z),
   );
   const st = game.match.state;
-  venue.setScore?.(
+  venue.setScore(
     TEAM_NAMES.map((name, t) => ({
       name,
       score: st.score[t as TeamId],
@@ -578,15 +724,20 @@ function draw(frameDt: number, alpha: number): void {
   );
   const target = attract
     ? orbitPose(orbitT)
-    : cameraTarget(cameraMode, camInputs({ ball: ballPos, players: feet }));
-  pose = frameDt > 0 && !attract ? smoothPose(pose, target, frameDt, 3) : target;
+    : show
+      ? finaleCamera(show.t, show.from, !wideWindow())
+      : cameraTarget(cameraMode, camInputs({ ball: ballPos, players: feet }));
+  pose = frameDt > 0 && !attract ? smoothPose(pose, target, frameDt, show ? 1.8 : 3) : target;
   applyPose();
+  if (show) frameFinale();
   const shake = (shakeUntil - performance.now()) / 260;
   if (shake > 0) {
     camera.position.x += Math.sin(performance.now() * 0.09) * 0.06 * shake;
     camera.position.y += Math.cos(performance.now() * 0.11) * 0.05 * shake;
   }
   updateHud();
+  camera.updateMatrixWorld();
+  updateNames(feet);
   renderer.render(scene, camera);
   frames++;
 }
@@ -602,6 +753,7 @@ function frame(timeMs: number): void {
   while (acc >= SIM_DT) {
     prev = curr;
     game.step(humanActions(), SIM_DT);
+    stats.add(game.events, (p) => game.players[p]!.team);
     shots += game.events.filter((e) => e.type === 'paddle').length;
     playSounds();
     curr = capture();
@@ -616,30 +768,31 @@ function frame(timeMs: number): void {
 // ---------- Play / pause (paused = not rendering, to save power) ----------
 const playBtn = document.getElementById('play') as HTMLButtonElement | null;
 let looping = false;
-/** What the animation loop is drawing: a match, the title screen's moving view, or nothing. */
-let loop: 'match' | 'title' | null = null;
+/** What the animation loop is drawing: a match, a moving view behind the title or the results, or nothing. */
+let loop: 'match' | 'scene' | null = null;
 function syncLoop(): void {
   const want = document.hidden
     ? null
     : !sim.paused
       ? 'match'
-      : menus.current === 'title' && !settings.reducedMotion
-        ? 'title'
+      : (menus.current === 'title' || finaleShowing()) && !settings.reducedMotion
+        ? 'scene'
         : null;
   if (want === loop) return;
   loop = want;
   looping = want !== null;
   lastMs = null;
   if (want !== 'match') perf.paused();
-  renderer.setAnimationLoop(want === 'match' ? frame : want === 'title' ? titleFrame : null);
+  renderer.setAnimationLoop(want === 'match' ? frame : want === 'scene' ? sceneFrame : null);
 }
 
-/** The title screen: a slow circuit of the court, at half the usual frame rate to save power. */
-function titleFrame(timeMs: number): void {
+/** Behind the title and the results: a slow circuit, at half the usual frame rate to save power. */
+function sceneFrame(timeMs: number): void {
   if (lastMs !== null && timeMs - lastMs < 30) return;
   const dt = lastMs === null ? 0 : Math.min((timeMs - lastMs) / 1000, 0.1);
   lastMs = timeMs;
-  orbitT += dt;
+  if (finale) finale.t += dt;
+  else orbitT += dt;
   draw(dt, 0);
 }
 function setPaused(paused: boolean): void {
@@ -680,8 +833,13 @@ camBtn?.addEventListener('click', () => {
 });
 
 // ---------- Menus ----------
-const menus = new Menus(document.body, settings, {
-  screenChanged: () => syncLoop(),
+const menus: Menus = new Menus(document.body, settings, {
+  screenChanged: () => {
+    syncLoop();
+    finaleSound();
+  },
+  nameOf: (i) => nameAt(menus.setup, settings, suggestions, i),
+  genderOf: (i) => genderAt(menus.setup, settings, suggestions, i),
   start: (c) => {
     sfx.unlock();
     startMatch(c);
@@ -698,7 +856,9 @@ const menus = new Menus(document.body, settings, {
   quitToTitle: () => {
     setPaused(true);
     attract = true;
+    endFinale();
     game = makeGame();
+    stats = new MatchStats();
     buildPlayers();
     prev = capture();
     curr = prev;
@@ -721,19 +881,16 @@ devices.onKey = (code, down) => menus.keyEvent(code, down);
 
 /**
  * [ and ]: the previous or next location, on any screen and in the middle of a match (the match
- * carries on). A doubles match skips the singles courts. Left out of the help on purpose.
+ * carries on). Left out of the help on purpose.
  */
 function switchLocation(step: 1 | -1): void {
-  const keys = [settings.p1Keys, settings.p2Keys].flatMap((k) => Object.values(k));
-  if (keys.includes(step < 0 ? 'BracketLeft' : 'BracketRight')) return; // someone plays with it
-  const doubles = attract ? menus.setup.format === 'doubles' : game.players.length === 4;
-  const to = nextLocation(venue.id, step, doubles);
-  if (to === venue.id) return;
+  const to = nextLocation(venue.id, step);
   setup.venue = to;
   choices.venue = to;
-  chooseVenue(menus.setup, to);
+  menus.setup.venue = to;
   showVenue(to);
   if (!sim.paused) sfx.setAmbience(venue.ambience);
+  finaleSound();
   lastMs = null; // building the scenery takes a moment: don't let the ball jump
   if (menus.current === 'setup') menus.show('setup', false);
   if (!looping) draw(0, 0);
@@ -741,7 +898,9 @@ function switchLocation(step: 1 | -1): void {
 
 window.addEventListener('keydown', (e) => {
   sfx.unlock();
-  if (menus.capturing || e.repeat) return;
+  // Typing a name: only Esc means anything else.
+  const typing = e.target instanceof HTMLInputElement && e.target.type === 'text';
+  if (e.repeat || (typing && e.code !== 'Escape')) return;
   if (e.code === 'BracketLeft') switchLocation(-1);
   if (e.code === 'BracketRight') switchLocation(1);
   if (menus.visible) {
@@ -753,9 +912,8 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
   if (e.code === 'KeyC') nextCamera();
-  // F: frame rate on or off (unless someone plays with F).
-  const bound = [settings.p1Keys, settings.p2Keys].some((k) => Object.values(k).includes('KeyF'));
-  if (e.code === 'KeyF' && !bound) {
+  // F: frame rate on or off.
+  if (e.code === 'KeyF') {
     settings.showPerf = !settings.showPerf;
     saveSettings(settings);
     perf.setVisible(settings.showPerf);
@@ -768,7 +926,10 @@ window.addEventListener('keydown', (e) => {
   }
 });
 window.addEventListener('pointerdown', () => sfx.unlock());
-document.addEventListener('visibilitychange', syncLoop);
+document.addEventListener('visibilitychange', () => {
+  syncLoop();
+  finaleSound();
+});
 window.addEventListener('resize', () => {
   if (!looping) draw(0, 0);
 });
@@ -875,10 +1036,14 @@ declare global {
       renderInfo: () => { calls: number; triangles: number };
       /** Ring colours under each player (null for CPUs). */
       rings: () => (number | null)[];
+      /** Each player's gender in this match. */
+      genders: () => string[];
       /** Each player's figure scale (height, width). */
       bodies: () => { height: number; width: number }[];
       /** Whether the frame-rate overlay is showing, and its text. */
       perf: () => { visible: boolean; text: string };
+      /** The end-of-match scene: each player's part and figure, or null. */
+      finale: () => { mood: string; settled: number; head: number }[] | null;
       /** What each CPU chose to do after the last point (null during play, and for people). */
       afterPoint: () => (string | null)[];
       /** The scenery: the crowd's cheer (0..1), and the beach's sun and whales. */
@@ -886,10 +1051,12 @@ declare global {
         id: string;
         cheer: number;
         jet: boolean;
+        /** The janitor, helicopter or parakeets are out. */
+        rare: boolean;
         island: ReturnType<NonNullable<VenueHandle['island']>['state']> | null;
       };
       /** Set off scenery now: a cheer, a whale, or a time of day (0..1). */
-      scenery: (what: 'cheer' | 'breach' | 'fluke' | 'jet' | number) => void;
+      scenery: (what: 'cheer' | 'breach' | 'fluke' | 'jet' | 'rare' | number) => void;
       /** Fast-forward for tests (1 = normal). */
       speed: (x: number) => void;
     };
@@ -929,19 +1096,28 @@ window.__pickleball = {
   }),
   rings: () =>
     rings.map((r) => (r ? (r.material as THREE.MeshBasicMaterial).color.getHex() : null)),
+  genders: () => game.players.map((p) => genderAt(choices, settings, suggestions, p.id)),
   bodies: () => playerViews.map((v) => ({ height: v.root.scale.y, width: v.root.scale.x })),
   perf: () => ({ visible: perf.visible, text: perf.el.textContent ?? '' }),
+  finale: () =>
+    finale?.parts.map((p, i) => ({
+      mood: p.mood,
+      settled: finaleAt(p, finale!.t).settled,
+      head: playerViews[i]!.eyes().y,
+    })) ?? null,
   afterPoint: () => game.players.map((p) => game.afterPointOf(p.id)),
   venue: () => ({
     id: venue.id,
     cheer: crowdMotion.crowdCheer.value,
     jet: venue.jets?.flying ?? false,
+    rare: venue.rare?.active ?? false,
     island: venue.island?.state() ?? null,
   }),
   scenery: (what) => {
     if (typeof what === 'number') venue.island?.setPhase(what);
     else if (what === 'cheer') venue.cheer?.();
     else if (what === 'jet') venue.jets?.launch();
+    else if (what === 'rare') venue.rare?.launch();
     else venue.island?.callWhale(what);
   },
   speed: (x) => {

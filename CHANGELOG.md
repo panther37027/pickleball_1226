@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## v1.6.0 — 2026-12-24
+
+### Added
+
+- The end of a match is a scene: the winners dance, the losers sit or lie down and cry, and the camera circles them. Beside it, the result and stats that count up: points, rallies, shots by kind, perfect timing, fastest shot, longest rally and time played.
+- Doubles at every location.
+- A scoreboard at both ends of every location: carved driftwood between surfboards at the beach, a painted park sign at Wailupe.
+- Every player has a name and a gender, random to start with and both can be changed in Match setup. The names show beside the players before the first point, and on the results. At Hillside Gymnasium one computer player is Bob unless you change him.
+- Rare sights, every five to ten minutes: a janitor with a dust mop in the gym, a low helicopter at Jones Farm, and a flock of parakeets at Wailupe.
+- Wailupe: a stream beside the road, seen and heard, and Hawaiian plantation houses with lānai, surfboards, hibiscus and a canoe, behind a lava-rock wall.
+- Jones Farm: players on the benches and at the picnic table, working on laptops. They cheer long rallies.
+- Tests: STA-01..02, END-01..04, NAM-01..05, SET-12, VEN-14..17, E2E-29..31.
+
+### Changed
+
+- Jones Farm's volleyball net is turned to run across its court.
+- The figure (male or female) is chosen in Match setup instead of Options.
+
+### Removed
+
+- Changing the keys. Player 2 can still pick the laptop or numpad layout, and the key test is still there.
+
 ## v1.5.0 — 2026-12-23
 
 ### Added

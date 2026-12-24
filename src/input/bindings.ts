@@ -59,7 +59,7 @@ export const P2_NUMPAD_KEYS: Readonly<Binding> = {
   lob: 'Numpad3',
 };
 
-/** Keys that can never be bound: browser shortcuts (Ctrl+W closes the tab) and Windows Sticky Keys (Shift ×5). */
+/** Keys the game never uses for play: browser shortcuts (Ctrl+W closes the tab) and Windows Sticky Keys (Shift ×5). */
 export const RESERVED_CODES: ReadonlySet<string> = new Set([
   'ControlLeft',
   'ControlRight',
@@ -104,7 +104,7 @@ export function keyName(code: string): string {
   return names[code] ?? code;
 }
 
-/** Problems with a set of bindings (empty = fine). */
+/** Problems with a set of key layouts (empty = fine). Keeps the built-in ones honest in tests. */
 export function bindingProblems(bindings: Binding[]): string[] {
   const problems: string[] = [];
   const seen = new Map<string, string>();

@@ -31,8 +31,126 @@ body.menu-open #prompt {
     padding-left: 6vw;
   }
 }
-body:has(#menus[data-screen='title']:not([hidden])) #hud {
+body:has(#menus:is([data-screen='title'], [data-screen='results']):not([hidden])) #hud {
   visibility: hidden;
+}
+/* The end of a match: the result on one side, the celebration on the other. */
+#menus[data-screen='results'] {
+  background: linear-gradient(90deg, #0b122099, #0b122000 55%);
+  backdrop-filter: none;
+}
+.panel.results {
+  padding: 22px 24px;
+  background: #141c2bed;
+}
+.panel.results .lead {
+  margin-bottom: 10px;
+}
+@media (min-width: 900px) {
+  #menus[data-screen='results'] {
+    justify-items: start;
+    padding-left: 3vw;
+  }
+}
+@media (max-width: 899px) {
+  #menus[data-screen='results'] {
+    place-items: end center;
+    background: none;
+  }
+  .panel.results {
+    max-height: 56vh;
+    overflow: auto;
+  }
+}
+.stats {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.stats th,
+.stats td {
+  padding: 4px 8px;
+  text-align: right;
+}
+.stats th[scope='row'] {
+  padding-left: 0;
+  text-align: left;
+  font-weight: 500;
+  color: #c9d1e0;
+}
+.stats th[scope='col'] {
+  border-bottom: 4px solid;
+  overflow-wrap: anywhere;
+}
+.stats td {
+  font-size: 18px;
+}
+.stats td.best {
+  font-weight: 800;
+  color: #ffd76a;
+}
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 12px 0 0;
+  color: #c9d1e0;
+}
+.facts strong {
+  color: #f4f6fb;
+}
+/* Before the first point: who's who */
+#names[hidden],
+#names span[hidden] {
+  display: none;
+}
+#names span {
+  position: fixed;
+  left: 0;
+  top: 0;
+  padding: 2px 10px;
+  border-left: 5px solid;
+  border-radius: 6px;
+  background: #0e1116cc;
+  color: #fff;
+  font:
+    700 16px/1.4 system-ui,
+    sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.slot {
+  display: grid;
+  gap: 6px;
+}
+.who {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+}
+#menus select.gender {
+  min-height: 40px;
+  padding: 0 8px;
+  border: 2px solid #2c3a52;
+  border-radius: 10px;
+  background: #0f1624;
+  color: #f4f6fb;
+  font:
+    16px system-ui,
+    sans-serif;
+}
+#menus input.name {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 2px solid #2c3a52;
+  border-radius: 10px;
+  background: #0f1624;
+  color: #f4f6fb;
+  font:
+    600 16px system-ui,
+    sans-serif;
 }
 .panel {
   width: min(420px, 100%);

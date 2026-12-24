@@ -7,10 +7,16 @@
  * east building) sees straight through.
  */
 import * as THREE from 'three';
+import type { GameAssets } from './assets';
 import { buildCourt } from './court';
 import { LEAF, fir, shrub, tree } from './foliage';
 import { fairDay } from './island';
+import { buildHelicopter } from './helicopter';
 import { Jets } from './jets';
+import { TYPING } from './modelCharacter';
+import { buildPaddle } from './paddle';
+import type { RareEvent } from './rareEvent';
+import { crowdDriver, spectator } from './spectators';
 import {
   type ScoreboardTeam,
   basketballLines,
@@ -19,14 +25,20 @@ import {
   castShadows,
   hoop,
   scoreboard,
+  scoreboardFace,
   std,
 } from './venueKit';
 
-export function buildJonesFarm(scene: THREE.Scene): {
+export function buildJonesFarm(
+  scene: THREE.Scene,
+  assets: GameAssets | null,
+): {
   group: THREE.Group;
   update: (t: number, heading?: number) => void;
+  cheer: () => void;
   setScore: (teams: readonly ScoreboardTeam[]) => void;
   jets: Jets;
+  rare: RareEvent;
 } {
   let seed = 2501;
   const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
@@ -98,12 +110,12 @@ export function buildJonesFarm(scene: THREE.Scene): {
     hoop(0, HL + 0.4, Math.PI, 'square', 0xe4eaee),
   );
 
-  // Volleyball net.
+  // Volleyball net, across the middle of the sand.
   const post = std(0x3f4a57);
-  for (const z of [-4.6, 6.6]) group.add(box(0.12, 2.6, 0.12, post, -20.5, 1.3, z));
+  for (const x of [-26.1, -14.9]) group.add(box(0.12, 2.6, 0.12, post, x, 1.3, 1));
   const net = std(0xf2f2f2, { transparent: true, opacity: 0.35, flatShading: false });
-  group.add(box(0.03, 0.95, 11.2, net, -20.5, 1.95, 1));
-  group.add(box(0.05, 0.07, 11.2, std(0xffffff), -20.5, 2.43, 1));
+  group.add(box(11.2, 0.95, 0.03, net, -20.5, 1.95, 1));
+  group.add(box(11.2, 0.07, 0.05, std(0xffffff), -20.5, 2.43, 1));
 
   // White panel buildings with ribbon windows. `at` runs along the wall; only the front is drawn.
   const wallMap = canvasTexture(256, 256, (ctx) => {
@@ -163,10 +175,8 @@ export function buildJonesFarm(scene: THREE.Scene): {
   ] as const) {
     const g = new THREE.Group();
     g.add(box(9.4, 2.7, 0.2, black, 0, y, 0));
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(9.2, 2.5), board.material);
+    const face = scoreboardFace(board.material, 9.2, 2.5);
     face.position.set(0, y, 0.12);
-    face.name = 'scoreboard';
-    face.userData.dynamic = true;
     g.add(face);
     if (!yaw) for (const x of [-3.6, 3.6]) g.add(box(0.22, y, 0.22, post, x, y / 2, -0.15));
     g.position.z = z;
@@ -189,6 +199,45 @@ export function buildJonesFarm(scene: THREE.Scene): {
     group.add(box(0.45, 0.07, 1.9, wood, -11.6, 0.45, z));
     for (const e of [-0.8, 0.8]) group.add(box(0.4, 0.45, 0.1, post, -11.6, 0.22, z + e));
   }
+
+  // Players between games, working: two on each court bench, two at the picnic table.
+  const silver = std(0xb9bec4, { roughness: 0.4 });
+  const keys = std(0x2b2f36);
+  const glow = std(0xbfe0ff, { emissive: 0x7fb6e6, emissiveIntensity: 0.7 });
+  const spare = buildPaddle(0xf2f2f2, 0x2c5cae).group;
+  const worker = (x: number, z: number, yaw: number, lap: number, reach: number, i: number) => {
+    const SEAT = 0.485;
+    group.add(...spectator(assets, rand, { x, y: SEAT, z, yaw }, (i * 0.618) % 1, TYPING));
+    const laptop = new THREE.Group();
+    laptop.name = 'laptop';
+    laptop.add(
+      box(0.34, 0.018, 0.24, silver, 0, 0, 0),
+      box(0.29, 0.006, 0.12, keys, 0, 0.011, -0.03),
+    );
+    const lid = new THREE.Group();
+    lid.add(
+      box(0.34, 0.23, 0.012, silver, 0, 0.115, 0),
+      box(0.31, 0.2, 0.004, glow, 0, 0.117, -0.008),
+    );
+    lid.position.set(0, 0.008, 0.12);
+    lid.rotation.x = 0.32; // tipped back, away from them
+    laptop.add(lid);
+    const at = new THREE.Group();
+    at.position.set(x, 0, z);
+    at.rotation.y = yaw;
+    laptop.position.set(0, lap, reach);
+    // A paddle on the ground by their feet.
+    const paddle = spare.clone();
+    paddle.rotation.set(-Math.PI / 2, 0, 0.5 + i);
+    paddle.position.set(0.34, 0.02, 0.35);
+    at.add(laptop, paddle);
+    castShadows(at, false);
+    group.add(at);
+  };
+  let n = 0;
+  for (const z of [-6, 1])
+    for (const e of [-0.48, 0.48]) worker(-11.52, z + e, Math.PI / 2, 0.68, 0.4, n++);
+  for (const s of [-1, 1]) worker(11 + s * 0.4, -26 + s * 0.75, s < 0 ? 0 : Math.PI, 0.8, 0.5, n++);
 
   // The maples: a row between the volleyball court and the road, two by the building.
   const put = (o: THREE.Object3D, x: number, z: number) => {
@@ -221,8 +270,10 @@ export function buildJonesFarm(scene: THREE.Scene): {
     put(fir(rand, Math.abs(x) < 45 ? 9 + rand() * 5 : 18 + rand() * 12), x, -98 - rand() * 22);
   }
 
+  const crowd = crowdDriver();
   const jets = new Jets(rand);
-  group.add(jets.group);
+  const helicopter = buildHelicopter(rand);
+  group.add(jets.group, helicopter.group);
 
   scene.add(group);
   return {
@@ -230,8 +281,12 @@ export function buildJonesFarm(scene: THREE.Scene): {
     update: (t, heading) => {
       day.update(t);
       jets.update(t, heading);
+      helicopter.update(t, heading);
+      crowd.update(t);
     },
+    cheer: crowd.cheer,
     setScore: board.set,
     jets,
+    rare: helicopter,
   };
 }

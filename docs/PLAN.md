@@ -24,7 +24,7 @@ Status: **v0.2 (2026-12-18)**: decisions recorded in §11; Phase 0 under way.
 - **Tropical** venue, chosen from a venue menu
 - CPU difficulty: Easy / Medium / Hard
 - Context shots: the same three buttons produce a third-shot drop, overhead smash, and speed-up depending on situation
-- Menus, pause, key rebinding, key-test screen, volume controls
+- Menus, pause, key-test screen, volume controls
 - Ambient audio per venue, spoken score calls
 
 ### Later / out of scope for v1
@@ -217,9 +217,19 @@ Score bug (score + server number + whose serve), call text ("Fault – Kitchen")
 - A jet (`src/render/jets.ts`) crosses Jones Farm every 75 to 170 s and tells the sound when it starts.
 - Shared venue parts (materials, scoreboard, hoops, fences) are in `src/render/venueKit.ts`.
 
+### 6.14 As built (v1.6.0)
+
+- End of a match: the simulation stops and `src/render/finale.ts` takes over: everyone jogs to a place by the net, then dances or gets down and cries. Sitting and lying are posed in code over the idle clip (hips lowered or the whole figure tipped back, two-bone reach for the hands). The dance is the library's clip, broken up with both arms pumping. Tears are one instanced mesh with no simulation: each drop's place comes from the time.
+- The camera circles once every 26 s at 30 fps, shifted sideways so the players aren't behind the results. With Reduce motion it's a still picture and the numbers don't roll.
+- Stats (`src/sim/stats.ts`) are counted from the game's events.
+- Names and genders (`src/ui/names.ts`): each visit sets aside a random gender and a male and female name for each position. What someone chooses is saved by position.
+- Rare sights share one timer (`src/render/rareEvent.ts`): the first 1.5 to 5 minutes after arriving, then every 5 to 10. The beach keeps its whales.
+- The janitor walks between the bleachers and the court, and the helicopter flies over the volleyball sand, so neither crosses in front of play.
+- The parakeets are rose-ringed parakeets, which live wild on Oʻahu.
+
 ## 7. Controls
 
-### 7.1 Keyboard bindings (defaults; all rebindable)
+### 7.1 Keyboard layout (fixed since v1.6)
 
 Bindings use `KeyboardEvent.code`, so they work by physical key position regardless of keyboard layout.
 
@@ -241,14 +251,14 @@ P1 uses the left hand for movement and the right hand for shots. On the laptop l
 - **Mitigations:**
   1. Defaults chosen so the players' keys sit in physically separate clusters.
   2. A **Key Test screen** that lights up pressed keys, so you can find combinations your keyboard supports.
-  3. Full rebinding.
+  3. Two layouts to choose from for Player 2.
   4. **Gamepad support** (Xbox/PlayStation/generic via the browser Gamepad API), the robust path for 2+ humans and the only way to get 3–4 humans.
 - **Avoid** Ctrl/Alt/Cmd (Ctrl+W closes the tab and can't be blocked) and Shift (pressing it 5 times opens the Windows Sticky Keys dialog).
 - Call `preventDefault` on arrows and Space so the page doesn't scroll. Pause automatically when the window loses focus.
 
 ### 7.3 Gamepad (default)
 
-Left stick / D-pad = move; A = Dink, X = Drive, Y = Lob (rebindable); Start = pause.
+Left stick / D-pad = move; A = Dink, X = Drive, Y = Lob; Start = pause.
 
 ---
 
@@ -301,7 +311,7 @@ Venues are data-driven: a venue definition holds models, lighting, sky, floor ma
 | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | Swing animations don't line up with the ball | Contact point is driven by gameplay, not animation. Blend swing clips plus arm IK toward the contact point. |
 | Hitting feels unfair or unreadable           | Ball shadow, generous hit window on Easy, tuning panel, early playtesting                                   |
-| Keyboard ghosting in 2P                      | Key Test screen, rebinding, gamepad support                                                                 |
+| Keyboard ghosting in 2P                      | Key Test screen, two P2 layouts, gamepad support                                                            |
 | Asset licensing                              | CC0-first. `ASSETS.md` ledger. Don't commit Mixamo raw files to a public repo.                              |
 | Scope creep                                  | MVP first; v1 features gated by the checklist                                                               |
 | Load size / performance                      | GLB compression, texture budgets, performance budget in QA                                                  |
