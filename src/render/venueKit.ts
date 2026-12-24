@@ -94,41 +94,110 @@ export function canvasTexture(
   return tex;
 }
 
+/** How a scoreboard is made: a lit panel, carved driftwood, or a painted park sign. */
+export type BoardStyle = 'panel' | 'driftwood' | 'park';
+const BOARD_LOOKS: Readonly<
+  Record<
+    BoardStyle,
+    { base: string; trim: string; title: string; font: string; plate: string; digits: string }
+  >
+> = {
+  panel: {
+    base: '#10241d',
+    trim: '#e9e6dc',
+    title: '#fff6dc',
+    font: 'system-ui, sans-serif',
+    plate: '#090d0b',
+    digits: '#ffc83d',
+  },
+  driftwood: {
+    base: '#a47c50',
+    trim: '#5b3d22',
+    title: '#fff3d2',
+    font: 'Georgia, "Times New Roman", serif',
+    plate: '#4b311b',
+    digits: '#fff3d2',
+  },
+  park: {
+    base: '#1f5a43',
+    trim: '#f1e7c9',
+    title: '#f7efd6',
+    font: 'Georgia, "Times New Roman", serif',
+    plate: '#f7f2e2',
+    digits: '#20302a',
+  },
+};
+
+/** Boards side by side with grain and knots, for the wooden scoreboards. */
+function planks(c: CanvasRenderingContext2D, w: number, h: number, strength: number): void {
+  let seed = 7;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const N = 5;
+  for (let i = 0; i < N; i++) {
+    const y = (i * h) / N;
+    c.fillStyle = `rgba(${rand() < 0.5 ? '0,0,0' : '255,235,200'}, ${strength * (0.3 + rand() * 0.7)})`;
+    c.fillRect(0, y, w, h / N);
+    for (let k = 0; k < 16; k++) {
+      c.strokeStyle = `rgba(30, 15, 5, ${strength * (0.5 + rand())})`;
+      c.lineWidth = 1 + rand() * 2;
+      const at = y + rand() * (h / N);
+      c.beginPath();
+      c.moveTo(0, at);
+      c.bezierCurveTo(w * 0.3, at + rand() * 14 - 7, w * 0.6, at + rand() * 14 - 7, w, at);
+      c.stroke();
+    }
+    c.fillStyle = 'rgba(20, 10, 4, 0.5)';
+    c.fillRect(0, y - 2, w, 4);
+  }
+}
+
 /** A venue's scoreboard: one picture, shown at both ends, redrawn when the score changes. */
-export function scoreboard(title: string): {
+export function scoreboard(
+  title: string,
+  style: BoardStyle = 'panel',
+): {
   material: THREE.MeshBasicMaterial;
   set: (teams: readonly ScoreboardTeam[]) => void;
 } {
   let ctx: CanvasRenderingContext2D | null = null;
   const tex = canvasTexture(1472, 400, (c) => (ctx = c));
-  const material = new THREE.MeshBasicMaterial({ color: tex ? 0xffffff : 0x12211c, map: tex });
+  const look = BOARD_LOOKS[style];
+  const material = new THREE.MeshBasicMaterial({ color: tex ? 0xffffff : look.base, map: tex });
   let shown = '';
   const set = (teams: readonly ScoreboardTeam[]) => {
     const key = JSON.stringify(teams);
     if (!ctx || !tex || key === shown) return;
     shown = key;
     const c = ctx;
-    c.fillStyle = '#10241d';
+    c.fillStyle = look.base;
     c.fillRect(0, 0, 1472, 400);
-    c.strokeStyle = '#e9e6dc';
-    c.lineWidth = 8;
+    if (style !== 'panel') planks(c, 1472, 400, style === 'driftwood' ? 0.16 : 0.07);
+    c.strokeStyle = look.trim;
+    c.lineWidth = style === 'panel' ? 8 : 14;
     c.strokeRect(10, 10, 1452, 380);
     c.textBaseline = 'middle';
     c.textAlign = 'center';
-    c.fillStyle = '#fff6dc';
-    c.font = 'bold 126px system-ui, sans-serif';
+    c.font = `bold 126px ${look.font}`;
+    if (style === 'driftwood') {
+      c.fillStyle = 'rgba(40, 22, 8, 0.75)'; // carved: a dark edge under the letters
+      c.fillText(title, 740, 104, 1400);
+    }
+    c.fillStyle = look.title;
     c.fillText(title, 736, 98, 1400);
     teams.slice(0, 2).forEach((t, i) => {
       const x = i ? 1090 : 382;
       c.fillStyle = t.color;
       c.fillRect(x - 330, 180, 660, 190);
       c.fillStyle = '#ffffff';
-      c.font = 'bold 96px system-ui, sans-serif';
+      c.font = `bold 96px ${look.font}`;
       c.fillText(t.name.toUpperCase(), x - 130, 280, 330);
-      c.fillStyle = '#090d0b';
+      c.fillStyle = look.plate;
       c.fillRect(x + 80, 192, 236, 166);
-      c.fillStyle = '#ffc83d';
-      c.font = 'bold 160px ui-monospace, Consolas, monospace';
+      c.fillStyle = look.digits;
+      c.font =
+        style === 'panel'
+          ? 'bold 160px ui-monospace, Consolas, monospace'
+          : 'bold 150px "Arial Black", system-ui, sans-serif'; // Georgia's numerals bob up and down
       c.fillText(String(t.score), x + 198, 283, 220);
       if (t.serving) {
         c.beginPath();
@@ -141,6 +210,14 @@ export function scoreboard(title: string): {
   };
   set([]);
   return { material, set };
+}
+
+/** The picture side of a scoreboard, facing +z. Kept out of the merged scenery: it changes. */
+export function scoreboardFace(material: THREE.Material, w: number, h: number): THREE.Mesh {
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
+  face.name = 'scoreboard';
+  face.userData.dynamic = true;
+  return face;
 }
 
 /** A built-in palm, for when the models haven't loaded. */

@@ -101,10 +101,10 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `PLY-03` Shot press with the ball outside the hit zone during the window → whiff (no contact) _(not automated yet)_
 - `PLY-04` Timing grades assigned at the correct window boundaries — covered by `GAME-07`
 - `INP-01` Default bindings for P1/P2 contain no duplicate codes
-- `INP-02` Rebinding to a key used by the other player is reported
+- `INP-02` A key used by both players in the built-in layouts would be reported
 - `INP-03` Blur clears all held keys (no stuck movement) _(not automated yet)_
 - `INP-04` Gamepad deadzone: stick input below the threshold → zero movement _(not automated yet)_
-- `INP-05` Reserved keys (Ctrl/Alt/Meta/Shift) cannot be bound
+- `INP-05` Reserved keys (Ctrl/Alt/Meta/Shift, Esc, P, C) in a built-in layout would be reported
 
 ### 2.7 AI — `tests/soak/soak.test.ts`, `tests/unit/game.test.ts`
 
@@ -175,7 +175,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `CHR-08` Serving: the free hand holds the ball, then lets go; every pose is finite
 - `CHR-07` Each person in a match gets their own ring colour, unlike any team shirt
 - `PRF-01` Frame-rate overlay: fps, frame time, worst frame and own work per window; a pause is not counted as a slow frame (`tests/unit/perf.test.ts`)
-- `VEN-05` Hillside Gymnasium and Intel Jones Farm have a scoreboard on the centre line at each end
+- `VEN-05` Every location has a scoreboard at each end, on the centre line (to the right of the hoop at Wailupe)
 - `VEN-06` The beach sun rises from the sea on the left, crosses, sets on the right and comes round again with no jumps
 - `VEN-07` The beach has sea, drifting clouds, yuccas and no blob bushes; whales are rare (every three to seven minutes), both kinds; four umbrellas; faint shadows; a pause doesn't move the sky
 - `VEN-08` Spectators are baked with small hand and head movements, and arms that go up to cheer (`tests/unit/model.test.ts`)
@@ -186,6 +186,16 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `VEN-04` Every file in `public/` has an `ASSETS.md` row (`tests/unit/assets.test.ts`)
 - `CRD-01` Everyone in `ASSETS.md` is on the Credits screen, with a licence link and changes for CC BY
 - `VEN-13` Jets cross the sky over Jones Farm now and then, and say when they start
+- `VEN-14` Jones Farm: the volleyball net runs across its court; six people have laptops, four on the court benches
+- `VEN-15` Wailupe has a flowing stream between the court and the road, and four plantation houses
+- `VEN-16` The janitor, parakeets and helicopter come by every five to ten minutes and are hidden in between
+- `VEN-17` The janitor keeps off the court; the helicopter comes in low but clears people, trees and roofs
+- `STA-01` Match stats agree with what happened on court (`tests/unit/finale.test.ts`)
+- `STA-02` Shots are counted by kind and team; the longest rally starts again each point
+- `END-01` Winners dance and losers cry, each on their own side of the net and apart from each other
+- `END-02` The built-in figures get down and cry; tears fall once they have settled
+- `END-03` The end-of-match camera goes right round and never passes through anything, at any location
+- `END-04` The models sit or lie on the ground with their hands to their face, or dance, and get up again (`tests/unit/model.test.ts`)
 - `SND-01` The Hawaiian and Oregon birds have playable calls, each with its own shape (`tests/unit/location.test.ts`)
 - `AST-01` The asset manifest only names files that exist; `public/assets` stays under 3 MB
 
@@ -200,10 +210,16 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `SET-07` Picking the numpad layout gives Player 2 the numpad keys
 - `SET-08` Saved player looks: valid ones are kept, broken ones fall back
 - `SET-09` Frame rate, body variety and the controls screen settings: saved values kept, broken ones fall back
-- `SET-11` Wailupe and Jones Farm are singles only; setup keeps venue and format in step (`tests/unit/location.test.ts`)
+- `SET-11` Every location takes singles and doubles (`tests/unit/location.test.ts`)
+- `SET-12` Keys are fixed: ones saved by older versions are ignored
+- `NAM-01` Random names suit the gender, never repeat in a match, and differ between visits (`tests/unit/names.test.ts`)
+- `NAM-02` Choosing a gender changes a random name to match, and leaves a typed one alone
+- `NAM-03` Names and genders are tidied and saved; broken ones fall back to random
+- `NAM-04` Bob is the suggestion for one computer player at the gym, and can be changed
+- `NAM-05` People take player 1's or 2's look from Options; computer players have their own
 - `LOC-01` A link opens the game at its location: `/gym`, `?location=gym` or `#gym` (`tests/unit/location.test.ts`)
 - `LOC-02` Without a link the location is random, each as likely as the others
-- `LOC-03` Stepping through the locations goes round them all; doubles skips the singles courts
+- `LOC-03` Stepping through the locations goes round them all, either way
 - `SET-10` Teams are red/yellow and blue/green, every position named
 
 ### 2.10 End-to-end — `tests/e2e/smoke.spec.ts`
@@ -215,8 +231,8 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `E2E-05` Camera button and C key cycle chase → broadcast → overview
 - `E2E-06` Two players on one keyboard: P1 + CPU vs P2 + CPU doubles, side camera, P1 serves
 - `E2E-07` Picking the same device twice shows a warning and disables Start
-- `E2E-08` A CPU-only match (fast-forwarded) ends on the results screen; Rematch starts another
-- `E2E-10` A rebound key persists across a reload
+- `E2E-08` A CPU-only match (fast-forwarded) ends with the celebration: winner dancing, loser down, camera circling, stats matching the score; other menus hold still; Rematch starts another
+- `E2E-10` Players can be renamed: the name shows by them before the first point, and is remembered; the gym suggests Bob
 - `E2E-11` Audio starts after the first key press
 - `E2E-12` The key test screen shows held keys and the most held at once
 - `E2E-13` Each venue loads, renders and plays without errors
@@ -232,9 +248,12 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `E2E-23` On the beach whales show and the sun moves, without errors
 - `E2E-24` The `/wailupe` and `/intel` links open there, and a singles match plays without errors
 - `E2E-25` Without a link the title is at one of the locations, and setup starts with it
-- `E2E-26` Picking doubles leaves a singles-only court, and says so
+- `E2E-26` Doubles can be played at the beach, Wailupe and Jones Farm
 - `E2E-28` The location can change in the middle of a match, which carries on
 - `E2E-27` The title has a Credits screen with everyone on it
+- `E2E-29` Keys can't be changed; Player 2 can still pick the numpad
+- `E2E-30` The janitor, the parakeets and the helicopter come by, without errors
+- `E2E-31` A player's gender can be chosen: the name and figure follow, and it is remembered
 
 ---
 
@@ -284,15 +303,17 @@ Record build/commit, browser, OS, keyboard model, date, tester.
 - [ ] No foot sliding during runs; no T-poses
 - [ ] Sideways shuffles and backpedals look natural enough (hips turn, chest stays on the ball)
 - [ ] Real Switch controllers over Bluetooth (Chrome/Edge): a Pro Controller, a Joy-Con pair and a single sideways Joy-Con each control one player; A/B work in menus; + / − pause
-- [ ] Look picker: each figure, skin, hair and hair colour shows in the next match; team shirts stay clear
+- [ ] Look picker: skin, hair and hair colour (Options) and gender (Match setup) show in the next match; team shirts stay clear
 - [ ] Red/yellow vs blue/green shirts are easy to tell apart on both venues; the ring under each person is visible on both courts and never flickers
 - [ ] Body variety: tall and short, broad and slim players look natural (no stretched arms, the paddle stays in the hand); at the top of the slider too
 - [ ] Between points: CPUs stroll, wait, meet their partner or fetch the ball (walking, not jogging in slow motion); reactions vary (dance, fist pump, arms up; slump, head shake, look up)
 - [ ] Hillside gym: the scoreboard is readable and right from both ends, green ducts, windows and wood walls look like the photos, no rafter shadows on the court
 - [ ] Gym crowd: small hand and head movements, arms up and applause after a rally of 8 or more hits
 - [ ] Beach: sea on every side, slow clouds, sunrise and sunset, court easy to read at night, a whale every three to seven minutes; people under the umbrellas move a little and cheer; shadows are faint
-- [ ] Wailupe: bird calls sound natural and not too loud; the ridges, lawn and sea look right from both ends
+- [ ] Wailupe: bird calls sound natural and not too loud, and so does the stream; the ridges, lawn, houses and sea look right from both ends
 - [ ] Jones Farm: the scoreboard is readable from both ends; the blue court and ball are easy to see
+- [ ] Rare sights: the janitor's mop, the helicopter and the parakeets look and sound right, and don't get in the way of play
+- [ ] End of a match: dancing and crying look right in singles and doubles; the stats count up and are easy to read
 - [ ] Background sounds stay in the background: gym (squeaks, a far-off dribble and rally), ocean waves, Jones Farm's birds, and a jet that matches what you see
 - [ ] Location links work on the public site; Credits links open
 - [ ] Title screen: the view slowly circles the court and never passes through anything

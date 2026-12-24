@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { ORBIT_TIME, cameraTarget, orbitPose } from '../../src/render/cameraMath';
+import { flightPath } from '../../src/render/helicopter';
+import { janitorPath } from '../../src/render/janitor';
 import { JET_TIME } from '../../src/render/jets';
 import { terrainHeights } from '../../src/render/wailupe';
 import { WAILUPE_TERRAIN } from '../../src/render/wailupeTerrain';
@@ -52,6 +54,8 @@ describe('venues', () => {
 
   it.each([
     ['gym', 'Hillside Gymnasium'],
+    ['tropical', 'Tropical resort'],
+    ['wailupe', 'Wailupe Valley'],
     ['jones-farm', 'Intel Jones Farm'],
   ] as const)('VEN-05 %s has a scoreboard at each end, and shows the score', (id, name) => {
     const v = loadVenue(new THREE.Scene(), id, null);
@@ -63,12 +67,13 @@ describe('venues', () => {
     });
     expect(boards.map((b) => Math.sign(b.z)).sort()).toEqual([-1, 1]);
     for (const b of boards) {
-      expect(Math.abs(b.x)).toBeLessThan(0.01); // on the court's centre line
+      // On the court's centre line; at Wailupe the hoop is in the way there, so it's to the right.
+      if (id === 'wailupe') expect(b.x * -Math.sign(b.z)).toBeCloseTo(6, 1);
+      else expect(Math.abs(b.x)).toBeLessThan(0.01);
       expect(Math.abs(b.z)).toBeGreaterThan(HALF_LENGTH + 5);
     }
     const team = { name: 'Red', score: 10, serving: true, color: '#d7263d' };
-    v.setScore?.([team, { ...team, name: 'Blue', serving: false }]);
-    expect(v.setScore).toBeDefined();
+    v.setScore([team, { ...team, name: 'Blue', serving: false }]);
   });
 
   it('VEN-06 the beach sun rises from the sea, crosses the sky, sets and comes round again, smoothly', () => {
@@ -139,7 +144,7 @@ describe('venues', () => {
     expect(DAY_LENGTH).toBeGreaterThanOrEqual(180); // slowly
   });
 
-  it.each(['gym', 'tropical'] as const)(
+  it.each(['gym', 'tropical', 'jones-farm'] as const)(
     'VEN-09 the %s spectators cheer when asked, then settle',
     (id) => {
       const v = loadVenue(new THREE.Scene(), id, null);
@@ -187,6 +192,96 @@ describe('venues', () => {
     for (let i = 0; i < pos.count; i++)
       if (Math.hypot(pos.getX(i), pos.getZ(i)) < 55)
         expect(Math.abs(pos.getY(i))).toBeLessThan(0.6);
+  });
+
+  it.each([
+    ['gym', 'janitor'],
+    ['wailupe', 'parakeets'],
+    ['jones-farm', 'helicopter'],
+  ] as const)(
+    'VEN-16 at %s the %s comes by every five to ten minutes, right across, and is hidden between',
+    (id, name) => {
+      // The event alone: an hour and a half of the whole scenery would take too long.
+      const { rare } = loadVenue(new THREE.Scene(), id, null);
+      expect(rare!.name).toBe(name);
+      const starts: number[] = [];
+      let t = 0;
+      rare!.onStart = (seconds, direction) => {
+        expect(seconds).toBe(rare!.seconds);
+        expect(Math.abs(direction)).toBe(1);
+        starts.push(t);
+      };
+      for (let i = 0; i < 10 * 5400; i++) {
+        rare!.update((t += 0.1));
+        expect(rare!.group.visible).toBe(rare!.active);
+      }
+      expect(starts.length).toBeGreaterThanOrEqual(8);
+      expect(starts.length).toBeLessThanOrEqual(18);
+      for (let i = 1; i < starts.length; i++) {
+        const gap = starts[i]! - starts[i - 1]! - rare!.seconds;
+        expect(gap).toBeGreaterThan(299);
+        expect(gap).toBeLessThan(601);
+      }
+    },
+  );
+
+  it('VEN-17 the janitor keeps off the court, and the helicopter stays low but over the roofs', () => {
+    const path = janitorPath(17, -5.3);
+    for (let i = 0; i <= 200; i++) {
+      const p = path.getPointAt(i / 200);
+      if (Math.abs(p.z) < HALF_LENGTH + 3.5) expect(p.x).toBeLessThan(-HALF_WIDTH - 3); // players go 2.5 m wide
+      expect(p.x).toBeGreaterThan(-8.5); // and clear of the bleachers
+    }
+    const at = new THREE.Vector3();
+    let lowest = Infinity;
+    for (const direction of [1, -1] as const)
+      for (let i = 0; i <= 300; i++) {
+        flightPath(i / 300, direction, at);
+        lowest = Math.min(lowest, at.y);
+        // Between the maples' crowns and the court; over the buildings (12 m) and trees beyond.
+        expect(at.x).toBeLessThan(-16);
+        if (Math.abs(at.z) > 50) expect(at.y).toBeGreaterThan(15);
+      }
+    expect(lowest).toBeGreaterThan(5); // well clear of people and the net
+    expect(lowest).toBeLessThan(8);
+  });
+
+  it('VEN-14 Jones Farm: the volleyball net runs across its court, and people on the benches have laptops', () => {
+    // Before merging, so each prop is still its own object.
+    const v = VENUES['jones-farm'](new THREE.Scene(), null);
+    v.group.updateMatrixWorld(true);
+    const laptops: THREE.Vector3[] = [];
+    const nets: THREE.Vector3[] = [];
+    v.group.traverse((o) => {
+      const at = o.getWorldPosition(new THREE.Vector3());
+      if (o.name === 'laptop') laptops.push(at);
+      if (!(o as THREE.Mesh).isMesh || Math.abs(at.x + 20.5) > 0.1 || at.y < 1.5) return;
+      const size = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3());
+      if (Math.max(size.x, size.z) < 12) nets.push(size);
+    });
+    expect(nets.length).toBeGreaterThan(0);
+    for (const s of nets) expect(s.x).toBeGreaterThan(s.z * 10);
+    expect(laptops).toHaveLength(6);
+    expect(laptops.filter((p) => Math.abs(p.x + 11.1) < 0.3)).toHaveLength(4); // court benches
+  });
+
+  it('VEN-15 Wailupe has a flowing stream between the court and the road, and plantation houses', () => {
+    const v = VENUES.wailupe(new THREE.Scene(), null);
+    v.group.updateMatrixWorld(true);
+    const water = v.group.getObjectByName('stream-water') as THREE.Mesh;
+    const box = new THREE.Box3().setFromObject(water);
+    expect(box.max.x).toBeLessThan(-15.5); // clear of the court and its wall
+    expect(box.min.x).toBeGreaterThan(-20.7); // and of the road
+    expect(box.max.z - box.min.z).toBeGreaterThan(90);
+    const time = (water.material as THREE.ShaderMaterial).uniforms.time!;
+    v.update(1);
+    v.update(1.05);
+    expect(time.value).toBeCloseTo(0.05, 5);
+    let houses = 0;
+    v.group.traverse((o) => {
+      if (o.name === 'plantation-house') houses++;
+    });
+    expect(houses).toBe(4);
   });
 
   it('VEN-12 the title view never passes through anything, at any location', () => {

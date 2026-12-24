@@ -194,6 +194,11 @@ export class Sfx {
       const breeze = loop('bandpass', 900, 0.4, 0.014); // wind in the trees
       lfo(breeze.gain, 0.09, 0.009);
       loop('highpass', 4200, 0.5, 0.005); // leaves
+      // The stream: a low rush and a brighter chatter, each rising and falling on its own.
+      const rush = loop('bandpass', 520, 0.6, 0.03);
+      lfo(rush.gain, 0.23, 0.008);
+      const chatter = loop('bandpass', 1900, 0.8, 0.012);
+      lfo(chatter.gain, 0.61, 0.004);
     } else if (kind === 'campus') {
       loop('lowpass', 140, 0.8, 0.06); // rooftop fans
       const breeze = loop('bandpass', 800, 0.4, 0.01);
@@ -230,8 +235,12 @@ export class Sfx {
         if (r < 0.12) this.bird();
         return 5 + Math.random() * 5;
       case 'wailupe':
+        if (r < 0.55) {
+          this.gurgle();
+          return 0.6 + Math.random() * 1.6;
+        }
         this.callBird(HAWAIIAN_BIRDS);
-        return 2.5 + Math.random() * 5;
+        return 2 + Math.random() * 5;
       case 'campus':
         this.callBird(OREGON_BIRDS);
         return 4 + Math.random() * 7;
@@ -302,6 +311,8 @@ export class Sfx {
     type: BiquadFilterType;
     freq: readonly [number, number, number];
     pan: readonly [number, number];
+    /** Chop the sound this many times a second (rotor blades). */
+    chop?: number;
   }): void {
     const ctx = this.ready();
     if (!ctx || !this.ambBus || !this.noise) return;
@@ -322,6 +333,21 @@ export class Sfx {
     g.gain.exponentialRampToValueAtTime(0.0001, end);
     src.connect(f).connect(g);
     const nodes: AudioNode[] = [src, f, g];
+    if (o.chop) {
+      const blade = ctx.createOscillator();
+      blade.type = 'sawtooth';
+      blade.frequency.value = o.chop;
+      const depth = ctx.createGain();
+      depth.gain.value = 0.5;
+      const gate = ctx.createGain();
+      gate.gain.value = 0.5;
+      blade.connect(depth).connect(gate.gain);
+      f.disconnect();
+      f.connect(gate).connect(g);
+      blade.start(t);
+      blade.stop(end + 0.1);
+      nodes.push(blade, depth, gate);
+    }
     const pan = ctx.createStereoPanner?.();
     if (pan) {
       pan.pan.setValueAtTime(o.pan[0], t);
@@ -336,6 +362,24 @@ export class Sfx {
       this.ambNodes = this.ambNodes.filter((n) => !nodes.includes(n));
       for (const n of nodes) n.disconnect();
     };
+  }
+
+  /** Water tumbling over a stone: a run of small round bubbles. */
+  private gurgle(): void {
+    const ctx = this.ready();
+    if (!ctx || !this.ambBus) return;
+    let delay = 0;
+    for (let i = 0; i < 3 + Math.floor(Math.random() * 5); i++) {
+      const f = 380 + Math.random() * 520;
+      this.tone(ctx, this.ambBus, {
+        freq: f,
+        endFreq: f * (1.25 + Math.random() * 0.5),
+        gain: 0.006 + Math.random() * 0.01,
+        decay: 0.05 + Math.random() * 0.06,
+        delay,
+      });
+      delay += 0.05 + Math.random() * 0.12;
+    }
   }
 
   /** One wave: it builds, breaks bright, and hisses back down the sand. */
@@ -372,6 +416,70 @@ export class Sfx {
       freq: [2600, 2300, 1500],
       pan: [-0.7 * direction, 0.6 * direction],
     });
+  }
+
+  /** A rare sight goes by (see rareEvent.ts): `direction` 1 = left to right. */
+  passing(what: 'janitor' | 'helicopter' | 'parakeets', seconds: number, direction: 1 | -1): void {
+    if (what === 'janitor' && this.ambKind === 'gym') {
+      // The mop on the boards: a long soft brush.
+      this.swell({
+        rise: seconds * 0.5,
+        fall: seconds * 0.5,
+        gain: 0.09,
+        type: 'bandpass',
+        freq: [2100, 2700, 2100],
+        pan: [-0.5, -0.4],
+      });
+    } else if (what === 'helicopter' && this.ambKind === 'campus') {
+      const pan = [-0.8 * direction, 0.8 * direction] as const;
+      const [rise, fall] = [seconds * 0.5, seconds * 0.5];
+      // Blades: low noise chopped 13 times a second, over the engine's whine.
+      this.swell({ rise, fall, gain: 1.7, type: 'lowpass', freq: [170, 420, 150], pan, chop: 13 });
+      this.swell({ rise, fall, gain: 0.05, type: 'bandpass', freq: [1500, 1650, 1250], pan });
+    } else if (what === 'parakeets' && this.ambKind === 'wailupe') {
+      this.squawks(seconds, direction);
+    }
+  }
+
+  /** A flock going over: lots of short, sharp "kee-ak" calls, loudest as they pass. */
+  private squawks(seconds: number, direction: 1 | -1): void {
+    const ctx = this.ready();
+    if (!ctx || !this.ambBus) return;
+    const out = ctx.createGain();
+    const t = ctx.currentTime;
+    out.gain.setValueAtTime(0.0001, t);
+    out.gain.exponentialRampToValueAtTime(0.14, t + seconds * 0.5);
+    out.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+    const nodes: AudioNode[] = [out];
+    const pan = ctx.createStereoPanner?.();
+    if (pan) {
+      pan.pan.setValueAtTime(-0.8 * direction, t);
+      pan.pan.linearRampToValueAtTime(0.8 * direction, t + seconds);
+      out.connect(pan).connect(this.ambBus);
+      nodes.push(pan);
+    } else out.connect(this.ambBus);
+    for (let at = 0; at < seconds - 0.3; at += 0.05 + Math.random() * 0.2) {
+      const f = 2700 + Math.random() * 900;
+      const gain = 0.3 + Math.random() * 0.7;
+      const type = 'triangle' as const;
+      this.tone(ctx, out, { freq: f, endFreq: f * 1.35, gain, decay: 0.07, type, delay: at });
+      this.tone(ctx, out, {
+        freq: f * 1.25,
+        endFreq: f * 0.8,
+        gain: gain * 0.8,
+        decay: 0.11,
+        type,
+        delay: at + 0.075,
+      });
+    }
+    this.ambNodes.push(...nodes);
+    window.setTimeout(
+      () => {
+        this.ambNodes = this.ambNodes.filter((n) => !nodes.includes(n));
+        for (const n of nodes) n.disconnect();
+      },
+      (seconds + 0.5) * 1000,
+    );
   }
 
   private stopAmbience(): void {

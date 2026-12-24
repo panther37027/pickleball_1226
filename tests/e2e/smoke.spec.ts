@@ -163,7 +163,8 @@ test('E2E-07 the same device can not be picked twice', async ({ page }) => {
 test('E2E-08 the full match flow: a CPU-only match ends on the results screen', async ({
   page,
 }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(180_000);
+  await page.emulateMedia({ reducedMotion: 'no-preference' }); // so the ending moves
   await startMatch(page, async (p) => {
     await p.getByLabel('Red').selectOption('cpu-hard');
     await p.getByLabel('Blue').selectOption('cpu-easy');
@@ -173,21 +174,87 @@ test('E2E-08 the full match flow: a CPU-only match ends on the results screen', 
     timeout: 140_000,
   });
   await expect(page.getByRole('heading')).toContainText('wins');
+  // The winner dances, the loser is down on the ground crying, and the camera goes round.
+  await page.waitForFunction(() => window.__pickleball!.finale()?.every((p) => p.settled === 1));
+  const cast = (await page.evaluate(() => window.__pickleball!.finale()))!;
+  expect(cast.filter((p) => p.mood === 'dance')).toHaveLength(1);
+  expect(cast.find((p) => p.mood !== 'dance')!.head).toBeLessThan(1);
+  const from = await page.evaluate(() => window.__pickleball!.camera().pos);
+  await page.waitForFunction((p) => {
+    const c = window.__pickleball!.camera().pos;
+    return Math.hypot(c.x - p.x, c.z - p.z) > 1;
+  }, from);
+  // The stats have rolled up to the real score.
+  const score = await page.evaluate(() => window.__pickleball!.state().score);
+  await expect(page.locator('.stats tr').nth(1).locator('.num')).toHaveText(score.map(String));
+  // Any other menu holds the picture still; Back returns to the celebration.
+  await page.getByRole('button', { name: 'Change setup' }).click();
+  const still = await page.evaluate(() => window.__pickleball!.frames());
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => window.__pickleball!.frames())).toBe(still);
+  await page.getByRole('button', { name: 'Back' }).click();
   await page.getByRole('button', { name: 'Rematch' }).click();
   await page.waitForFunction(() => window.__pickleball!.screen() === null);
+  expect(await page.evaluate(() => window.__pickleball!.finale())).toBeNull();
 });
 
-test('E2E-10 a rebound key persists across a reload', async ({ page }) => {
+test('E2E-10 players can be renamed: the name shows by them before the first point, and is remembered', async ({
+  page,
+}) => {
+  const name = page.getByLabel('Name of position 1');
+  let other = '';
+  await startMatch(page, async () => {
+    await expect(name).toHaveValue(/^[A-Z][a-z]+$/); // a random one to start with
+    await expect(page.getByLabel('Name of position 2')).toHaveValue('Bob'); // the gym's suggestion
+    await page.getByLabel('Venue').selectOption('wailupe');
+    await expect(page.getByLabel('Name of position 2')).not.toHaveValue('Bob');
+    await page.getByLabel('Venue').selectOption('gym');
+    await name.fill('Dan [1]'); // the brackets don't change the location
+    other = await page.getByLabel('Name of position 2').inputValue();
+  });
+  expect(await page.evaluate(() => window.__pickleball!.venue().id)).toBe('gym');
+  const tags = page.locator('#names span');
+  await expect(tags).toHaveText(['Dan [1]', other]);
+  await expect(tags.first()).toBeVisible();
+  await page.evaluate(() => window.__pickleball!.speed(5));
+  await page.keyboard.press('KeyB');
+  await expect(tags.first()).toBeHidden({ timeout: 15_000 });
+  await page.reload();
+  await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(name).toHaveValue('Dan [1]');
+  await name.fill('');
+  await name.blur();
+  await expect(name).toHaveValue(/^[A-Z][a-z]+$/);
+});
+
+test('E2E-31 a player’s gender can be chosen: the random name and the figure follow, and it is remembered', async ({
+  page,
+}) => {
+  const name = page.getByLabel('Name of position 2');
+  const gender = page.getByLabel('Gender of position 2');
+  await startMatch(page, async () => {
+    await expect(gender).toHaveValue('male'); // Bob
+    await gender.selectOption('female');
+    await expect(name).not.toHaveValue('Bob');
+    await page.getByLabel('Gender of position 1').selectOption('male');
+  });
+  expect(await page.evaluate(() => window.__pickleball!.genders())).toEqual(['male', 'female']);
+  await page.reload();
+  await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(gender).toHaveValue('female');
+});
+
+test('E2E-29 keys can not be changed; player 2 can still pick the numpad', async ({ page }) => {
   await page.goto('./?location=gym');
   await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
   await page.getByRole('button', { name: 'Options' }).click();
-  await page.getByRole('button', { name: /Player 1 Lob/ }).click();
-  await page.keyboard.press('KeyJ');
-  await expect(page.getByRole('button', { name: /Player 1 Lob: J/ })).toBeVisible();
-  await page.reload();
-  await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
-  await page.getByRole('button', { name: 'Options' }).click();
-  await expect(page.getByRole('button', { name: /Player 1 Lob: J/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Player 1|Reset keys/ })).toHaveCount(0);
+  await page.getByLabel('Player 2 keys').selectOption('numpad');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'How to play' }).click();
+  await expect(page.locator('.help table')).toContainText('Num 1');
 });
 
 test('E2E-11 audio starts after the first key press', async ({ page }) => {
@@ -302,7 +369,7 @@ test('E2E-16 four Switch controllers: listed in setup, each player moves, + paus
   await page.getByRole('radio', { name: /Doubles/ }).click();
   await expect(page.getByText('Gamepad 2 = Joy-Con pair')).toBeVisible();
   await expect(page.getByText('Gamepad 3 = Joy-Con (L), sideways')).toBeVisible();
-  const selects = page.locator('.panel select');
+  const selects = page.locator('.slot .field select');
   for (let i = 0; i < 4; i++) await selects.nth(i).selectOption(`pad${i}`);
   await page.getByRole('button', { name: 'Start match' }).click();
   // The controls screen shows each controller's own buttons.
@@ -514,18 +581,38 @@ test('E2E-25 without a link the title is at one of the locations, and setup star
   await expect(page.getByLabel('Venue')).toHaveValue(venue);
 });
 
-test('E2E-26 picking doubles leaves a singles-only court, and says so', async ({ page }) => {
-  await page.goto('./?location=wailupe');
-  await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
-  await page.getByRole('radio', { name: /Doubles/ }).click();
-  await expect(page.getByLabel('Venue')).toHaveValue('gym');
-  await expect(page.getByRole('status').filter({ hasText: 'singles only' })).toBeVisible();
-  await page.getByLabel('Venue').selectOption('jones-farm');
-  await expect(page.getByRole('radio', { name: /Singles/ })).toHaveAttribute(
-    'aria-checked',
-    'true',
-  );
+for (const venue of ['tropical', 'wailupe', 'jones-farm'])
+  test(`E2E-26 doubles can be played at ${venue}`, async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto(`./?location=${venue}`);
+    await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.getByRole('radio', { name: /Doubles/ }).click();
+    await expect(page.getByLabel('Venue')).toHaveValue(venue);
+    await page.getByRole('button', { name: 'Start match' }).click();
+    await letsPlay(page);
+    expect(await page.evaluate(() => window.__pickleball!.state().players)).toBe(4);
+    expect(await page.evaluate(() => window.__pickleball!.venue().id)).toBe(venue);
+    await page.keyboard.press('KeyB');
+    await page.waitForFunction(() => window.__pickleball!.shots() >= 1);
+    expect(errors).toEqual([]);
+  });
+
+test('E2E-30 the janitor, the parakeets and the helicopter come by, without errors', async ({
+  page,
+}) => {
+  const errors = watchErrors(page);
+  await startMatch(page);
+  await page.waitForFunction(() => window.__pickleball!.assets().state === 'loaded');
+  for (const venue of ['gym', 'wailupe', 'jones-farm']) {
+    while ((await page.evaluate(() => window.__pickleball!.venue().id)) !== venue)
+      await page.keyboard.press('BracketRight');
+    await page.evaluate(() => window.__pickleball!.scenery('rare'));
+    await page.waitForFunction(() => window.__pickleball!.venue().rare);
+    const n = await page.evaluate(() => window.__pickleball!.frames());
+    await page.waitForFunction((f) => window.__pickleball!.frames() > f + 3, n);
+  }
+  expect(errors).toEqual([]);
 });
 
 test('E2E-27 the title has a Credits screen with everyone on it', async ({ page }) => {

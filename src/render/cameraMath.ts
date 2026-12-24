@@ -75,6 +75,20 @@ export function orbitPose(t: number): CameraPose {
   };
 }
 
+/** Seconds for the end-of-match camera to go once round the players. */
+export const FINALE_ORBIT_TIME = 26;
+
+/** The end of a match: closer and lower, circling the players by the net. `from` = where it starts;
+ * `narrow` = a tall window, which needs a wider lens. */
+export function finaleCamera(t: number, from = 0, narrow = false): CameraPose {
+  const a = from + (t / FINALE_ORBIT_TIME) * Math.PI * 2;
+  return {
+    pos: { x: Math.sin(a) * 7.4, y: 3.1 + 0.5 * Math.sin(a * 2), z: Math.cos(a) * 9 },
+    look: { x: 0, y: 0.7, z: 0 },
+    fov: narrow ? 68 : 49,
+  };
+}
+
 /**
  * Frame-rate independent exponential smoothing: moves `current` toward `target`
  * so that two half-steps land exactly where one full step does.

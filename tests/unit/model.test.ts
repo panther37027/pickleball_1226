@@ -87,6 +87,39 @@ describe('character models', () => {
     }
   });
 
+  it('END-04 the models sit or lie on the ground with their hands to their face, or dance', () => {
+    for (const mood of ['sit', 'lie', 'dance'] as const)
+      for (const still of [false, true]) {
+        const fig = buildFigure(assets, look)!;
+        const c = new ModelCharacter(assets, fig);
+        for (let i = 0; i < 90; i++) {
+          c.setFinale({ mood, settled: Math.min(1, i / 30), t: i / 30, still });
+          c.update(vec(0, 0, 2.3), vec(), i / 30, -Infinity, vec(), still);
+        }
+        c.root.updateMatrixWorld(true);
+        const at = (n: string) => fig.bones.get(n)!.getWorldPosition(new THREE.Vector3());
+        const label = `${mood}${still ? ' (still)' : ''}`;
+        const eyes = c.eyes();
+        if (mood === 'dance') {
+          expect(eyes.y, label).toBeGreaterThan(1.3);
+          if (still) expect(at('hand_l').y, label).toBeGreaterThan(eyes.y);
+        } else {
+          expect(at('pelvis').y, label).toBeLessThan(0.25);
+          expect(eyes.y, label).toBeLessThan(mood === 'lie' ? 0.45 : 0.95);
+          for (const s of ['l', 'r']) {
+            expect(at(`hand_${s}`).distanceTo(eyes), label).toBeLessThan(0.28);
+            expect(at(`foot_${s}`).y, label).toBeGreaterThan(-0.02);
+            expect(at(`foot_${s}`).y, label).toBeLessThan(0.25);
+          }
+        }
+        // Back to normal when it's over.
+        c.setFinale(null);
+        for (let i = 0; i < 20; i++) c.update(vec(0, 0, 2.3), vec(), 3 + i / 30, -Infinity, vec());
+        expect(c.eyes().y, label).toBeGreaterThan(1.3);
+        c.dispose();
+      }
+  });
+
   it('VEN-08 spectators are baked with small hand and head movements, and arms that go up to cheer', () => {
     const parts = bakeFigure(
       assets,
