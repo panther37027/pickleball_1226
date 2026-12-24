@@ -100,12 +100,12 @@ describe('the end of a match', () => {
     };
     for (let t = 0; t < 8; t += 1 / 30) {
       parts.forEach((p, i) => {
-        views[i]!.setFinale(finalePose(p, t, false));
+        views[i]!.setFinale(finalePose(p, t));
         views[i]!.update(finaleAt(p, t).feet, vec(), t, -Infinity, vec());
       });
       tears.update(
         views.slice(2),
-        parts.slice(2).map((p) => finalePose(p, t, false)),
+        parts.slice(2).map((p) => finalePose(p, t)),
       );
       if (t < 0.1) expect(flying()).toBe(0);
     }

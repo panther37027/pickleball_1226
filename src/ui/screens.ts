@@ -63,6 +63,9 @@ export interface MenuCallbacks {
   /** Leave the "ready" (controls) screen and start playing. */
   begin(): void;
   quitToTitle(): void;
+  /** Whether the next point ends this match. */
+  finalPoint(): boolean;
+  setFinalPoint(on: boolean): void;
   settingsChanged(s: Settings): void;
   click(): void;
   /** The name showing for a position on the setup screen: typed, or random. */
@@ -277,6 +280,9 @@ export class Menus {
           'Paused',
           null,
           this.btn('Resume', () => this.cb.resume(), true),
+          this.toggle('End the match after the next point', this.cb.finalPoint(), (v) =>
+            this.cb.setFinalPoint(v),
+          ),
           this.btn('Restart match', () => this.cb.restart()),
           this.btn('Options', () => this.show('options')),
           this.btn('How to play', () => this.show('help')),
@@ -815,7 +821,7 @@ export class Menus {
         this.save();
       }),
       this.toggle(
-        'Reduce motion (no camera shake or slow-motion moments)',
+        'Reduce motion (no camera shake or slow-motion moments, a still title screen, and a slower camera at the end of a match)',
         s.reducedMotion,
         (v) => {
           s.reducedMotion = v;

@@ -65,7 +65,7 @@ Every time code changes on a branch (each push, or each round of fixes he asks f
 3. Open it for Dan (`open_artifact`) and tell him what changed and what to look for.
 
 The game opens on the title screen, whose background slowly circles the court at 30 fps. The results
-screen does the same round the end-of-match celebration. Both stay still with Reduce motion. It must
-stop rendering whenever it's paused, in any other menu, or in a hidden tab: that's how the preview
-saves power.
+screen does the same round the end-of-match celebration. With Reduce motion the title stays still and
+the ending's camera goes slower. It must stop rendering whenever it's paused, in any other menu, or
+in a hidden tab: that's how the preview saves power.
 If the artifact tools aren't available in a session, say so and give Dan the `npm run dev` steps instead.

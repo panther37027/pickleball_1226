@@ -89,20 +89,19 @@ describe('character models', () => {
 
   it('END-04 the models sit or lie on the ground with their hands to their face, or dance', () => {
     for (const mood of ['sit', 'lie', 'dance'] as const)
-      for (const still of [false, true]) {
+      for (const reduced of [false, true]) {
         const fig = buildFigure(assets, look)!;
         const c = new ModelCharacter(assets, fig);
         for (let i = 0; i < 90; i++) {
-          c.setFinale({ mood, settled: Math.min(1, i / 30), t: i / 30, still });
-          c.update(vec(0, 0, 2.3), vec(), i / 30, -Infinity, vec(), still);
+          c.setFinale({ mood, settled: Math.min(1, i / 30), t: i / 30 });
+          c.update(vec(0, 0, 2.3), vec(), i / 30, -Infinity, vec(), reduced);
         }
         c.root.updateMatrixWorld(true);
         const at = (n: string) => fig.bones.get(n)!.getWorldPosition(new THREE.Vector3());
-        const label = `${mood}${still ? ' (still)' : ''}`;
+        const label = `${mood}${reduced ? ' (reduced motion)' : ''}`;
         const eyes = c.eyes();
         if (mood === 'dance') {
           expect(eyes.y, label).toBeGreaterThan(1.3);
-          if (still) expect(at('hand_l').y, label).toBeGreaterThan(eyes.y);
         } else {
           expect(at('pelvis').y, label).toBeLessThan(0.25);
           expect(eyes.y, label).toBeLessThan(mood === 'lie' ? 0.45 : 0.95);

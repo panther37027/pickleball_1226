@@ -220,7 +220,7 @@ Score bug (score + server number + whose serve), call text ("Fault – Kitchen")
 ### 6.14 As built (v1.6.0)
 
 - End of a match: the simulation stops and `src/render/finale.ts` takes over: everyone jogs to a place by the net, then dances or gets down and cries. Sitting and lying are posed in code over the idle clip (hips lowered or the whole figure tipped back, two-bone reach for the hands). The dance is the library's clip, broken up with both arms pumping. Tears are one instanced mesh with no simulation: each drop's place comes from the time.
-- The camera circles once every 26 s at 30 fps, shifted sideways so the players aren't behind the results. With Reduce motion it's a still picture and the numbers don't roll.
+- The camera circles once every 26 s at 30 fps, shifted sideways so the players aren't behind the results. With Reduce motion the camera goes at about a third of the speed and the numbers don't roll.
 - Stats (`src/sim/stats.ts`) are counted from the game's events.
 - Names and genders (`src/ui/names.ts`): each visit sets aside a random gender and a male and female name for each position. What someone chooses is saved by position.
 - Rare sights share one timer (`src/render/rareEvent.ts`): the first 1.5 to 5 minutes after arriving, then every 5 to 10. The beach keeps its whales.
