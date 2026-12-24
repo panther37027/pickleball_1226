@@ -198,6 +198,38 @@ test('E2E-08 the full match flow: a CPU-only match ends on the results screen', 
   expect(await page.evaluate(() => window.__pickleball!.finale())).toBeNull();
 });
 
+test('E2E-32 the next point can end the match, from the pause menu; the ending moves even with Reduce motion', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const errors = watchErrors(page);
+  await startMatch(page, async (p) => {
+    await p.getByLabel('Scoring').selectOption('rally');
+  });
+  await page.keyboard.press('Escape');
+  await page.getByLabel('End the match after the next point').check();
+  await page.getByRole('button', { name: 'Resume' }).click();
+  await expect(page.locator('#hud')).toContainText('The next point ends the match');
+  await page.evaluate(() => window.__pickleball!.speed(4));
+  await page.keyboard.press('KeyB'); // a person plays, serves, and the rally ends it
+  await page.waitForFunction(() => window.__pickleball!.screen() === 'results', null, {
+    timeout: 60_000,
+  });
+  const score = await page.evaluate(() => window.__pickleball!.state().score);
+  expect(score.reduce((a, b) => a + b)).toBe(1);
+  const from = await page.evaluate(() => window.__pickleball!.camera().pos);
+  await page.waitForFunction((p) => {
+    const c = window.__pickleball!.camera().pos;
+    return Math.hypot(c.x - p.x, c.z - p.z) > 1;
+  }, from);
+  // It's for that match only.
+  await page.getByRole('button', { name: 'Rematch' }).click();
+  await letsPlay(page);
+  await page.keyboard.press('Escape');
+  await expect(page.getByLabel('End the match after the next point')).not.toBeChecked();
+  expect(errors).toEqual([]);
+});
+
 test('E2E-10 players can be renamed: the name shows by them before the first point, and is remembered', async ({
   page,
 }) => {

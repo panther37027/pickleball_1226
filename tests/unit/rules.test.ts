@@ -332,4 +332,50 @@ describe('scoring', () => {
     expect(m.state.over).toBe(true);
     expect(m.state.games).toEqual([2, 1]);
   });
+
+  it('SCR-12 "the next point ends the match": ahead wins, level goes to the scorer, a side-out carries on', () => {
+    const at = (score: [number, number], over: Partial<MatchConfig> = {}) => {
+      const m = singles({ scoring: 'rally', ...over });
+      for (let i = 0; i < score[0]; i++) m.awardRally(0);
+      for (let i = 0; i < score[1]; i++) m.awardRally(1);
+      m.finalPoint = true;
+      return m;
+    };
+    const cases: [[number, number], TeamId, TeamId][] = [
+      [[3, 1], 0, 0],
+      [[5, 2], 1, 0], // still behind
+      [[4, 3], 1, 1], // 4–4
+      [[0, 0], 1, 1],
+    ];
+    for (const [score, scorer, winner] of cases) {
+      const m = at(score);
+      const events = m.awardRally(scorer);
+      expect(m.state.over, String(score)).toBe(true);
+      expect(m.state.winner, String(score)).toBe(winner);
+      expect(events.filter((e) => e.type === 'matchOver')).toHaveLength(1);
+      expect(m.state.score[scorer]).toBe(score[scorer] + 1);
+    }
+    // Side-out scoring: winning the serve back isn't a point.
+    const m = singles();
+    m.finalPoint = true;
+    m.awardRally(1);
+    expect(m.state.over).toBe(false);
+    m.awardRally(1);
+    expect(m.state).toMatchObject({ over: true, winner: 1, score: [0, 1] });
+    // Best of three: a game up and ahead wins; at a game each the last one decides.
+    for (const [who, winner] of [
+      [0, 0],
+      [1, 1],
+    ] as const) {
+      const three = at([11, 0], { bestOf: 3 });
+      expect(three.state.over).toBe(false);
+      three.awardRally(who);
+      expect(three.state).toMatchObject({ over: true, winner });
+    }
+    // Switched off again, play goes on.
+    const off = at([2, 1]);
+    off.finalPoint = false;
+    off.awardRally(0);
+    expect(off.state.over).toBe(false);
+  });
 });

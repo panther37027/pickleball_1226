@@ -68,8 +68,6 @@ export interface FinalePose {
   settled: number;
   /** Seconds, for the movement. */
   t: number;
-  /** Hold the pose without moving (reduced motion). */
-  still: boolean;
 }
 
 /** What the game needs from a player's 3D figure: this built-in one, or ModelCharacter. */
@@ -245,15 +243,15 @@ export class Character implements PlayerView {
     const to = (g: THREE.Group, x: number, y = 0, z = 0) =>
       g.rotation.set(mix(g.rotation.x, x, k), mix(g.rotation.y, y, k), mix(g.rotation.z, z, k));
     if (f.mood === 'dance') {
-      const beat = f.still ? 0 : f.t * 7;
-      this.root.rotation.y += f.still ? 0 : Math.sin(f.t * 0.9) * 0.9 * k;
+      const beat = f.t * 7;
+      this.root.rotation.y += Math.sin(f.t * 0.9) * 0.9 * k;
       this.body.position.y += Math.abs(Math.sin(beat)) * 0.12 * k;
       to(this.shoulderR, 2.7 + Math.sin(beat) * 0.3, 0, 0.35);
       to(this.shoulderL, 2.7 - Math.sin(beat) * 0.3, 0, -0.35);
       to(this.torso, -0.05, Math.sin(beat) * 0.25, 0);
       return;
     }
-    const sob = f.still ? 0 : Math.sin(f.t * 11) * 0.05;
+    const sob = Math.sin(f.t * 11) * 0.05;
     const lying = f.mood === 'lie';
     this.body.position.y = mix(this.body.position.y, lying ? 0.17 : 0.14, k);
     this.body.rotation.x = lying ? (Math.PI / 2) * k : 0;

@@ -106,6 +106,8 @@ const other = (t: TeamId): TeamId => (t === 0 ? 1 : 0);
 
 export class Match {
   readonly config: MatchConfig;
+  /** The next point scored ends the match: ahead wins, and if that makes it level, its scorer does. */
+  finalPoint = false;
   private s: MatchState;
 
   // Rally bookkeeping
@@ -345,7 +347,8 @@ export class Match {
       }
     }
 
-    events.push(...this.checkGameEnd());
+    const scored = this.config.scoring === 'rally' || winner === serving;
+    events.push(...this.checkGameEnd(scored ? winner : null));
     return events;
   }
 
@@ -383,10 +386,12 @@ export class Match {
     }
   }
 
-  private checkGameEnd(): RuleEvent[] {
+  /** `scored`: who just scored, or null when the rally only changed the serve. */
+  private checkGameEnd(scored: TeamId | null): RuleEvent[] {
     const events: RuleEvent[] = [];
     const [a, b] = this.s.score;
     const target = this.config.pointsToWin;
+    const scorer = scored === null || !this.finalPoint ? null : scored;
     const decidingGame = this.config.bestOf > 1 && this.s.game === this.config.bestOf;
     const half = Math.ceil(target / 2);
     if (decidingGame && !this.switchedThisGame && Math.max(a, b) >= half) {
@@ -394,17 +399,19 @@ export class Match {
       this.s.teamSide = [this.s.teamSide[1], this.s.teamSide[0]];
       events.push({ type: 'switchEnds' });
     }
-    const leader: TeamId = a > b ? 0 : 1;
+    const leader: TeamId = a === b && scorer !== null ? scorer : a > b ? 0 : 1;
     const lead = Math.abs(a - b);
-    if (Math.max(a, b) >= target && lead >= 2) {
+    if (scorer !== null || (Math.max(a, b) >= target && lead >= 2)) {
       this.s.games[leader]++;
       events.push({ type: 'gameOver', winner: leader, game: this.s.game, score: [a, b] });
       const needed = Math.ceil(this.config.bestOf / 2);
-      if (this.s.games[leader] >= needed) {
+      if (scorer !== null || this.s.games[leader] >= needed) {
+        const [g0, g1] = this.s.games;
+        const winner: TeamId = g0 === g1 ? leader : g0 > g1 ? 0 : 1;
         this.s.over = true;
-        this.s.winner = leader;
+        this.s.winner = winner;
         this.s.phase = 'dead';
-        events.push({ type: 'matchOver', winner: leader, games: [...this.s.games] });
+        events.push({ type: 'matchOver', winner, games: [...this.s.games] });
       } else {
         this.s.game++;
         this.s.teamSide = [this.s.teamSide[1], this.s.teamSide[0]];

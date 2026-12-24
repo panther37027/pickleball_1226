@@ -46,11 +46,10 @@ export function finaleAt(p: FinalePart, t: number): { feet: Vec3; settled: numbe
 }
 
 /** The pose to give a player's figure. */
-export const finalePose = (p: FinalePart, t: number, still: boolean): FinalePose => ({
+export const finalePose = (p: FinalePart, t: number): FinalePose => ({
   mood: p.mood,
   settled: finaleAt(p, t).settled,
   t: t + p.to.x, // each in their own time
-  still,
 });
 
 const DROPS = 30;

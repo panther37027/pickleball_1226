@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## v1.6.1 — 2026-12-24
+
+### Added
+
+- Pause menu: "End the match after the next point". Whoever is ahead then wins; if that point makes it level, its scorer wins.
+- Tests: SCR-12, E2E-32.
+
+### Fixed
+
+- The end-of-match scene stood still with Reduce motion on. It now always plays, with a slower camera when Reduce motion is on.
+- An error while drawing one frame could freeze the picture for good.
+
 ## v1.6.0 — 2026-12-24
 
 ### Added

@@ -451,7 +451,7 @@ export class ModelCharacter implements PlayerView {
     this.tilt.position.y = (lying ? 0.15 + hips.z : 0.13 - hips.y) * k;
     this.root.updateMatrixWorld(true);
 
-    const sob = f.still ? 0 : Math.sin(f.t * 11) * (0.6 + 0.4 * Math.sin(f.t * 1.7));
+    const sob = Math.sin(f.t * 11) * (0.6 + 0.4 * Math.sin(f.t * 1.7));
     const right = this.dirWorld([1, 0, 0]);
     turnBone(this.bone('spine_01'), right, (lying ? 0 : -0.3) * k);
     turnBone(this.bone('spine_02'), right, ((lying ? -0.08 : -0.32) + sob * 0.05) * k);
@@ -572,7 +572,7 @@ export class ModelCharacter implements PlayerView {
     const party = end?.mood === 'dance' ? endW : 0;
     const grief = end && end.mood !== 'dance' ? endW : 0;
     // Dancers turn this way and that.
-    if (end && party > 0 && !end.still) this.root.rotation.y += Math.sin(end.t * 0.9) * party;
+    if (end && party > 0) this.root.rotation.y += Math.sin(end.t * 0.9) * party;
     this.tilt.position.set(0, 0, 0);
     this.tilt.rotation.set(0, 0, 0);
     if (this.paddle) this.paddle.visible = grief < 0.4;
@@ -605,17 +605,11 @@ export class ModelCharacter implements PlayerView {
     const celebrating = this.celebrateWin && c >= 0 && c <= 1 && speed < 1;
     const dancing = celebrating && this.celebrateStyle === 0 && !reducedMotion;
     const dance = end
-      ? end.still
-        ? 0
-        : party
+      ? party
       : dancing
         ? Math.sin(Math.min(1, c * 4) * Math.PI * 0.5) * (c > 0.8 ? (1 - c) / 0.2 : 1)
         : 0;
-    const armsUp = end?.still
-      ? party
-      : !end && celebrating && this.celebrateStyle !== 0
-        ? Math.sin(c * Math.PI)
-        : 0;
+    const armsUp = !end && celebrating && this.celebrateStyle !== 0 ? Math.sin(c * Math.PI) : 0;
     const run = clamp((speed - 0.25) / (JOG_SPEED - 0.25), 0, 1);
     const moving = clamp((speed - 0.2) / 0.4, 0, 1);
     const jogMix = clamp((speed - 1.3) / 1.0, 0, 1);
@@ -679,7 +673,7 @@ export class ModelCharacter implements PlayerView {
     }
 
     // --- Winning a point (not dancing): left arm up too for "both arms up" ---
-    if (armsUp > 0 && (end || this.celebrateStyle === 2)) {
+    if (armsUp > 0 && this.celebrateStyle === 2) {
       const ul = this.bone('upperarm_l');
       const fl = this.bone('lowerarm_l');
       const hl = this.bone('hand_l');

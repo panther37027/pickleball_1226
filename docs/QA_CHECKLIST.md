@@ -93,6 +93,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `SCR-09` Game-length options 15 and 21 respected
 - `SCR-10` Rally scoring: every rally scores; either team can win game point
 - `SCR-11` Team end-switching between games (best-of-3) correct
+- `SCR-12` "The next point ends the match": ahead wins, level goes to the scorer, a side-out carries on
 
 ### 2.6 Player and input — `tests/unit/input.test.ts`, `tests/unit/game.test.ts`
 
@@ -254,6 +255,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `E2E-29` Keys can't be changed; Player 2 can still pick the numpad
 - `E2E-30` The janitor, the parakeets and the helicopter come by, without errors
 - `E2E-31` A player's gender can be chosen: the name and figure follow, and it is remembered
+- `E2E-32` The next point can end the match, from the pause menu, with a person playing; the ending's camera moves even with Reduce motion
 
 ---
 

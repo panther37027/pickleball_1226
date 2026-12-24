@@ -492,7 +492,8 @@ function updateHud(): void {
     `${BUILD_LABEL ? `${BUILD_LABEL}\n` : ''}` +
     `${teamLabel(nearTeam)} ${st.score[nearTeam]} – ${st.score[farTeam]} ${teamLabel(farTeam)}${games}\n` +
     `Call "${game.match.scoreCall()}" · ${TEAM_NAMES[st.servingTeam]} serving\n` +
-    `${game.message}`;
+    `${game.message}` +
+    (game.match.finalPoint && !st.over ? '\nThe next point ends the match' : '');
   if (text !== lastHud) {
     hud.innerText = text;
     lastHud = text;
@@ -578,7 +579,9 @@ function resultsInfo(): ResultsInfo {
     detail:
       (setup.match.bestOf ?? 1) > 1
         ? `${names(w)} beat ${names(l)}, ${st.games[w]}–${st.games[l]} in games. Last game ${st.score[w]}–${st.score[l]}.`
-        : `${names(w)} beat ${names(l)}, ${st.score[w]}–${st.score[l]}.`,
+        : st.score[w] === st.score[l]
+          ? `${names(w)} and ${names(l)} finished ${st.score[w]}–${st.score[l]}. The last point decided it.`
+          : `${names(w)} beat ${names(l)}, ${st.score[w]}–${st.score[l]}.`,
     teams: ([0, 1] as const).map((t) => ({
       name: names(t),
       color: `#${TEAM_COLORS[t]![0]!.toString(16).padStart(6, '0')}`,
@@ -602,6 +605,8 @@ function resultsInfo(): ResultsInfo {
   };
 }
 
+/** With Reduce motion the camera still goes round at the end, at this fraction of its speed. */
+const FINALE_SLOW = 0.35;
 /** Winners off to dance, losers down to cry, the camera round them all. */
 function startFinale(): void {
   const winner = game.match.state.winner ?? 0;
@@ -614,7 +619,7 @@ function startFinale(): void {
     seed,
   );
   finale = {
-    t: settings.reducedMotion ? 8 : 0, // reduced motion: straight to a still picture
+    t: 0,
     parts,
     tears: new Tears(parts.filter((p) => p.mood !== 'dance').length),
     from: Math.atan2(pose.pos.x, pose.pos.z),
@@ -696,9 +701,7 @@ function draw(frameDt: number, alpha: number): void {
           }
         : null,
     );
-    playerViews[i]?.setFinale(
-      show ? finalePose(show.parts[i]!, show.t, settings.reducedMotion) : null,
-    );
+    playerViews[i]?.setFinale(show ? finalePose(show.parts[i]!, show.t) : null);
     playerViews[i]?.update(feet[i]!, face, simT, p.swingStart, ballPos, settings.reducedMotion);
     rings[i]?.position.set(feet[i]!.x, 0.015, feet[i]!.z);
   });
@@ -706,7 +709,7 @@ function draw(frameDt: number, alpha: number): void {
     const criers = game.players.filter((_, i) => show.parts[i]!.mood !== 'dance');
     show.tears.update(
       criers.map((p) => playerViews[p.id]!),
-      criers.map((p) => finalePose(show.parts[p.id]!, show.t, settings.reducedMotion)),
+      criers.map((p) => finalePose(show.parts[p.id]!, show.t)),
     );
   }
   venue.update(
@@ -725,7 +728,7 @@ function draw(frameDt: number, alpha: number): void {
   const target = attract
     ? orbitPose(orbitT)
     : show
-      ? finaleCamera(show.t, show.from, !wideWindow())
+      ? finaleCamera(show.t * (settings.reducedMotion ? FINALE_SLOW : 1), show.from, !wideWindow())
       : cameraTarget(cameraMode, camInputs({ ball: ballPos, players: feet }));
   pose = frameDt > 0 && !attract ? smoothPose(pose, target, frameDt, show ? 1.8 : 3) : target;
   applyPose();
@@ -770,12 +773,27 @@ const playBtn = document.getElementById('play') as HTMLButtonElement | null;
 let looping = false;
 /** What the animation loop is drawing: a match, a moving view behind the title or the results, or nothing. */
 let loop: 'match' | 'scene' | null = null;
+let request = 0;
+/**
+ * Call `each` every frame from now on, in place of whatever was running. Our own loop rather than
+ * three's: the next frame is booked before this one is drawn, so changing over in the middle of a
+ * frame never leaves two loops running, and an error in one frame can't freeze the picture.
+ */
+function animate(each: ((timeMs: number) => void) | null): void {
+  cancelAnimationFrame(request);
+  if (!each) return;
+  const tick = (timeMs: number) => {
+    request = requestAnimationFrame(tick);
+    each(timeMs);
+  };
+  request = requestAnimationFrame(tick);
+}
 function syncLoop(): void {
   const want = document.hidden
     ? null
     : !sim.paused
       ? 'match'
-      : (menus.current === 'title' || finaleShowing()) && !settings.reducedMotion
+      : finaleShowing() || (menus.current === 'title' && !settings.reducedMotion)
         ? 'scene'
         : null;
   if (want === loop) return;
@@ -783,7 +801,7 @@ function syncLoop(): void {
   looping = want !== null;
   lastMs = null;
   if (want !== 'match') perf.paused();
-  renderer.setAnimationLoop(want === 'match' ? frame : want === 'scene' ? sceneFrame : null);
+  animate(want === 'match' ? frame : want === 'scene' ? sceneFrame : null);
 }
 
 /** Behind the title and the results: a slow circuit, at half the usual frame rate to save power. */
@@ -849,6 +867,11 @@ const menus: Menus = new Menus(document.body, settings, {
     setPaused(false);
   },
   restart: () => startMatch(choices),
+  finalPoint: () => game.match.finalPoint,
+  setFinalPoint: (on) => {
+    game.match.finalPoint = on;
+    draw(0, 0); // the note under the score
+  },
   begin: () => {
     menus.hide();
     setPaused(false);
