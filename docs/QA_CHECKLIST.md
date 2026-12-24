@@ -203,7 +203,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 
 ### 2.9b Setup and settings — `tests/unit/setup.test.ts`
 
-- `SET-01` Default setup is you (keyboard P1) vs a Medium CPU, singles
+- `SET-01` Default setup is doubles: you (keyboard P1) and a Medium CPU against two Medium CPUs
 - `SET-02` Doubles with any mix of humans and CPUs in any position
 - `SET-03` People on both teams get the side (broadcast) camera; teammates don't
 - `SET-04` A device picked for two players is a problem; CPUs can repeat; unused positions are ignored
@@ -228,7 +228,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 
 - `E2E-01` App loads with no console errors, unhandled rejections or 404s
 - `E2E-02` The title screen circles the court; other menus stop rendering (power saving); a match renders (non-blank pixels)
-- `E2E-03` Title → Setup → singles vs CPU by keyboard only; B serves and the CPU plays it
+- `E2E-03` Title → Setup → the default doubles match by keyboard only; B serves and the CPUs play it
 - `E2E-04` Esc pauses (rendering stops) and opens the pause menu; Resume continues
 - `E2E-05` Camera button and C key cycle chase → broadcast → overview
 - `E2E-06` Two players on one keyboard: P1 + CPU vs P2 + CPU doubles, side camera, P1 serves

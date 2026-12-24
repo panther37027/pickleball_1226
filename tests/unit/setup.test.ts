@@ -19,9 +19,11 @@ const choices = (over: Partial<SetupChoices>): SetupChoices => ({
 });
 
 describe('match setup', () => {
-  it('SET-01 default is you (keyboard P1) vs a Medium CPU in singles', () => {
+  it('SET-01 default is doubles: you (keyboard P1) and a Medium CPU against two more', () => {
     const g = buildGameSetup(choices({}));
-    expect(g.slots).toEqual([{ kind: 'human' }, { kind: 'cpu', difficulty: 'medium' }]);
+    const cpu = { kind: 'cpu', difficulty: 'medium' };
+    expect(DEFAULT_SETUP.format).toBe('doubles');
+    expect(g.slots).toEqual([{ kind: 'human' }, cpu, cpu, cpu]);
     expect(g.humanDevices).toEqual({ 0: 'kb1' });
     expect(g.camera).toBeNull();
   });
@@ -36,7 +38,9 @@ describe('match setup', () => {
 
   it('SET-03 people on both teams get the side (broadcast) camera; teammates do not', () => {
     expect(
-      buildGameSetup(choices({ slots: ['kb1', 'kb2', 'cpu-medium', 'cpu-medium'] })).camera,
+      buildGameSetup(
+        choices({ format: 'singles', slots: ['kb1', 'kb2', 'cpu-medium', 'cpu-medium'] }),
+      ).camera,
     ).toBe('broadcast');
     expect(
       buildGameSetup(
@@ -55,7 +59,9 @@ describe('match setup', () => {
       ),
     ).toEqual([]);
     // Positions not in play (doubles-only slots during singles) are ignored.
-    expect(setupProblems(choices({ slots: ['kb1', 'cpu-easy', 'kb1', 'kb1'] }))).toEqual([]);
+    expect(
+      setupProblems(choices({ format: 'singles', slots: ['kb1', 'cpu-easy', 'kb1', 'kb1'] })),
+    ).toEqual([]);
   });
 
   it('SET-05 match options carry through', () => {

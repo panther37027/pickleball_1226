@@ -6,6 +6,7 @@
 
 ### Changed
 
+- Match setup starts on doubles.
 - Fewer, gentler tears at the end of a match, and a much smaller puddle.
 - Lighter skin for the players, each with a different tan.
 - Options has six skin tones, from fair to dark brown. The crowd is more varied too.
