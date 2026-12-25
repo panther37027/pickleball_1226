@@ -12,6 +12,7 @@ import {
   aimFromMove,
   gradeFor,
   shotFor,
+  SWITCH_REST,
 } from '../../src/sim/game';
 import { createRng } from '../../src/sim/rng';
 import { rallyTarget } from '../../src/sim/shots';
@@ -295,6 +296,7 @@ describe('between points', () => {
     const start = game.players.map((p) => game.sideOf(p.id));
     let last = game.players.map((p) => ({ ...p.pos }));
     let seconds = 0;
+    let rest = 0;
     let was = game.phase;
     while (game.t < 600) {
       game.step();
@@ -303,6 +305,10 @@ describe('between points', () => {
       );
       if (game.phase === 'switching') {
         seconds += 1 / 120;
+        if (game.switchProgress === 1) {
+          rest += 1 / 120;
+          expect(game.players.every((p) => Math.hypot(p.vel.x, p.vel.z) === 0)).toBe(true);
+        }
         expect(Math.max(...game.match.state.score)).toBe(6);
         for (const [i, p] of game.players.entries()) {
           expect(moved[i]!).toBeLessThan(0.05); // walking, never a jump
@@ -315,7 +321,9 @@ describe('between points', () => {
       last = game.players.map((p) => ({ ...p.pos }));
     }
     expect(seconds).toBeGreaterThan(2);
-    expect(seconds).toBeLessThan(9);
+    expect(seconds).toBeLessThan(14);
+    expect(rest).toBeCloseTo(SWITCH_REST, 1); // standing in place, while their names show
+    expect(game.freshEnds).toBe(true);
     expect(game.phase).toBe('preServe');
     game.players.forEach((p, i) => {
       expect(game.sideOf(p.id)).not.toBe(start[i]);
@@ -324,5 +332,6 @@ describe('between points', () => {
     const from = game.shotId;
     for (let i = 0; i < 120 * 8 && game.shotId < from + 2; i++) game.step();
     expect(game.shotId).toBeGreaterThan(from); // and play goes on
+    expect(game.freshEnds).toBe(false);
   });
 });

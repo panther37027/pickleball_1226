@@ -55,7 +55,15 @@ import { type Vec3, lerp } from './sim/vec';
 import { PerfOverlay } from './ui/perf';
 import { type ReadyInfo, type ResultsInfo, Menus } from './ui/screens';
 import { locationFromUrl, nextLocation, randomLocation } from './ui/location';
-import { type Person, lookIndex, personAt, suggest } from './ui/names';
+import {
+  type Chosen,
+  type Person,
+  hasOwnPeople,
+  lookIndex,
+  personAt,
+  reshufflePeople,
+  suggest,
+} from './ui/names';
 import { loadSettings, p2KeysFor, saveSettings } from './ui/settings';
 import {
   type GameSetup,
@@ -114,9 +122,22 @@ const makeGame = () =>
   });
 let game = makeGame();
 let stats = new MatchStats();
-/** This visit's random people; chosen names and genders (in settings) come first. */
+/** This visit's random people. At the gym and the beach, saved names and genders come first. */
 const suggestions = suggest(Math.random);
-const personFor = (c: SetupChoices, i: number) => personAt(c, settings, suggestions, i);
+/** Changes made at Wailupe or Jones Farm: for that visit only, never saved. */
+const localChoices: { names: string[]; genders: Chosen['genders'][number][] } = {
+  names: ['', '', '', ''],
+  genders: ['', '', '', ''],
+};
+const chosenAt = (v: SetupChoices['venue']) => (hasOwnPeople(v) ? localChoices : settings);
+/** Arriving at a location with its own people before a match: a fresh line-up of just them. */
+function meetPeople(v: SetupChoices['venue']): void {
+  if (!hasOwnPeople(v)) return;
+  localChoices.names.fill('');
+  localChoices.genders.fill('');
+  reshufflePeople(suggestions, Math.random);
+}
+const personFor = (c: SetupChoices, i: number) => personAt(c, chosenAt(c.venue), suggestions, i);
 /** Who's in this match, by player. */
 let people: Person[] = [];
 const takePeople = () => (people = game.players.map((p) => personFor(choices, p.id)));
@@ -267,6 +288,7 @@ function startMatch(next: SetupChoices): void {
   game = makeGame();
   stats = new MatchStats();
   takePeople();
+  cameraEnd = game.sideOf(focusId());
   buildPlayers();
   prev = capture();
   curr = prev;
@@ -335,7 +357,7 @@ function readyInfo(): ReadyInfo {
 function humanActions(): (Actions | undefined)[] {
   const out: (Actions | undefined)[] = [];
   // Movement is screen-relative: "up" is away from the camera, whoever is pressing it.
-  const camSide = game.sideOf(focusId());
+  const camSide = cameraEnd;
   for (const [id, dev] of Object.entries(setup.humanDevices)) {
     if (!dev) continue;
     const s = devices.read(dev);
@@ -357,10 +379,12 @@ let attract = true;
 let orbitT = 0;
 /** The end of a match: everyone's part in it, the tears, and seconds since it began. */
 let finale: { t: number; parts: FinalePart[]; tears: Tears; from: number } | null = null;
+/** The end the camera sits at: where the first person started. It stays there when ends change. */
+let cameraEnd: Side = 'near';
 const camInputs = (f: Frame) => ({
   focus: f.players[focusId()] ?? f.players[0]!,
   ball: f.ball,
-  side: game.sideOf(focusId()),
+  side: cameraEnd,
 });
 let pose: CameraPose = cameraTarget(cameraMode, camInputs(curr));
 const applyPose = () => {
@@ -544,14 +568,15 @@ nameBox.id = 'names';
 document.body.append(nameBox);
 const spot = new THREE.Vector3();
 const across = new THREE.Vector3();
-/** Before the first point: each player's name beside them. Gone soon after the first serve. */
+/** Before the first point, and again once ends have changed: each player's name beside them. */
 function updateNames(feet: Vec3[]): void {
   const show =
     !attract &&
     !finale &&
-    stats.rallies === 0 &&
     game.phase !== 'over' &&
-    (game.phase === 'preServe' || game.t < NAME_TIME);
+    (stats.rallies === 0
+      ? game.phase === 'preServe' || game.t < NAME_TIME
+      : game.freshEnds && (game.switchProgress ?? 1) === 1);
   if (nameBox.hidden === show) nameBox.hidden = !show;
   if (!show) return;
   while (nameEls.length < people.length) {
@@ -665,10 +690,12 @@ function finaleSound(): void {
   if (finale) sfx.setAmbience(finaleShowing() && !document.hidden ? venue.ambience : null);
 }
 
+/** Where the broadcast camera stands, as an angle round the court; the others are at an end. */
+const CAMERA_ANGLE: Partial<Record<CameraMode, number>> = { broadcast: Math.PI / 2 };
 const switchEl = $('switching');
 /** The "Switching sides" window, up while everyone walks round the net. */
 function updateSwitch(): void {
-  const on = game.phase === 'switching' && !attract && !finale;
+  const on = (game.switchProgress ?? 1) < 1 && !attract && !finale;
   if (switchEl.hidden !== on) return;
   switchEl.hidden = !on;
   if (!on) return;
@@ -767,8 +794,11 @@ function draw(frameDt: number, alpha: number): void {
     ? orbitPose(orbitT)
     : show
       ? finaleCamera(show.t * (settings.reducedMotion ? FINALE_SLOW : 1), show.from, !wideWindow())
-      : game.switchProgress !== null && cameraMode !== 'broadcast'
-        ? switchCamera(game.switchProgress, game.sideOf(focusId()))
+      : game.switchProgress !== null && game.switchProgress < 1 && !settings.reducedMotion
+        ? switchCamera(
+            game.switchProgress,
+            CAMERA_ANGLE[cameraMode] ?? (cameraEnd === 'far' ? Math.PI : 0),
+          )
         : cameraTarget(cameraMode, camInputs({ ball: ballPos, players: feet }));
   pose = frameDt > 0 && !attract ? smoothPose(pose, target, frameDt, show ? 1.8 : 3) : target;
   applyPose();
@@ -899,6 +929,15 @@ const menus: Menus = new Menus(document.body, settings, {
   },
   nameOf: (i) => personFor(menus.setup, i).name,
   genderOf: (i) => personFor(menus.setup, i).kind,
+  setName: (i, name) => {
+    chosenAt(menus.setup.venue).names[i] = name;
+    saveSettings(settings);
+  },
+  setGender: (i, kind) => {
+    chosenAt(menus.setup.venue).genders[i] = kind;
+    saveSettings(settings);
+  },
+  venueChosen: meetPeople,
   start: (c) => {
     sfx.unlock();
     startMatch(c);
@@ -924,6 +963,7 @@ const menus: Menus = new Menus(document.body, settings, {
     game = makeGame();
     stats = new MatchStats();
     takePeople();
+    cameraEnd = game.sideOf(focusId());
     buildPlayers();
     prev = capture();
     curr = prev;
@@ -953,7 +993,12 @@ function switchLocation(step: 1 | -1): void {
   setup.venue = to;
   choices.venue = to;
   menus.setup.venue = to;
+  meetPeople(to); // for the next match: one under way keeps its players
   showVenue(to);
+  if (attract) {
+    takePeople();
+    buildPlayers();
+  }
   if (!sim.paused) sfx.setAmbience(venue.ambience);
   finaleSound();
   lastMs = null; // building the scenery takes a moment: don't let the ball jump

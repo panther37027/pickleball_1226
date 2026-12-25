@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { ORBIT_TIME, cameraTarget, orbitPose } from '../../src/render/cameraMath';
+import { ORBIT_TIME, cameraTarget, orbitPose, switchCamera } from '../../src/render/cameraMath';
 import { flightPath } from '../../src/render/helicopter';
 import { janitorPath } from '../../src/render/janitor';
 import { JET_TIME } from '../../src/render/jets';
@@ -284,13 +284,16 @@ describe('venues', () => {
     expect(houses).toBe(4);
   });
 
-  it('VEN-12 the title view never passes through anything, at any location', () => {
+  it.each([
+    ['title view', (k: number) => orbitPose(k * ORBIT_TIME)],
+    ['camera changing ends', (k: number) => switchCamera(k)],
+  ] as const)('VEN-12 the %s never passes through anything, at any location', (_, pose) => {
     const ray = new THREE.Raycaster();
     for (const id of IDS) {
       const v = loadVenue(new THREE.Scene(), id, null);
       const meshes = blockers(v.group);
       const pts = Array.from({ length: 90 }, (_, i) => {
-        const p = orbitPose((i / 90) * ORBIT_TIME).pos;
+        const p = pose(i / 90).pos;
         return new THREE.Vector3(p.x, p.y, p.z);
       });
       pts.forEach((p, i) => {

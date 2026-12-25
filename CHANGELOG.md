@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## v1.7.2 — 2026-12-24
+
+### Changed
+
+- Changing ends: the camera goes right round the court and back to where it started, so it stays at the same end for the whole match. With Reduce motion it doesn't move.
+- Everyone walks, rather than jogs, to the other end, and the names show again beside the players before the next serve.
+- Wailupe and Intel Jones Farm always start with their own people, in a new random line-up each time you pick them. Names and genders chosen at the gym or the beach no longer carry over to them, and changes made there last until you pick a location again.
+
 ## v1.7.1 — 2026-12-24
 
 ### Added

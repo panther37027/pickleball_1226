@@ -78,18 +78,22 @@ describe('camera', () => {
     expect(prev.pos.z).toBeCloseTo(start.pos.z, 6);
   });
 
-  it('RND-06 changing ends: the camera goes smoothly round the court from one end to the other', () => {
-    for (const to of ['near', 'far'] as const) {
-      const end = to === 'near' ? 1 : -1;
-      expect(Math.sign(switchCamera(0, to).pos.z)).toBe(-end);
-      expect(Math.sign(switchCamera(1, to).pos.z)).toBe(end);
-      let last = switchCamera(0, to).pos;
-      for (let k = 0.01; k <= 1; k += 0.01) {
-        const { pos } = switchCamera(k, to);
-        expect(Math.hypot(pos.x - last.x, pos.z - last.z)).toBeLessThan(0.8);
-        if (Math.abs(pos.z) < 5) expect(pos.x).toBeGreaterThan(5); // round, not through
+  it('RND-06 changing ends: the camera goes smoothly right round the court, back to where it started', () => {
+    for (const from of [0, Math.PI, Math.PI / 2]) {
+      const start = switchCamera(0, from);
+      const end = switchCamera(1, from);
+      for (const k of ['x', 'y', 'z'] as const) expect(end.pos[k]).toBeCloseTo(start.pos[k], 6);
+      let last = start.pos;
+      let turned = 0;
+      const angle = (p: { x: number; z: number }) => Math.atan2(p.x / 8, p.z / 12.7);
+      for (let i = 1; i <= 200; i++) {
+        const { pos } = switchCamera(i / 200, from);
+        expect(Math.hypot(pos.x - last.x, pos.z - last.z)).toBeLessThan(0.6);
+        const d = angle(pos) - angle(last);
+        turned += ((d + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
         last = pos;
       }
+      expect(turned).toBeCloseTo(Math.PI * 2, 5); // once, always the same way
     }
   });
 });
