@@ -123,7 +123,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `RND-03` Broadcast camera sits off the sideline looking at the middle of the court
 - `RND-05` The title view circles the court once, looking at it, inside the gym's walls and clear of the palms
 - `RND-04` Every camera mode gives a finite pose
-- `RND-06` Changing ends: the camera goes smoothly round the court from one end to the other
+- `RND-06` Changing ends: the camera goes smoothly right round the court, back to where it started
 
 ### 2.7c Game loop — `tests/unit/game.test.ts`, `tests/unit/input.test.ts`
 
@@ -139,7 +139,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `GAME-10` Movement assist steers an idle human toward the ball; off = no movement
 - `GAME-11` The server holds the ball in front, above the paddle, until a shot button drops it; it falls straight down and is struck below the waist, a quarter of a second later, by the first button pressed
 - `GAME-12` Before the serve the server (within their half) and the receiver move left and right; nobody else moves
-- `GAME-13` Changing ends: after the point everyone walks round the net posts to the other end, never through the net or in a jump, then serves
+- `GAME-13` Changing ends: after the point everyone walks round the net posts to the other end, never through the net or in a jump, stands there while the names show, then serves
 - `INP-06` Screen "up" moves toward the net from either end; broadcast view maps sideways
 - `INP-07` Key names read naturally (V, ↑, Num 2, ;)
 - `INP-08` Switch controllers are recognised from their ids (Pro Controller, Joy-Con pair, single Joy-Con L/R; Chrome and Firefox id styles)
@@ -188,7 +188,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `VEN-08` Spectators are baked with small hand and head movements, and arms that go up to cheer (`tests/unit/model.test.ts`)
 - `VEN-09` Each venue's spectators cheer when asked, then settle
 - `VEN-11` Wailupe has its real ridges: high ground on both sides, a gap up the valley, the sea behind
-- `VEN-12` The title view never passes through anything, at any location
+- `VEN-12` The title view, and the camera when ends change, never pass through anything at any location
 - `VEN-10` A few people sit under the beach umbrellas, feet on the sand (`tests/unit/model.test.ts`)
 - `VEN-04` Every file in `public/` has an `ASSETS.md` row (`tests/unit/assets.test.ts`)
 - `CRD-01` Everyone in `ASSETS.md` is on the Credits screen, with a licence link and changes for CC BY
@@ -226,7 +226,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `NAM-04` Bob is the suggestion for one computer player at the gym, and can be changed
 - `NAM-05` People take player 1's or 2's look from Options; computer players have their own
 - `NAM-06` At Jones Farm the four are always Brian, Dan, Prathamesh and Joe, in any order; typing one of their names swaps places
-- `NAM-07` At Wailupe a random four of the sixteen regulars turn up, each the right age
+- `NAM-07` At Wailupe a random four of the sixteen regulars turn up, each the right age; a new line-up changes nobody else
 - `LOC-01` A link opens the game at its location: `/gym`, `?location=gym` or `#gym` (`tests/unit/location.test.ts`)
 - `LOC-02` Without a link the location is random, each as likely as the others
 - `LOC-03` Stepping through the locations goes round them all, either way
@@ -265,8 +265,8 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `E2E-30` The janitor, the parakeets and the helicopter come by, without errors
 - `E2E-31` A player's gender can be chosen: the name and figure follow, and it is remembered
 - `E2E-32` The next point can end the match, from the pause menu, with a person playing; the ending's camera moves even with Reduce motion
-- `E2E-33` Halfway through a game everyone changes ends, with a window that says so
-- `E2E-34` Each location suggests its own people
+- `E2E-33` Halfway through a game everyone changes ends, with a window that says so; the names show again and the camera ends where it began
+- `E2E-34` Each location suggests its own people; choices made at the gym don't reach Wailupe or Jones Farm, and theirs start fresh
 
 ---
 

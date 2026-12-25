@@ -313,6 +313,12 @@ test('E2E-33 halfway through a game everyone changes ends, with a window that sa
   await page.evaluate(() => window.__pickleball!.speed(5));
   await expect(box).toBeHidden({ timeout: 30_000 });
   expect(await side()).not.toBe(before);
+  // In their new places everyone's name shows again until the serve, and the camera is back where it was.
+  await page.evaluate(() => window.__pickleball!.speed(0.3));
+  await expect(page.locator('#names span').first()).toBeVisible();
+  await page.waitForFunction(() => window.__pickleball!.camera().pos.z > 10);
+  await page.evaluate(() => window.__pickleball!.speed(5));
+  await expect(page.locator('#names span').first()).toBeHidden({ timeout: 30_000 });
   expect(errors).toEqual([]);
 });
 
@@ -329,6 +335,21 @@ test('E2E-34 each location suggests its own people', async ({ page }) => {
   const wailupe = await names();
   expect(wailupe).toHaveLength(4);
   expect(wailupe).not.toContain('Prathamesh');
+  // A name saved at the gym stays there; one typed here goes when you come back.
+  const first = page.getByLabel('Name of position 1');
+  await page.getByLabel('Venue').selectOption('gym');
+  await first.fill('Pat');
+  await page.getByLabel('Gender of position 1').selectOption('Girl');
+  await page.getByLabel('Venue').selectOption('jones-farm');
+  expect(await names()).toEqual(['Brian', 'Dan', 'Joe', 'Prathamesh']);
+  await expect(page.getByLabel('Gender of position 1')).toHaveValue('male');
+  await first.fill('Sam');
+  await page.getByLabel('Venue').selectOption('wailupe');
+  expect(await names()).not.toContain('Sam');
+  await page.getByLabel('Venue').selectOption('jones-farm');
+  expect(await names()).toEqual(['Brian', 'Dan', 'Joe', 'Prathamesh']);
+  await page.getByLabel('Venue').selectOption('gym');
+  await expect(first).toHaveValue('Pat');
 });
 
 test('E2E-29 keys can not be changed; player 2 can still pick the numpad', async ({ page }) => {

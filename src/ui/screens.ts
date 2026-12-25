@@ -66,6 +66,10 @@ export interface MenuCallbacks {
   nameOf(position: number): string;
   /** The same for man, woman, boy, girl… */
   genderOf(position: number): Kind;
+  setName(position: number, name: string): void;
+  setGender(position: number, kind: Kind): void;
+  /** Another location was picked for the next match. */
+  venueChosen(venue: SetupChoices['venue']): void;
   /** Connected controllers, for the setup screen. */
   pads?(): PadInfo[];
 }
@@ -377,8 +381,7 @@ export class Menus {
       title: 'Name (clear it to go back to the suggested one)',
       value: this.cb.nameOf(i),
       oninput: () => {
-        this.settings.names[i] = cleanName(box.value);
-        this.save();
+        this.cb.setName(i, cleanName(box.value));
       },
       onchange: () => {
         box.value = this.cb.nameOf(i);
@@ -394,8 +397,7 @@ export class Menus {
       class: 'gender',
       'aria-label': `Gender of position ${i + 1}`,
       onchange: () => {
-        if (isKind(box.value)) this.settings.genders[i] = box.value;
-        this.save();
+        if (isKind(box.value)) this.cb.setGender(i, box.value);
         changed();
       },
     }) as HTMLSelectElement;
@@ -502,7 +504,8 @@ export class Menus {
         ),
         this.select('Venue', c.venue, VENUE_CHOICES, (v) => {
           c.venue = v;
-          rerender(); // Bob is only at the gym
+          this.cb.venueChosen(v);
+          rerender(); // each location has its own people
         }),
       ),
       problems.length ? h('p', { class: 'warn', role: 'alert' }, problems.join('. ')) : null,

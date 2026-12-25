@@ -11,12 +11,14 @@ import {
   WAILUPE_PEOPLE,
   bobAt,
   cleanName,
+  hasOwnPeople,
   lookIndex,
   personAt,
+  reshufflePeople,
   suggest,
 } from '../../src/ui/names';
 import { parseSettings } from '../../src/ui/settings';
-import { DEFAULT_SETUP, type SetupChoices } from '../../src/ui/setup';
+import { DEFAULT_SETUP, type SetupChoices, type VenueId } from '../../src/ui/setup';
 
 const cpu = 'cpu-medium';
 const nothing: Chosen = { names: ['', '', '', ''], genders: ['', '', '', ''] };
@@ -101,6 +103,7 @@ describe('names and genders', () => {
       Zach: 'older-man',
     });
     const met = new Set<string>();
+    let shuffled = 0;
     const c = setup({ venue: 'wailupe' });
     for (let i = 0; i < 200; i++) {
       const s = suggest(random);
@@ -110,11 +113,21 @@ describe('names and genders', () => {
         expect(p.kind).toBe(kinds[p.name]);
         met.add(p.name);
       }
-      // Someone playing under their own name starts as an adult.
-      const me = personAt(c, { ...nothing, names: ['Pat', '', '', ''] }, s, 0);
-      expect(['male', 'female']).toContain(me.kind);
+      // Renaming someone doesn't change who they are.
+      const pat = personAt(c, { ...nothing, names: ['Pat', '', '', ''] }, s, 0);
+      expect(pat).toEqual({ name: 'Pat', kind: people[0]!.kind });
+      // A new line-up for them, and nobody else changes.
+      const names = JSON.stringify([s.names, s.kinds]);
+      const before = s.wailupe;
+      reshufflePeople(s, random);
+      if (JSON.stringify(before) !== JSON.stringify(s.wailupe)) shuffled++;
+      expect(JSON.stringify([s.names, s.kinds])).toBe(names);
     }
     expect(met.size).toBe(16);
+    expect(shuffled).toBeGreaterThan(150);
+    expect(
+      ['gym', 'tropical', 'wailupe', 'jones-farm'].map((v) => hasOwnPeople(v as VenueId)),
+    ).toEqual([false, false, true, true]);
     for (const p of [...WAILUPE_PEOPLE, ...JONES_FARM_PEOPLE])
       expect(cleanName(p.name)).toBe(p.name); // they all fit
   });

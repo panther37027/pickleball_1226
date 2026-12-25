@@ -153,6 +153,10 @@ export interface Chosen {
   genders: readonly (Kind | '')[];
 }
 
+/** Locations with their own people: names and kinds chosen elsewhere don't carry over to them. */
+export const hasOwnPeople = (venue: SetupChoices['venue']): boolean =>
+  venue === 'jones-farm' || venue === 'wailupe';
+
 /** Who a location suggests for a position. */
 function suggested(c: SetupChoices, chosen: Chosen, s: Suggestions, i: number): Person {
   const cast = c.venue === 'jones-farm' ? s.jonesFarm : c.venue === 'wailupe' ? s.wailupe : null;
@@ -168,12 +172,17 @@ function suggested(c: SetupChoices, chosen: Chosen, s: Suggestions, i: number): 
 /** Who plays position `i`. */
 export function personAt(c: SetupChoices, chosen: Chosen, s: Suggestions, i: number): Person {
   const who = suggested(c, chosen, s, i);
-  // Whoever has typed a name at Wailupe is themselves, not one of the regulars: an adult to start.
-  const guest = c.venue === 'wailupe' && chosen.names[i];
-  const kind = chosen.genders[i] || (guest ? s.kinds[i]! : who.kind);
+  const kind = chosen.genders[i] || who.kind;
   // Someone changed into another kind of person gets a name to match.
   const name = kind === who.kind ? who.name : s.names[NAME_LISTS[kind]][i]!;
   return { name: chosen.names[i] || name, kind };
+}
+
+/** A new random line-up for the locations with their own people; everyone else stays as they were. */
+export function reshufflePeople(s: Suggestions, random: () => number): void {
+  const { jonesFarm, wailupe } = suggest(random);
+  s.jonesFarm = jonesFarm;
+  s.wailupe = wailupe;
 }
 
 /** Random adults with names set aside for each position, none repeated, and each location's people. */

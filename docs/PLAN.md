@@ -231,8 +231,8 @@ Score bug (score + server number + whose serve), call text ("Fault – Kitchen")
 ### 6.15 As built (v1.7.0)
 
 - Children and older people are the adult models with a different resting shape (`src/render/age.ts`): joints moved closer together, limbs slimmed, the torso eased toward a plain outline and smoothed, and a head that's a little large for the body. The skeleton moves to match, so every clip, swing and pose still works. Reach and speed are the same for all.
-- The rules switch ends as soon as a team gets halfway, but the players stay put until the point is over. Then a `switching` phase walks each team round its own net post at 2.2 m/s, and the chase and overview cameras go round the +x side of the court with them.
-- Each location's people are in `src/ui/names.ts`. Someone who types a name at Wailupe starts as an adult rather than as the regular they replaced.
+- The rules switch ends as soon as a team gets halfway, but the players stay put until the point is over. Then a `switching` phase walks each team round its own net post at 2.1 m/s and holds them there 2.5 s while their names show. The camera goes once round the court meanwhile and stays at the end it started at for the whole match, so a player who has changed ends is seen from the front.
+- Each location's people are in `src/ui/names.ts`. Names and genders are saved for the gym and the beach only; Wailupe and Jones Farm get a fresh line-up whenever they're picked before a match.
 - Hawaiian shirts are a print worked out in the shader, laid over the body in metres.
 
 ## 7. Controls

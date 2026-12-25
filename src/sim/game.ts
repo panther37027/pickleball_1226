@@ -109,7 +109,9 @@ const RECEIVER_SLIDE = 3.2;
 const RECEIVER_PAST_CENTRE = 0.6;
 const RECEIVER_PAST_SIDELINE = 1;
 /** Changing ends: walking pace, m/s, and how far outside the net posts they pass. */
-const SWITCH_SPEED = 2.2;
+const SWITCH_SPEED = 2.1;
+/** Everyone stands in their new places this long before the serve, seconds (their names show). */
+export const SWITCH_REST = 2.5;
 const SWITCH_WIDE = 1.2;
 const NET_GAP = 0.25; // players can't get closer to the net than this
 
@@ -335,7 +337,10 @@ export class Game {
     return vec(x + SERVE_HOLD.right * s, SERVE_HOLD.up, z - SERVE_HOLD.forward * s);
   }
 
-  /** How far through changing ends everyone is, 0..1; null when they aren't. */
+  /** Ends have just changed, and the next serve hasn't been struck. */
+  freshEnds = false;
+
+  /** How far round the net everyone is, 0..1 (1 = in their new places); null when not changing ends. */
   get switchProgress(): number | null {
     return this.walk ? Math.min(1, this.walk.t / this.walk.seconds) : null;
   }
@@ -468,6 +473,7 @@ export class Game {
     const target = serveTarget(side, half, type, aim);
     this.launch(server, { ...this.ball.p }, target, type, grade);
     this.phase = 'inPlay';
+    this.freshEnds = false;
   }
 
   private stepInPlay(actions: Actions[], dt: number): void {
@@ -691,6 +697,7 @@ export class Game {
     const seconds = Math.max(...paths.map(pathLength)) / SWITCH_SPEED;
     this.walk = { t: 0, seconds, paths };
     this.phase = 'switching';
+    this.freshEnds = true;
     this.stepSwitch(0);
   }
 
@@ -717,6 +724,7 @@ export class Game {
       p.pos = { ...walk.paths[i]!.at(-1)! };
       p.vel = vec();
     });
+    if (walk.t < walk.seconds + SWITCH_REST) return;
     this.walk = null;
     this.phase = 'preServe';
     this.preServeTime = 0;
