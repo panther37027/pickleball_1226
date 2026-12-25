@@ -175,6 +175,8 @@ export function bodyMaterial(
   map: THREE.Texture | null,
   skin: number,
   aloha = false,
+  /** How strongly the painting shows: 0 = plain skin. */
+  paint = 0.75,
 ): THREE.MeshStandardMaterial {
   // The print has the texture coordinates, so a figure wearing it has plain skin.
   const m = new THREE.MeshStandardMaterial({
@@ -187,6 +189,7 @@ export function bodyMaterial(
   const uniforms = {
     skinColor: { value: new THREE.Color(skin) },
     paintedSkin: { value: new THREE.Color(PAINTED_SKIN) },
+    paint: { value: paint },
   };
   m.userData.skin = skin;
   m.onBeforeCompile = (sh) => {
@@ -194,12 +197,15 @@ export function bodyMaterial(
     sh.fragmentShader = sh.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nuniform vec3 skinColor; uniform vec3 paintedSkin;',
+        '#include <common>\nuniform vec3 skinColor; uniform vec3 paintedSkin; uniform float paint;',
       )
       .replace(
         '#include <color_fragment>',
         `#ifdef USE_MAP
-          diffuseColor.rgb = skinColor * pow( diffuseColor.rgb / paintedSkin, vec3( 0.7 ) );
+          vec3 stroke = pow( diffuseColor.rgb / paintedSkin, vec3( paint ) );
+          // Keep the reds (lips, cheeks, nose) and the shading, but not the painting's yellow.
+          stroke.b = mix( stroke.b, max( stroke.b, min( stroke.r, stroke.g ) ), 0.8 );
+          diffuseColor.rgb = skinColor * stroke;
         #else
           diffuseColor.rgb = skinColor;
         #endif
@@ -213,6 +219,10 @@ export function bodyMaterial(
   m.customProgramCacheKey = () => `pickleball-cloth${aloha ? '-aloha' : ''}`;
   return m;
 }
+
+const isChild = (look: ModelLook) => look.build === 'boy' || look.build === 'girl';
+/** The faces are painted as adults, so children get a fainter version. */
+const paintFor = (look: ModelLook) => (isChild(look) ? 0.35 : 0.75);
 
 const BODY_MATERIAL = 'pickleball-body';
 /** The body mesh (skin and clothes), as loaded or after buildFigure has repainted it. */
@@ -256,7 +266,12 @@ export function buildFigure(assets: GameAssets, look: ModelLook, lod = false): F
     g.setAttribute('color', new THREE.BufferAttribute(clothingColors(m, look), 4));
     if (look.aloha) g.setAttribute('uv', new THREE.BufferAttribute(shirtPrint(m), 2));
     m.geometry = g;
-    const mat = bodyMaterial(assets.skins.get(look.body) ?? null, look.skin, look.aloha);
+    const mat = bodyMaterial(
+      assets.skins.get(look.body) ?? null,
+      look.skin,
+      look.aloha,
+      paintFor(look),
+    );
     m.material = mat;
     owned.push(g, mat);
   }
@@ -300,7 +315,7 @@ export function buildFigure(assets: GameAssets, look: ModelLook, lod = false): F
     const mat = (m.material as THREE.MeshStandardMaterial).clone();
     mat.color.set(look.hairColor);
     // Children's are fainter: closer to their skin.
-    if (fig.build?.young) mat.color.lerp(new THREE.Color(look.skin), 0.45);
+    if (isChild(look)) mat.color.lerp(new THREE.Color(look.skin), 0.45);
     else mat.color.multiplyScalar(0.8);
     m.material = mat;
     owned.push(mat);
@@ -1081,8 +1096,15 @@ export function bakeFigure(
     g.computeVertexNormals();
     const own = m.material as THREE.MeshStandardMaterial;
     const mat = isBody(m)
-      ? crowdMaterial(`body:${look.body}_${look.skin}${look.aloha ? '_aloha' : ''}`, () =>
-          bodyMaterial(assets.skins.get(look.body) ?? null, look.skin, look.aloha),
+      ? crowdMaterial(
+          `body:${look.body}_${look.skin}${look.aloha ? '_aloha' : ''}_${paintFor(look)}`,
+          () =>
+            bodyMaterial(
+              assets.skins.get(look.body) ?? null,
+              look.skin,
+              look.aloha,
+              paintFor(look),
+            ),
         )
       : crowdMaterial(`${own.name}:${own.color.getHexString()}`, () => own.clone());
     const mesh = new THREE.Mesh(g, mat);

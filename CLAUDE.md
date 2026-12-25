@@ -17,6 +17,7 @@ npm run preview:page   # build the shareable preview page into .preview/ (see be
 npm run soak           # ~2 min CPU-vs-CPU games; run after changing physics, shots or AI
 npm run terrain        # re-sample Wailupe's mountains from USGS (only to change the area or detail)
 npm run assets         # rebuild public/assets from the raw downloads in quaternius/ and downloads/
+                       # (`npm run assets -- bodies` for just the character bodies)
 ```
 
 In a cloud session with no Playwright browser download, run e2e with an existing Chrome:

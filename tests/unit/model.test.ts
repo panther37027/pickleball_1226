@@ -185,6 +185,23 @@ describe('character models', () => {
     }
   });
 
+  it('CHR-12 the bodies carry the coordinates that place their painted skin, faces included', () => {
+    for (const body of ['male', 'female'] as const)
+      for (const detail of ['full', 'lod'] as const) {
+        const spread = new THREE.Box2();
+        const p = new THREE.Vector2();
+        assets.bodies![body][detail].scene.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          if (!mesh.isMesh || !/Superhero/.test((mesh.material as THREE.Material).name)) return;
+          const uv = mesh.geometry.attributes.uv;
+          expect(uv, `${body} ${detail}`).toBeDefined();
+          for (let i = 0; i < uv!.count; i++) spread.expandByPoint(p.set(uv!.getX(i), uv!.getY(i)));
+        });
+        const size = spread.getSize(new THREE.Vector2());
+        expect(Math.min(size.x, size.y), `${body} ${detail}`).toBeGreaterThan(0.5);
+      }
+  });
+
   it('CHR-11 no point on a face is missing its shading direction (they drew black)', () => {
     for (const body of ['male', 'female'] as const) {
       const g = assets.bodies![body].full.scene;

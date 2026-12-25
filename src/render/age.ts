@@ -29,8 +29,6 @@ export interface Build {
   torso: { hips: [number, number]; waist: [number, number]; chest: [number, number]; k: number };
   /** How much to smooth the torso's muscles and curves away: passes over the surface. */
   smooth: number;
-  /** A child's face: bigger eyes, a smaller jaw, gentler eyebrows. 0 = adult. */
-  young: number;
   /** Forward lean of the back, radians. */
   stoop: number;
 }
@@ -113,48 +111,6 @@ export function reshape(fig: Figure, b: Build): void {
       : mix(b.torso.waist, b.torso.chest, (y - yWaist) / (yChest - yWaist));
   };
 
-  const head = at('Head').pos;
-  // The middle of an eye: from the eye mesh, on the +x side.
-  const eye = new THREE.Vector3(0.032, head.y + 0.1, 0.09);
-  const eyes = fig.meshes.findIndex(
-    (m) => /^eyes/i.test(m.name) || /eyes/i.test((m.material as THREE.Material).name),
-  );
-  if (eyes >= 0) {
-    const p = fig.meshes[eyes]!.geometry.attributes.position!;
-    const box = new THREE.Box3();
-    const q = new THREE.Vector3();
-    for (let i = 0; i < p.count; i++) {
-      q.fromBufferAttribute(p, i).applyMatrix4(unpack[eyes]!);
-      if (q.x > 0) box.expandByPoint(q);
-    }
-    box.getCenter(eye);
-  }
-  const youthful = (p: THREE.Vector3, brow: boolean) => {
-    const side = p.x < 0 ? -1 : 1;
-    // A smaller, softer jaw and chin.
-    const low = 1 - THREE.MathUtils.smoothstep(p.y, eye.y - 0.1, eye.y - 0.01);
-    p.x *= 1 - 0.2 * low * b.young;
-    p.y += (eye.y - 0.02 - p.y) * 0.2 * low * b.young;
-    // A small button nose.
-    const nose =
-      (1 - THREE.MathUtils.smoothstep(Math.abs(p.x), 0.008, 0.024)) *
-      THREE.MathUtils.smoothstep(p.y, eye.y - 0.085, eye.y - 0.05) *
-      (1 - THREE.MathUtils.smoothstep(p.y, eye.y - 0.015, eye.y + 0.01));
-    if (p.z > eye.z) p.z -= (p.z - eye.z) * 0.42 * nose * b.young;
-    // Bigger eyes: everything near each eye spreads out from its middle.
-    const dx = p.x - side * eye.x;
-    const dy = p.y - eye.y;
-    const near = 1 - THREE.MathUtils.smoothstep(Math.hypot(dx, dy), 0.012, 0.045);
-    if (p.z > eye.z - 0.03) {
-      p.x += dx * 0.3 * near * b.young;
-      p.y += dy * 0.34 * near * b.young;
-    }
-    // Eyebrows raised, more at the inner end, so they don't frown.
-    if (brow && p.y > eye.y + 0.012) p.y -= (p.y - eye.y - 0.022) * 0.55 * b.young;
-    if (brow && p.y > eye.y + 0.012)
-      p.y += (0.001 + 0.13 * Math.max(0, 0.045 - Math.abs(p.x))) * b.young;
-  };
-
   const v = new THREE.Vector3();
   const d = new THREE.Vector3();
   const axis = new THREE.Vector3();
@@ -168,7 +124,6 @@ export function reshape(fig: Figure, b: Build): void {
     const out = new Float32Array(pos.count * 3);
     /** How much of each point is torso, for the smoothing. */
     const soft = new Float32Array(pos.count);
-    const brow = /brow/i.test(m.name);
     for (let i = 0; i < pos.count; i++) {
       v.fromBufferAttribute(pos, i).applyMatrix4(unpack[mi]!);
       let torso = 0;
@@ -195,7 +150,6 @@ export function reshape(fig: Figure, b: Build): void {
         }
       }
       soft[i] = torso * (1 - THREE.MathUtils.smoothstep(p.y, yChest + 0.1, yChest + 0.2));
-      if (b.young && p.y > head.y) youthful(p, brow);
       sum.set(0, 0, 0);
       for (let k = 0; k < 4; k++) {
         const w = sw.getComponent(i, k) / (total || 1);
@@ -283,8 +237,8 @@ export type BuildId = 'boy' | 'girl' | 'older-man' | 'older-woman';
 export const BUILDS: Readonly<Record<BuildId, Build>> = {
   boy: {
     scale: 0.72,
-    head: 1.36,
-    neck: 0.66,
+    head: 1.3,
+    neck: 0.85,
     legs: 0.92,
     arms: 0.92,
     trunk: 0.95,
@@ -298,13 +252,12 @@ export const BUILDS: Readonly<Record<BuildId, Build>> = {
     foot: 1,
     torso: { hips: [0.142, 0.112], waist: [0.13, 0.106], chest: [0.138, 0.108], k: 0.95 },
     smooth: 26,
-    young: 1,
     stoop: 0,
   },
   girl: {
     scale: 0.7,
-    head: 1.38,
-    neck: 0.74,
+    head: 1.3,
+    neck: 0.85,
     legs: 0.93,
     arms: 0.92,
     trunk: 0.95,
@@ -318,7 +271,6 @@ export const BUILDS: Readonly<Record<BuildId, Build>> = {
     foot: 1,
     torso: { hips: [0.142, 0.112], waist: [0.128, 0.104], chest: [0.136, 0.106], k: 0.95 },
     smooth: 26,
-    young: 1,
     stoop: 0,
   },
   'older-man': {
@@ -338,7 +290,6 @@ export const BUILDS: Readonly<Record<BuildId, Build>> = {
     foot: 1,
     torso: { hips: [0.172, 0.14], waist: [0.172, 0.158], chest: [0.172, 0.13], k: 0.9 },
     smooth: 10,
-    young: 0,
     stoop: 0.14,
   },
   'older-woman': {
@@ -358,7 +309,6 @@ export const BUILDS: Readonly<Record<BuildId, Build>> = {
     foot: 1,
     torso: { hips: [0.178, 0.145], waist: [0.16, 0.142], chest: [0.158, 0.138], k: 0.85 },
     smooth: 14,
-    young: 0,
     stoop: 0.16,
   },
 };

@@ -7,7 +7,7 @@
  *
  * The raw packs are ~150 MB; the output is a couple of MB. Run this again after adding or
  * changing a download. ASSET_SRC=<folder> points it at another folder holding quaternius/
- * and downloads/ (used in cloud sessions).
+ * and downloads/ (used in cloud sessions). `npm run assets -- bodies` rebuilds only the bodies.
  *
  * Needs: the Quaternius "Universal Base Characters" and "Universal Animation Library"
  * (Standard, glTF), the "Ultimate Nature Pack" unzipped (OBJ folder), and the two Freesound
@@ -77,7 +77,8 @@ async function write(doc, rel, { textureSize = 1024 } = {}) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   await doc.transform(
     dedup(),
-    prune(),
+    // Keep texture coordinates: the bodies' skins are loaded separately, so here they look unused.
+    prune({ keepAttributes: true }),
     textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [textureSize, textureSize] }),
     meshopt({ encoder: MeshoptEncoder, level: 'medium' }),
   );
@@ -192,7 +193,7 @@ const CLIPS = [
   'Sitting_Talking_Loop',
 ];
 
-async function buildPlayers() {
+async function buildBodies() {
   console.log('Players');
   let built = 0;
   for (const [name, def] of Object.entries(BODIES)) {
@@ -229,6 +230,11 @@ async function buildPlayers() {
     }
     built++;
   }
+  return built;
+}
+
+async function buildPlayers() {
+  const built = await buildBodies();
 
   // Hairstyles, all in one file: each is its own scene, skinned to the head bone.
   const hairDoc = new Document();
@@ -565,6 +571,13 @@ async function buildSounds() {
 }
 
 // ------------------------------------------------------------------ run
+
+// `npm run assets -- bodies`: only the character bodies, leaving every other file as it is.
+if (process.argv[2] === 'bodies') {
+  const built = await buildBodies();
+  console.log(`\nRebuilt ${built} of ${Object.keys(BODIES).length} bodies.`);
+  process.exit(built === Object.keys(BODIES).length ? 0 : 1);
+}
 
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
