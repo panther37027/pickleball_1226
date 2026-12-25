@@ -435,6 +435,14 @@ body.menu-open #switching {
 #perf canvas {
   vertical-align: middle;
 }
+#perf small {
+  display: inline-block;
+  min-width: 7ch;
+  margin-left: 6px;
+  font-size: 10px;
+  line-height: 17px;
+  vertical-align: middle;
+}
 #perf[hidden] {
   display: none;
 }

@@ -62,6 +62,13 @@ export function graphLines(
   return { lines: lines.filter((l) => l.length > 0), top };
 }
 
+/** The highest and lowest rate on the graph, one above the other. */
+export function rangeText(rates: readonly (number | null)[]): string {
+  const seen = rates.filter((r) => r !== null);
+  if (!seen.length) return '';
+  return `max ${Math.round(Math.max(...seen))}\nmin ${Math.round(Math.min(...seen))}`;
+}
+
 /** What a frame draws, from the renderer. */
 export function drawText(calls: number, triangles: number, resolution?: number): string {
   return (
@@ -79,6 +86,7 @@ export class PerfOverlay {
   readonly counter = new PerfCounter();
   private readonly rate = document.createElement('b');
   private readonly graph = document.createElement('canvas');
+  private readonly range = document.createElement('small');
   private readonly draws = document.createElement('div');
   private rates: (number | null)[] = [];
   private shown = false;
@@ -88,7 +96,7 @@ export class PerfOverlay {
     this.el.id = 'perf';
     this.el.setAttribute('aria-hidden', 'true');
     this.el.hidden = true;
-    this.el.append(this.rate, this.graph, this.draws);
+    this.el.append(this.rate, this.graph, this.range, this.draws);
     host.append(this.el);
   }
 
@@ -130,6 +138,7 @@ export class PerfOverlay {
   }
 
   private plot(): void {
+    this.range.textContent = rangeText(this.rates);
     const { width: w, height: h } = GRAPH;
     const sharp = window.devicePixelRatio || 1;
     this.graph.width = Math.round(w * sharp);

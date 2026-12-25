@@ -188,7 +188,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `CHR-08` Serving: the free hand holds the ball, then lets go; every pose is finite
 - `CHR-07` Each person in a match gets their own ring colour, unlike any team shirt
 - `PRF-01` Frame-rate overlay: frames per second per window; a hitch shows, a pause is not counted as a slow frame (`tests/unit/perf.test.ts`)
-- `PRF-02` Its graph has the newest rate at the right, breaks at a pause, and fits a faster screen
+- `PRF-02` Its graph has the newest rate at the right, breaks at a pause, fits a faster screen, and gives its highest and lowest rate
 - `RES-01` Drawing resolution stays at the sharpest when frames are quick, on 60, 75 and 144 Hz screens (`tests/unit/resolution.test.ts`)
 - `RES-02` On a slow chip it goes coarser until play is smooth, then settles
 - `RES-03` It gets sharp again when the computer is free

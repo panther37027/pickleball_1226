@@ -8,7 +8,7 @@ Wailupe runs as fast as the beach, and every location is lighter, mostly for a l
 
 ### Added
 
-- The frame rate box (F) has a graph of the last half minute, with faint lines at 60 and 30 fps.
+- The frame rate box (F) has a graph of the last half minute, with faint lines at 60 and 30 fps and its highest and lowest rate beside it.
 
 ### Changed
 

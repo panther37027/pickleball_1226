@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GRAPH_LENGTH, PerfCounter, drawText, graphLines } from '../../src/ui/perf';
+import { GRAPH_LENGTH, PerfCounter, drawText, graphLines, rangeText } from '../../src/ui/perf';
 
 describe('frame rate overlay', () => {
   it('PRF-01 counts frames per second; a hitch shows, a pause is not a slow frame', () => {
@@ -39,5 +39,8 @@ describe('frame rate overlay', () => {
     expect(quick.top).toBe(144);
     expect(quick.lines[0]!.map(([, y]) => y)).toEqual([0, 50]);
     expect(graphLines([], 100, 100).lines).toEqual([]);
+    // Its highest and lowest, for the numbers beside it.
+    expect(rangeText([59.6, 41.2, null, 55])).toBe('max 60\nmin 41');
+    expect(rangeText([])).toBe('');
   });
 });
