@@ -18,6 +18,10 @@ const STEADY = 360;
 const STEP = 0.86;
 /** Never coarser than this many drawn pixels per CSS pixel, nor more than this many in all. */
 const COARSEST = 0.6;
+/** How far it goes to keep play smooth: any softer and the players look blurred, for little gain. */
+const SOFTEST = 0.7;
+/** When the processor alone needs this long a frame, ms, fewer pixels won't make play smooth. */
+const BUSY_MS = 14;
 const MOST_PIXELS = 3_700_000;
 
 export const sharpest = (devicePixelRatio: number, width: number, height: number): number =>
@@ -29,6 +33,7 @@ export const sharpest = (devicePixelRatio: number, width: number, height: number
 export class AdaptiveResolution {
   ratio: number;
   private sum = 0;
+  private work = 0;
   private count = 0;
   private good = 0;
   /** Good frames wanted before trying sharper: more after each try that didn't hold. */
@@ -59,24 +64,31 @@ export class AdaptiveResolution {
   /** Drawing stopped, or something slow is about to happen: don't count it. */
   pause(): void {
     this.sum = 0;
+    this.work = 0;
     this.count = 0;
     this.good = 0;
     this.slowBefore = false;
   }
 
-  /** Give the time since the last frame, ms. Returns a new pixel ratio, or null for no change. */
-  frame(ms: number): number | null {
+  /**
+   * Give the time since the last frame and how much of it the processor was at work on it, ms.
+   * Returns a new pixel ratio, or null for no change.
+   */
+  frame(ms: number, work = 0): number | null {
     if (this.hopeless || ms <= 0 || ms > 250) return null;
     this.sum += ms;
+    this.work += work;
     if (++this.count < LOOK) return null;
     const mean = this.sum / this.count;
+    const busy = this.work / this.count > BUSY_MS;
     this.sum = 0;
+    this.work = 0;
     this.count = 0;
     if (mean > SLOW_MS) {
       const again = this.slowBefore;
       this.slowBefore = !again;
       this.good = 0;
-      return again ? this.coarser(mean) : null;
+      return again && !busy ? this.coarser(mean) : null;
     }
     this.slowBefore = false;
     this.before = null;
@@ -103,10 +115,11 @@ export class AdaptiveResolution {
       this.ratio = this.before.ratio;
       return this.ratio;
     }
-    if (this.ratio <= COARSEST) return null;
+    const softest = Math.min(this.top, SOFTEST);
+    if (this.ratio <= softest) return null;
     this.before ??= { ms: mean, ratio: this.ratio, steps: 0 };
     this.before.steps++;
-    this.ratio = Math.max(COARSEST, this.ratio * STEP);
+    this.ratio = Math.max(softest, this.ratio * STEP);
     return this.ratio;
   }
 }

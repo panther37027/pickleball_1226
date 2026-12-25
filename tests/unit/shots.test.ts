@@ -109,6 +109,33 @@ describe('shot solver', () => {
       }
     }
   });
+
+  it('SHT-10 working out any shot takes few simulated flights: it happens within one frame', () => {
+    let flights = 0;
+    // Each flight reads gravity once.
+    const params = Object.defineProperty({ ...DEFAULT_PHYSICS }, 'gravity', {
+      get: () => (flights++, DEFAULT_PHYSICS.gravity),
+    });
+    const rng = createRng(5);
+    let most = 0;
+    for (const type of Object.keys(SHOT_PROFILES) as ShotType[])
+      for (let i = 0; i < 60; i++) {
+        const from = vec(rng.range(-4, 4), rng.range(0.1, 2.5), rng.range(0.3, HALF_LENGTH + 1));
+        const aim = { right: rng.range(-1, 1), forward: rng.range(-1, 1) };
+        flights = 0;
+        solveShot(from, rallyTarget('near', type, aim), SHOT_PROFILES[type], params);
+        most = Math.max(most, flights);
+      }
+    expect(most).toBeGreaterThan(10); // the count works
+    expect(most).toBeLessThanOrEqual(200);
+  });
+
+  it('SHT-11 a soft shot at a high ball by the net is hit down, onto its target', () => {
+    const from = vec(3.8, 2.04, 1.24);
+    const s = solveShot(from, vec(0.06, 0, -1.79), SHOT_PROFILES.dink);
+    expect(s.v.y).toBeLessThan(0);
+    expect(s.ok).toBe(true);
+  });
 });
 
 describe('shot error model', () => {

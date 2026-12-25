@@ -136,19 +136,53 @@ export interface SolvedShot {
   flight: FlightSummary;
 }
 
-function bisect(f: (x: number) => number, lo: number, hi: number, iters: number): number {
-  let fLo = f(lo);
-  for (let i = 0; i < iters; i++) {
-    const mid = (lo + hi) / 2;
-    const fMid = f(mid);
-    if (Math.sign(fMid) === Math.sign(fLo)) {
-      lo = mid;
-      fLo = fMid;
+/** How closely the solver pins down a speed (m/s) or an angle (radians). */
+const CLOSE = 1e-5;
+
+/**
+ * Where f crosses zero between lo and hi. Chandrupatla's method: it follows the curve where that's
+ * safe, and halves the range where it isn't, so it needs far fewer flights than halving alone. It
+ * matters: a shot is worked out within a single frame. f must rise with x; if it never crosses,
+ * the nearest end is the best there is.
+ */
+function root(f: (x: number) => number, lo: number, hi: number, close = CLOSE): number {
+  let a = hi;
+  let fa = f(hi);
+  let b = lo;
+  let fb = f(lo);
+  if (fa === 0) return a;
+  if (fb === 0) return b;
+  if (Math.sign(fa) === Math.sign(fb)) return fa > 0 ? lo : hi;
+  let t = 0.5;
+  for (let i = 0; i < 60; i++) {
+    const x = a + t * (b - a);
+    const fx = f(x);
+    let c: number;
+    let fc: number;
+    if (Math.sign(fx) === Math.sign(fa)) {
+      c = a;
+      fc = fa;
     } else {
-      hi = mid;
+      c = b;
+      fc = fb;
+      b = a;
+      fb = fa;
     }
+    a = x;
+    fa = fx;
+    const nearest = close / Math.abs(b - a);
+    if (fa === 0 || nearest > 0.5) break;
+    // The curve through the last three points, if it's well behaved there.
+    const xi = (a - b) / (c - b);
+    const phi = (fa - fb) / (fc - fb);
+    t =
+      phi * phi < xi && (1 - phi) * (1 - phi) < 1 - xi
+        ? (fa / (fb - fa)) * (fc / (fb - fc)) +
+          (((c - a) / (b - a)) * (fa / (fc - fa)) * fb) / (fc - fb)
+        : 0.5;
+    t = clamp(t, nearest, 1 - nearest);
   }
-  return (lo + hi) / 2;
+  return Math.abs(fa) <= Math.abs(fb) ? a : b;
 }
 
 /** Topspin axis: ω points along up × (horizontal direction), so topspin pushes the ball down. */
@@ -188,7 +222,7 @@ export function solveShot(
     for (let attempt = 0; attempt < 12; attempt++) {
       const rangeAt = (theta: number) =>
         along(trace(launch(s * Math.cos(theta), s * Math.sin(theta)))) - dist;
-      const theta = bisect(rangeAt, (-30 * Math.PI) / 180, (35 * Math.PI) / 180, 24);
+      const theta = root(rangeAt, (-30 * Math.PI) / 180, (35 * Math.PI) / 180);
       vh = s * Math.cos(theta);
       vy = s * Math.sin(theta);
       const atNet = trace(launch(vh, vy), 'net');
@@ -204,7 +238,7 @@ export function solveShot(
     if (profile.kind === 'clearance') {
       const wantY = (x: number) => netHeightAt(x) + params.ballRadius + profile.clearance;
       solveVy = (h: number) =>
-        bisect(
+        root(
           (y) => {
             const f = trace(launch(h, y), 'net');
             if (f.netY === null || f.netX === null) return -1; // never reached the net: too low
@@ -212,14 +246,13 @@ export function solveShot(
           },
           -15,
           25,
-          20,
         );
     } else {
       const apex = Math.max(profile.apex, from.y + 0.3);
-      solveVy = (h: number) => bisect((y) => trace(launch(h, y), 'apex').apexY - apex, 0, 30, 20);
+      solveVy = (h: number) => root((y) => trace(launch(h, y), 'apex').apexY - apex, 0, 30);
     }
     const rangeAt = (h: number) => along(trace(launch(h, solveVy(h)))) - dist;
-    vh = bisect(rangeAt, 0.3, 40, 22);
+    vh = root(rangeAt, 0.3, 40);
     vy = solveVy(vh);
   }
 

@@ -14,6 +14,8 @@ import type { AmbienceKind, Surface } from '../audio/sfx';
 import type { GameAssets } from './assets';
 import { buildCourt } from './court';
 import {
+  ORDER,
+  SHADOW_REACH,
   type ScoreboardTeam,
   box,
   canvasTexture,
@@ -100,7 +102,9 @@ function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueHandle {
     map: planks,
     roughness: 0.45,
   });
-  group.add(ground(60, floorMat));
+  const floor = ground(60, floorMat);
+  floor.renderOrder = ORDER.ground;
+  group.add(floor);
 
   group.add(buildCourt({ surface: 0x2b7a5a, kitchen: 0x3c9a73, apron: null }));
 
@@ -370,7 +374,9 @@ function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueHandle {
   for (const part of group.children)
     if (part.name !== 'court')
       part.traverse((o) => {
-        if ((o as THREE.Mesh).isMesh) o.castShadow = false;
+        if (!(o as THREE.Mesh).isMesh) return;
+        o.castShadow = false;
+        if (part !== floor) o.userData.unshadowed = true; // nor do any fall on the walls
       });
 
   // Bleachers along the -x wall, with a scattering of spectators.
@@ -650,13 +656,60 @@ const isPlainMaterial = (m: THREE.Material): m is PlainMaterial =>
   m instanceof THREE.MeshLambertMaterial ||
   m instanceof THREE.MeshBasicMaterial;
 
+const HAS_PICTURE = ['map', 'normalMap', 'alphaMap', 'aoMap', 'emissiveMap', 'lightMap', 'bumpMap'];
+const WHITE = new THREE.Color(1, 1, 1);
+
+/**
+ * Plain colours can be painted onto the shapes instead, so things that differ only in colour are
+ * drawn together. Returns what the material has in common with others, or null to leave it alone.
+ */
+function paintKey(m: PlainMaterial): string | null {
+  if (m instanceof THREE.MeshBasicMaterial || m.transparent || m.alphaTest > 0) return null;
+  if (hasOwnShader(m) || !m.emissive.equals(new THREE.Color(0))) return null;
+  if (HAS_PICTURE.some((k) => (m as unknown as Record<string, unknown>)[k])) return null;
+  const shine =
+    m instanceof THREE.MeshStandardMaterial
+      ? // A small difference in shine can't be seen at this distance.
+        `${m.roughness.toFixed(1)}/${m.metalness.toFixed(1)}`
+      : `dull/${Boolean(m.userData.shadowed)}`;
+  return `${shine}/${m.side}/${m.flatShading}/${m.fog}`;
+}
+
+/** Materials with their own shader code can't be swapped for a plain one. */
+const hasOwnShader = (m: THREE.Material) =>
+  isCrowdMaterial(m) || m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile;
+
+/** Colour every corner of a shape, over any colours it already has. */
+function paint(g: THREE.BufferGeometry, color: THREE.Color, keep: boolean): void {
+  const n = g.attributes.position!.count;
+  const old = keep ? (g.attributes.color as THREE.BufferAttribute | undefined) : undefined;
+  const c = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    c[i * 3] = color.r * (old?.getX(i) ?? 1);
+    c[i * 3 + 1] = color.g * (old?.getY(i) ?? 1);
+    c[i * 3 + 2] = color.b * (old?.getZ(i) ?? 1);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+}
+
 /**
  * Merge static scenery that shares a material into one mesh each: hundreds of props become a
  * handful of draw calls. Objects marked `userData.dynamic` (the sea, the sky) and the court are left alone.
  */
 export function mergeStatic(group: THREE.Group): void {
   group.updateMatrixWorld(true);
-  const buckets = new Map<THREE.Material, { geos: THREE.BufferGeometry[]; cast: boolean }>();
+  // One bucket for each material near the court, and another for the same beyond the reach of
+  // shadows, which then needn't look for any.
+  type Bucket = {
+    material: THREE.Material;
+    near: boolean;
+    geos: THREE.BufferGeometry[];
+    cast: boolean;
+    order: number;
+  };
+  const buckets = new Map<string, Bucket>();
+  const painted = new Map<string, PlainMaterial>();
+  const box = new THREE.Box3();
   const remove: THREE.Mesh[] = [];
   group.traverse((o) => {
     const m = o as THREE.Mesh;
@@ -690,26 +743,65 @@ export function mergeStatic(group: THREE.Group): void {
     if (!g.attributes.normal) g.computeVertexNormals();
     const vc = m.material.vertexColors;
     if (vc && !g.attributes.color) return;
-    if (!vc && g.attributes.color) g.deleteAttribute('color');
-    const b = buckets.get(m.material) ?? { geos: [], cast: false };
+    let material: PlainMaterial = m.material;
+    const kind = paintKey(material);
+    if (kind) {
+      paint(g, material.color, vc);
+      let plain = painted.get(kind);
+      if (!plain) {
+        plain = material.clone();
+        plain.color.copy(WHITE);
+        plain.vertexColors = true;
+        painted.set(kind, plain);
+      }
+      material = plain;
+    } else if (!vc && g.attributes.color) g.deleteAttribute('color');
+    box.setFromBufferAttribute(g.attributes.position as THREE.BufferAttribute);
+    const near =
+      !m.userData.unshadowed &&
+      box.min.x < SHADOW_REACH &&
+      box.max.x > -SHADOW_REACH &&
+      box.min.z < SHADOW_REACH &&
+      box.max.z > -SHADOW_REACH;
+    const key = `${material.uuid}|${near}|${m.renderOrder}`;
+    const b = buckets.get(key) ?? {
+      material,
+      near,
+      geos: [],
+      cast: false,
+      order: m.renderOrder,
+    };
     b.geos.push(g);
     b.cast ||= m.castShadow;
-    buckets.set(m.material, b);
+    buckets.set(key, b);
     remove.push(m);
   });
   for (const m of remove) {
     m.parent?.remove(m);
     m.geometry.dispose();
   }
-  for (const [material, { geos, cast }] of buckets) {
+  for (const { material, near, geos, cast, order } of buckets.values()) {
     const merged = mergeGeometries(geos, false);
     for (const g of geos) g.dispose();
     if (!merged) continue;
     const mesh = new THREE.Mesh(merged, material);
-    mesh.castShadow = cast;
+    mesh.renderOrder = order;
+    mesh.castShadow = cast && near;
     mesh.receiveShadow =
-      material instanceof THREE.MeshStandardMaterial || Boolean(material.userData.shadowed);
+      near &&
+      (material instanceof THREE.MeshStandardMaterial || Boolean(material.userData.shadowed));
     group.add(mesh);
+  }
+  settle(group);
+}
+
+/** Drop holders the merge emptied, so they aren't gone through every frame. Named ones are kept to be found by. */
+function settle(group: THREE.Object3D): void {
+  for (const o of [...group.children]) {
+    if (o.userData.dynamic) continue;
+    settle(o);
+    const holder = o.type === 'Group' || o.type === 'Object3D';
+    if (holder && !o.name && o.children.length === 0) group.remove(o);
   }
 }
 

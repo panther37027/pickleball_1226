@@ -4,7 +4,7 @@ A 3D browser pickleball game: singles or doubles, any mix of human and CPU playe
 
 **Play:** https://panther37027.github.io/pickleball_1226/ (updates on every push to `main`)
 
-> Status: **v1.8.0** — singles and doubles (red/yellow vs blue/green), any mix of people (keyboard for one or two, up to four controllers including Nintendo Switch Pro Controllers and Joy-Cons) and CPUs, full rules, a drop serve, Quaternius character models with animation and varied body shapes, a coloured ring under each person, a controls screen before each match, named players of all ages, teams that change ends halfway, a frame-rate overlay (F), four locations with live scoreboards and rare sights (Hillside Gymnasium, a tropical beach, Wailupe Valley and Intel Jones Farm), an end-of-match celebration with stats, recorded paddle sounds.
+> Status: **v1.9.0** — singles and doubles (red/yellow vs blue/green), any mix of people (keyboard for one or two, up to four controllers including Nintendo Switch Pro Controllers and Joy-Cons) and CPUs, full rules, a drop serve, Quaternius character models with animation and varied body shapes, a coloured ring under each person, a controls screen before each match, named players of all ages, teams that change ends halfway, a frame-rate overlay (F), four locations with live scoreboards and rare sights (Hillside Gymnasium, a tropical beach, Wailupe Valley and Intel Jones Farm), an end-of-match celebration with stats, recorded paddle sounds.
 
 ### Links to a location
 

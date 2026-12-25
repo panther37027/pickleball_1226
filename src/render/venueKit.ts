@@ -46,6 +46,47 @@ export function matte(p: THREE.MeshLambertMaterialParameters): THREE.MeshLambert
   return m;
 }
 
+/** How far from the middle of the court shadows reach (the suns' shadow boxes), metres. */
+export const SHADOW_REACH = 16;
+/** Draw late: big flat things that other things stand on, then the sky, so hidden parts are skipped. */
+export const ORDER = { ground: 40, land: 50, sky: 100 } as const;
+
+/**
+ * A flat stretch of ground, in two pieces: a square round the court that takes shadows, and the rest,
+ * which is out of their reach and cheaper. `outline` is seen from above; `tile` metres per repeat.
+ */
+export function wideGround(
+  outline: THREE.Shape,
+  material: THREE.Material,
+  y: number,
+  tile: number,
+): THREE.Mesh[] {
+  const r = SHADOW_REACH + 1;
+  const inner = new THREE.PlaneGeometry(2 * r, 2 * r);
+  const shape = outline.clone();
+  shape.holes.push(
+    new THREE.Path([
+      new THREE.Vector2(-r, -r),
+      new THREE.Vector2(-r, r),
+      new THREE.Vector2(r, r),
+      new THREE.Vector2(r, -r),
+    ]),
+  );
+  const outer = new THREE.ShapeGeometry(shape, 24);
+  return [inner, outer].map((g, i) => {
+    const { position, uv } = g.attributes as Record<string, THREE.BufferAttribute>;
+    for (let k = 0; k < position!.count; k++)
+      uv!.setXY(k, position!.getX(k) / tile, position!.getY(k) / tile);
+    g.rotateX(-Math.PI / 2);
+    const m = new THREE.Mesh(g, material);
+    m.position.y = y;
+    m.receiveShadow = i === 0;
+    m.userData.unshadowed = i === 1;
+    m.renderOrder = ORDER.ground;
+    return m;
+  });
+}
+
 /** True for materials from `std`: shared by every venue, so kept when one is unloaded. */
 export const isSharedMaterial = (m: THREE.Material): boolean =>
   [...materialCache.values()].includes(m as SceneryMaterial);
