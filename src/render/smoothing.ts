@@ -1,60 +1,72 @@
 /**
- * Draws the picture with smooth edges, by an amount that can change from one frame to the next.
+ * Draws the picture with smooth edges, cheaply: two samples a pixel, which can hardly be told from
+ * the four a canvas gives itself, and on a laptop's graphics chip saves a good part of the frame.
  *
- * A canvas can only be smoothed as it was when it was made: usually four samples a pixel, which on
- * a laptop's graphics chip is a third of the frame. So the canvas is made without, and the scene is
- * drawn to one side with as many samples as wanted, then copied over.
+ * The canvas is made without smoothing. The scene is drawn to one side with two samples, then put
+ * straight onto the canvas in a single copy. (three's own way copies it twice.)
  */
 import * as THREE from 'three';
 
-/** Samples a pixel: 0 is no smoothing, straight to the canvas. */
-export type Samples = 0 | 2;
+const SAMPLES = 2;
 
 export class SmoothPicture {
-  samples: Samples = 2;
   private target: THREE.WebGLRenderTarget | null = null;
+  private frame: WebGLFramebuffer | null = null;
+  private buffers: WebGLRenderbuffer[] = [];
   private readonly size = new THREE.Vector2();
+  private readonly gl: WebGL2RenderingContext;
 
-  constructor(private readonly renderer: THREE.WebGLRenderer) {}
+  constructor(private readonly renderer: THREE.WebGLRenderer) {
+    this.gl = renderer.getContext() as WebGL2RenderingContext;
+    // The driver restarted: what we made is gone.
+    renderer.domElement.addEventListener('webglcontextrestored', () => (this.target = null));
+  }
 
   render(scene: THREE.Scene, camera: THREE.Camera): void {
-    const { renderer, samples } = this;
-    if (samples === 0) {
-      this.drop();
-      renderer.render(scene, camera);
-      return;
-    }
+    const { renderer, gl } = this;
     const { x: w, y: h } = renderer.getDrawingBufferSize(this.size);
-    if (this.target?.samples !== samples) this.drop();
-    this.target ??= this.make(samples, w, h);
-    this.target.setSize(w, h); // does nothing if it's that size already
+    if (this.target?.width !== w || this.target.height !== h) this.make(w, h);
     renderer.setRenderTarget(this.target);
     renderer.render(scene, camera);
     renderer.setRenderTarget(null);
-    // Same size and format, so a plain copy will do: no extra drawing.
-    const gl = renderer.getContext() as WebGL2RenderingContext;
-    const from = renderer.properties.get(this.target) as { __webglFramebuffer: WebGLFramebuffer };
-    renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER, from.__webglFramebuffer);
-    renderer.state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+    const { state } = renderer;
+    state.bindFramebuffer(gl.READ_FRAMEBUFFER, this.frame);
+    state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
     gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
-    renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    // Done with: the chip needn't keep them.
+    gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
+    state.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
   }
 
-  private make(samples: number, w: number, h: number): THREE.WebGLRenderTarget {
-    const target = new THREE.WebGLRenderTarget(w, h, {
-      samples,
-      colorSpace: THREE.SRGBColorSpace,
-      internalFormat: 'RGBA8',
-      generateMipmaps: false,
-      resolveDepthBuffer: false,
-    });
-    // Finished colours, as for the screen, rather than ones for more work later.
-    (target as THREE.WebGLRenderTarget & { isXRRenderTarget: boolean }).isXRRenderTarget = true;
-    return target;
-  }
-
-  private drop(): void {
+  private make(w: number, h: number): void {
+    const { renderer, gl } = this;
     this.target?.dispose();
-    this.target = null;
+    for (const b of this.buffers) gl.deleteRenderbuffer(b);
+    if (this.frame) gl.deleteFramebuffer(this.frame);
+    this.frame = gl.createFramebuffer();
+    renderer.state.bindFramebuffer(gl.FRAMEBUFFER, this.frame);
+    this.buffers = (
+      [
+        [gl.RGBA8, gl.COLOR_ATTACHMENT0], // the same as the canvas, or it can't be copied
+        [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT],
+      ] as const
+    ).map(([format, place]) => {
+      const b = gl.createRenderbuffer()!;
+      gl.bindRenderbuffer(gl.RENDERBUFFER, b);
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, SAMPLES, format, w, h);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, place, gl.RENDERBUFFER, b);
+      return b;
+    });
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+    renderer.state.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.target = new THREE.WebGLRenderTarget(w, h, { colorSpace: THREE.SRGBColorSpace });
+    // Finished colours, as for the screen, rather than ones for more work later; into our own buffers.
+    (this.target as THREE.WebGLRenderTarget & { isXRRenderTarget: boolean }).isXRRenderTarget =
+      true;
+    (
+      renderer as THREE.WebGLRenderer & {
+        setRenderTargetFramebuffer(t: THREE.WebGLRenderTarget, f: WebGLFramebuffer | null): void;
+      }
+    ).setRenderTargetFramebuffer(this.target, this.frame);
   }
 }

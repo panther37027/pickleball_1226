@@ -304,6 +304,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 - [x] Reduced motion follows the computer unless set in Options
 - [x] Tests: PRF-02, CHR-13, VEN-21, SET-13
 - [x] v1.10.1, for battery: smoothing goes before sharpness, quicker to react, still hands, fewer materials (CHR-14, RES-08..09)
+- [x] v1.10.2: edges always smooth, finer steps in size, solid lines to the far end
 - [ ] Hands-on: a match at each location on battery, with F on
 
 ---

@@ -197,7 +197,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `RES-05` Pauses and long gaps aren't slow frames; huge screens start below full size
 - `RES-06` A late frame now and then doesn't soften the picture
 - `RES-07` A busy processor doesn't soften the picture, and it never goes below 70%
-- `RES-08` Smooth edges go before sharpness, within about half a second of a bad slowdown; a better picture that's too much is undone at once
+- `RES-08` It reacts to a bad slowdown in about half a second, by a small step, and undoes a sharper try that fails at once
 - `RES-09` With a limit on the frame rate it soon goes back to the best picture
 - `VEN-05` Every location has a scoreboard at each end, on the centre line (to the right of the hoop at Wailupe)
 - `VEN-06` The beach sun rises from the sea on the left, crosses, sets on the right and comes round again with no jumps

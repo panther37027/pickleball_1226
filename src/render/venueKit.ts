@@ -3,6 +3,7 @@
  * and the painted lines, hoops and fences of an outdoor basketball court.
  */
 import * as THREE from 'three';
+import { curve, paintLines, straight } from './lines';
 
 export interface ScoreboardTeam {
   name: string;
@@ -337,24 +338,12 @@ export function castShadows(o: THREE.Object3D, on: boolean): void {
 }
 
 /** Painted basketball lines on a slab `2 * hw` by `2 * hl` metres, just above the ground. */
-export function basketballLines(hw: number, hl: number, color: number, y: number): THREE.Group {
-  const g = new THREE.Group();
-  const m = std(color, { flatShading: false, roughness: 0.95 });
+export function basketballLines(hw: number, hl: number, color: number, y: number): THREE.Mesh {
   const W = 0.06;
-  const line = (w: number, d: number, x: number, z: number) => {
-    const p = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m);
-    p.rotation.x = -Math.PI / 2;
-    p.position.set(x, y, z);
-    p.receiveShadow = true;
-    g.add(p);
-  };
-  const arc = (r: number, x: number, z: number, from: number, sweep: number) => {
-    const p = new THREE.Mesh(new THREE.RingGeometry(r - W, r, 48, 1, from, sweep), m);
-    p.rotation.x = -Math.PI / 2;
-    p.position.set(x, y, z);
-    p.receiveShadow = true;
-    g.add(p);
-  };
+  const lines: THREE.BufferGeometry[] = [];
+  const line = (...at: Parameters<typeof straight>) => lines.push(straight(...at));
+  const arc = (r: number, x: number, z: number, from: number, sweep: number) =>
+    lines.push(curve(W, r, x, z, from, sweep));
   for (const s of [-1, 1]) {
     line(W, 2 * hl, s * hw, 0);
     line(2 * hw, W, 0, s * hl);
@@ -369,7 +358,9 @@ export function basketballLines(hw: number, hl: number, color: number, y: number
   }
   line(2 * hw, W, 0, 0);
   arc(1.83, 0, 0, 0, Math.PI * 2);
-  return g;
+  const mesh = paintLines(lines, matte({ color }), y);
+  mesh.receiveShadow = true;
+  return mesh;
 }
 
 /** An outdoor hoop on a bent pole at (x, z), its board toward `yaw` (0 = +z). */
