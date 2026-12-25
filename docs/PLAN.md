@@ -259,6 +259,13 @@ Score bug (score + server number + whose serve), call text ("Fault – Kitchen")
 - Dan's laptop can hold every program to about 45 fps on battery, a blank page included. Check that first (time `requestAnimationFrame` on an empty page) before reading anything into a frame rate there. To compare versions, run Chrome with `--disable-gpu-vsync --disable-frame-rate-limit`.
 - Keep each material's `side` when merging scenery: the gym's side camera looks in through the backs of the walls.
 
+### 6.19 As built (v1.11.0)
+
+- `Squad` (`src/render/squad.ts`) takes every player's parts and makes one skinned mesh in world space: each point carries its joint, its picture (skin, eyes, hair) and its colours, and one shader does what the separate materials did. The parts themselves stay in the scene, hidden, because the joints and the paddle are still posed there. A new part on a player must be in `ModelCharacter.skinned` or `.solid`, or it won't show.
+- `lightAtCorners` (`src/render/farLight.ts`) finishes the colour, tone curve and all, in the vertex shader. `mergeStatic` uses it for plain dull scenery beyond `SHADOW_REACH`. It assumes the ACES tone curve and only hemisphere and sun lights.
+- `rehearse` (`src/sim/rehearse.ts`) plays 24 shots while loading so the browser has already made the shot code quick.
+- Measuring: at a steady 60 fps the graphics chip slows its clock until a frame just fits, so its times look the same whatever is drawn. Lift the frame limit, or draw flat out and wait with `readPixels`, alternating old and new.
+
 ## 7. Controls
 
 ### 7.1 Keyboard layout (fixed since v1.6)

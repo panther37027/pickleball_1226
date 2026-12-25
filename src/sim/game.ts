@@ -203,6 +203,7 @@ export class Game {
   /** The serve under way: the ball has left the server's hand and is falling to the paddle. */
   private drop: { t: number; button: ShotButton; aim: Aim } | null = null;
   private prediction: { shotId: number; samples: BallSample[] } | null = null;
+  private landing: { shotId: number; at: Vec3 | null } | null = null;
   private lastHitterTeam: TeamId | null = null;
   /** The rules have changed ends, but the players haven't set off yet. */
   private switchDue = false;
@@ -310,8 +311,12 @@ export class Game {
     if (this.phase !== 'inPlay') return null;
     const bouncesNow = this.match.rally().bouncesSinceHit;
     if (bouncesNow > 0) return null;
-    const s = this.predict().find((x) => x.bounces > bouncesNow);
-    return s ? { x: s.p.x, y: 0, z: s.p.z } : null;
+    // It doesn't move until the next shot.
+    if (this.landing?.shotId !== this.shotId) {
+      const s = this.predict().find((x) => x.bounces > bouncesNow);
+      this.landing = { shotId: this.shotId, at: s ? { x: s.p.x, y: 0, z: s.p.z } : null };
+    }
+    return this.landing.at;
   }
 
   /** What a CPU chose to do after the last point (null for people, and during play). */
@@ -658,6 +663,7 @@ export class Game {
     this.lastHit = null;
     this.lastHitterTeam = null;
     this.prediction = null;
+    this.landing = null;
     this.drop = null;
     const server = st.server;
     const sSide = this.sideOf(server);

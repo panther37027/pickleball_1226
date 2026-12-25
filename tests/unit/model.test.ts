@@ -12,6 +12,7 @@ import {
   buildFigure,
 } from '../../src/render/modelCharacter';
 import { stillHands, withoutFingers } from '../../src/render/hands';
+import { Squad } from '../../src/render/squad';
 import { loadVenue } from '../../src/render/venues';
 import { vec } from '../../src/sim/vec';
 
@@ -28,8 +29,8 @@ async function loadBodies(): Promise<GameAssets> {
     const b = readFileSync(`public/assets/players/${f}.glb`);
     return loader.parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), '');
   };
-  const [male, maleLod, female, femaleLod, anims] = await Promise.all(
-    ['male', 'male_lod', 'female', 'female_lod', 'anims'].map(read),
+  const [male, maleLod, female, femaleLod, anims, hair] = await Promise.all(
+    ['male', 'male_lod', 'female', 'female_lod', 'anims', 'hair'].map(read),
   );
   return {
     manifest: { players: true, hair: [], nature: false, paddle: [], paddleSoft: null },
@@ -38,7 +39,7 @@ async function loadBodies(): Promise<GameAssets> {
       female: { full: female!, lod: femaleLod! },
     },
     skins: new Map(),
-    hair: new Map(),
+    hair: new Map(hair!.scenes.map((s) => [s.name, s])),
     clips: new Map(anims!.animations.map((c) => [c.name, c])),
     nature: new Map(),
   };
@@ -186,28 +187,59 @@ describe('character models', () => {
     }
   });
 
-  it('CHR-13 eyes and brows are left out only while the back of the head is to the camera, and one skeleton does for all', () => {
-    for (const build of [undefined, 'girl', 'older-man'] as const) {
-      const fig = buildFigure(assets, { ...look, build })!;
-      const c = new ModelCharacter(assets, fig);
-      const at = (x: number, z: number) => {
-        // Standing at the origin, looking at the net (-z).
-        for (let i = 0; i < 20; i++)
-          c.update(vec(0, 0, 0), vec(0, 0, -5), i / 30, -Infinity, vec());
-        c.seenFrom(new THREE.Vector3(x, 1.7, z));
-        return fig.meshes.filter((m) => /brow|eye/i.test(m.name)).map((m) => m.visible);
-      };
-      expect(at(0, 6).length).toBeGreaterThan(0);
-      expect(at(0, 6).some(Boolean)).toBe(false);
-      for (const [x, z] of [
-        [0, -6],
-        [6, 0],
-        [-6, 0],
-      ] as const)
-        expect(at(x, z).every(Boolean), `${x},${z}`).toBe(true);
-      expect(new Set(fig.meshes.map((m) => m.skeleton)).size).toBe(1);
-      c.dispose();
+  it('CHR-13 all the players are one thing to draw, with every point just where their own parts put it', () => {
+    const looks: [ModelLook, number][] = [
+      [{ ...look, hair: 'Hair_Buzzed' }, 1.05],
+      [{ ...look, body: 'female', hair: 'Hair_Long' }, 0.93],
+      [{ ...look, build: 'older-man', hair: 'Hair_SimpleParted', beard: true, glasses: true }, 1],
+      [{ ...look, body: 'female', build: 'girl', hair: 'Hair_Buns' }, 1],
+    ];
+    const scene = new THREE.Scene();
+    const players = looks.map(([l, tall]) => {
+      const c = new ModelCharacter(assets, buildFigure(assets, l)!);
+      c.root.scale.set(1.08, tall, 1.08);
+      scene.add(c.root);
+      return c;
+    });
+    const parts = (casts: boolean) =>
+      players.flatMap((c) =>
+        [...c.skinned, ...c.solid.map((s) => s.mesh)].filter((m) => m.castShadow === casts),
+      );
+    const each = [...parts(true), ...parts(false)];
+    const { mesh } = new Squad(players);
+    scene.add(mesh);
+    expect(each.length).toBeGreaterThan(20); // as many draws as before
+    for (const crying of [false, true]) {
+      players.forEach((c, i) => {
+        c.setFinale(crying ? { mood: 'sit', settled: 1, t: 1 } : null);
+        for (let k = 0; k < 12; k++)
+          c.update(vec(i - 1.5, 0, 4 + k * 0.02), vec(), k / 30, 0.2, vec(0, 1, 0));
+      });
+      scene.updateMatrixWorld(true);
+      mesh.skeleton.update();
+      const [a, b] = [new THREE.Vector3(), new THREE.Vector3()];
+      let at = 0;
+      let worst = 0;
+      for (const m of each) {
+        // A paddle that's been dropped is drawn where it lies.
+        const solid = players.flatMap((c) => c.solid).find((s) => s.mesh === m);
+        const place = typeof solid?.joint === 'function' ? solid.joint() : m;
+        for (let i = 0; i < m.geometry.attributes.position!.count; i++, at++) {
+          m.getVertexPosition(i, a).applyMatrix4(place.matrixWorld);
+          mesh.getVertexPosition(at, b);
+          worst = Math.max(worst, a.distanceTo(b));
+        }
+      }
+      expect(at).toBe(mesh.geometry.attributes.position!.count);
+      expect(worst, String(crying)).toBeLessThan(0.0005); // metres
     }
+    // Nothing else of theirs is drawn as well.
+    for (const c of players)
+      c.root.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) expect(o.visible).toBe(false);
+      });
+    // A few dozen joints between them, and only a few pictures.
+    expect(mesh.skeleton.bones.length).toBeLessThan(130);
   });
 
   it('CHR-14 fingers fixed to the hand look the same, with 26 joints a player instead of 66', () => {
@@ -218,7 +250,8 @@ describe('character models', () => {
     ] as const) {
       /** Every point of the body, with one hand turned, as the graphics card would place it. */
       const points = (still: boolean) => {
-        const fig = buildFigure(assets, { ...look, body, build })!;
+        const hair = body === 'male' ? 'Hair_Buzzed' : 'Hair_Buns';
+        const fig = buildFigure(assets, { ...look, body, build, hair })!;
         if (still) stillHands(fig, idle);
         const mixer = new THREE.AnimationMixer(fig.model);
         mixer.clipAction(still ? withoutFingers(idle) : idle).play();
@@ -231,7 +264,7 @@ describe('character models', () => {
             m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld).toArray(),
           ),
         );
-        return { at, joints: fig.meshes[0]!.skeleton.bones.length };
+        return { at, joints: Math.max(...fig.meshes.map((m) => m.skeleton.bones.length)) };
       };
       const [before, after] = [points(false), points(true)];
       expect(before.joints).toBeGreaterThan(60);

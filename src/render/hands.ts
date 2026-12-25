@@ -27,14 +27,31 @@ export function withoutFingers(clip: THREE.AnimationClip): THREE.AnimationClip {
 
 /** Fix the fingers as they are at the start of `pose`, and take their joints out of the skeleton. */
 export function stillHands(fig: Figure, pose: THREE.AnimationClip | undefined): void {
-  const skeleton = fig.meshes[0]?.skeleton;
-  if (!skeleton || fig.meshes.some((m) => m.skeleton !== skeleton)) return;
   for (const t of pose?.tracks ?? []) {
     const [name, property] = t.name.split('.');
     if (FINGER.test(t.name) && property === 'quaternion')
       fig.bones.get(name!)?.quaternion.fromArray(t.values);
   }
   fig.model.updateMatrixWorld(true);
+  // Adults' hair comes with a skeleton of its own, made in another resting pose.
+  for (const skeleton of new Set(fig.meshes.map((m) => m.skeleton)))
+    joinFingers(
+      fig,
+      skeleton,
+      fig.meshes.filter((m) => m.skeleton === skeleton),
+    );
+  for (const [name, b] of [...fig.bones]) {
+    if (!FINGER.test(name) || LANDMARK.test(name)) continue;
+    b.removeFromParent();
+    fig.bones.delete(name);
+  }
+}
+
+function joinFingers(
+  fig: Figure,
+  skeleton: THREE.Skeleton,
+  meshes: readonly THREE.SkinnedMesh[],
+): void {
   const { bones, boneInverses } = skeleton;
   const handOf = (name: string) => bones.findIndex((b) => b.name === `hand_${name.slice(-1)}`);
 
@@ -60,7 +77,7 @@ export function stillHands(fig: Figure, pose: THREE.AnimationClip | undefined): 
   const p = new THREE.Vector3();
   const n = new THREE.Vector3();
   const v = new THREE.Vector3();
-  for (const m of fig.meshes) {
+  for (const m of meshes) {
     const src = m.geometry;
     const { position, normal, skinIndex, skinWeight } = src.attributes as Record<
       string,
@@ -125,9 +142,4 @@ export function stillHands(fig: Figure, pose: THREE.AnimationClip | undefined): 
     m.bind(smaller, m.bindMatrix);
   }
   skeleton.dispose();
-  for (const [name, b] of [...fig.bones]) {
-    if (!FINGER.test(name) || LANDMARK.test(name)) continue;
-    b.removeFromParent();
-    fig.bones.delete(name);
-  }
 }

@@ -90,8 +90,6 @@ export interface PlayerView {
   setFinale(pose: FinalePose | null): void;
   /** Where the eyes are, in the world (for tears). */
   eyes(): THREE.Vector3;
-  /** Set after each update: where it's seen from, so what's out of sight can be left out. */
-  seenFrom?(camera: THREE.Vector3): void;
   dispose(): void;
 }
 

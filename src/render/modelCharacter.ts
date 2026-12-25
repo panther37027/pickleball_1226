@@ -19,6 +19,7 @@ import { type FinalePose, type PlayerView, type ServePose, holdWeight } from './
 import { stillHands, withoutFingers } from './hands';
 import { buildPaddle } from './paddle';
 import { PAINTED_SKIN } from './skin';
+import type { SquadMember } from './squad';
 
 export interface ModelLook {
   body: BodyId;
@@ -168,6 +169,15 @@ function shirtPrint(mesh: THREE.SkinnedMesh): Float32Array {
   return out;
 }
 
+/** A body's skin colour, and how strongly its painting shows. */
+export interface BodyLook {
+  skin: THREE.Color;
+  paint: number;
+}
+/** What bodyMaterial was given, or null for any other material. */
+export const bodyLookOf = (m: THREE.Material): BodyLook | null =>
+  (m.userData.look as BodyLook | undefined) ?? null;
+
 /**
  * The painted skin moved to another skin colour, keeping (and softening) its shading, mixed with
  * the clothing colours from the vertex colours.
@@ -193,6 +203,7 @@ export function bodyMaterial(
     paint: { value: paint },
   };
   m.userData.skin = skin;
+  m.userData.look = { skin: uniforms.skinColor.value, paint } satisfies BodyLook;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.fragmentShader = sh.fragmentShader
@@ -243,7 +254,7 @@ export interface Figure {
  * For the shadows of anything with bones. Sharing three's own with things that have none makes it
  * check which shader to use again at every change from one to the other, many times a frame.
  */
-const FIGURE_SHADOW = new THREE.MeshDepthMaterial();
+export const FIGURE_SHADOW = new THREE.MeshDepthMaterial();
 
 /** A posable copy of a body with clothes, skin tone and hair. */
 export function buildFigure(assets: GameAssets, look: ModelLook, lod = false): Figure | null {
@@ -482,7 +493,16 @@ function facePalm(
   turnBone(hand, fingers, angle);
 }
 
-export class ModelCharacter implements PlayerView {
+/** The first mesh in a group. */
+function meshIn(o: THREE.Object3D): THREE.Mesh | null {
+  let found: THREE.Mesh | null = null;
+  o.traverse((c) => {
+    if ((c as THREE.Mesh).isMesh) found ??= c as THREE.Mesh;
+  });
+  return found;
+}
+
+export class ModelCharacter implements PlayerView, SquadMember {
   readonly root = new THREE.Group();
   private fig: Figure;
   private mixer: THREE.AnimationMixer;
@@ -509,12 +529,8 @@ export class ModelCharacter implements PlayerView {
   /** Points on the face in the head bone's own space, found in the bind pose. */
   private face: {
     eyes: THREE.Vector3;
-    /** The way the face points. */
-    ahead: THREE.Vector3;
     cheeks: Record<'l' | 'r', THREE.Vector3>;
   } | null = null;
-  /** Eyes and brows, drawn apart from the body. */
-  private readonly features: THREE.Object3D[];
   /** The paddle in the hand, and the one dropped on the ground by someone crying. */
   private paddle: THREE.Object3D | null = null;
   private dropped: THREE.Object3D | null = null;
@@ -522,7 +538,6 @@ export class ModelCharacter implements PlayerView {
   constructor(assets: GameAssets, fig: Figure) {
     this.fig = fig;
     stillHands(fig, assets.clips.get('Idle_Loop'));
-    this.features = fig.meshes.filter((m) => /brow|eye/i.test(m.name));
     fig.model.rotation.y = FACE_FIX;
     this.tilt.add(fig.model);
     this.root.add(this.tilt);
@@ -596,7 +611,6 @@ export class ModelCharacter implements PlayerView {
       head.worldToLocal(new THREE.Vector3(h.x + x * k, h.y + y * k, h.z - z * k));
     this.face = {
       eyes: at(0, 0.1, 0.12),
-      ahead: at(0, 0, 1).sub(at(0, 0, 0)),
       cheeks: { l: at(-0.06, 0, 0.17), r: at(0.06, 0, 0.17) },
     };
   }
@@ -605,15 +619,21 @@ export class ModelCharacter implements PlayerView {
     this.finale = pose;
   }
 
-  /** Leave out the eyes and brows while the back of the head is to the camera. */
-  seenFrom(camera: THREE.Vector3): void {
+  /** The parts to draw, for a Squad. */
+  get skinned(): readonly THREE.SkinnedMesh[] {
+    return this.fig.meshes;
+  }
+  get solid(): SquadMember['solid'] {
+    const out: { mesh: THREE.Mesh; joint: THREE.Object3D | (() => THREE.Object3D) }[] = [];
     const head = this.bone('Head');
-    if (!head || !this.face) return;
-    head.updateWorldMatrix(true, false);
-    const ahead = _b.copy(this.face.ahead).transformDirection(head.matrixWorld);
-    const toCamera = _a.setFromMatrixPosition(head.matrixWorld).sub(camera).negate().normalize();
-    const hidden = ahead.dot(toCamera) < -0.45;
-    for (const m of this.features) m.visible = !hidden;
+    head?.getObjectByName('glasses')?.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) out.push({ mesh: o as THREE.Mesh, joint: head });
+    });
+    const held = this.paddle && meshIn(this.paddle);
+    const dropped = this.dropped && meshIn(this.dropped);
+    if (held && dropped)
+      out.push({ mesh: held, joint: () => (this.dropped!.visible ? dropped : held) });
+    return out;
   }
 
   eyes(): THREE.Vector3 {

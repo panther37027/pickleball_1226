@@ -46,8 +46,10 @@ import {
 import { createScene } from './render/scene';
 import { AdaptiveResolution, sharpest } from './render/resolution';
 import { SmoothPicture } from './render/smoothing';
+import { Squad } from './render/squad';
 import { CPU_SKINS, SKINS } from './render/skin';
 import { type VenueHandle, emptyVenue, loadVenue } from './render/venues';
+import { rehearse } from './sim/rehearse';
 import { HALF_WIDTH, type Side, sideSign as facing } from './sim/court';
 import { type Actions, Game, SERVE_HOLD } from './sim/game';
 import { DEFAULT_PHYSICS, SIM_DT } from './sim/physics';
@@ -180,6 +182,7 @@ connectVenue();
 const ballView = new BallView(params.ballRadius);
 scene.add(ballView.root);
 let playerViews: PlayerView[] = [];
+let squad: Squad | null = null;
 /** The coloured ring under each person (null for CPUs). */
 let rings: (THREE.Mesh | null)[] = [];
 
@@ -262,6 +265,12 @@ function buildPlayers(): void {
     scene.add(view.root);
     return view;
   });
+  // With the models loaded, all of them are drawn as one.
+  if (squad) scene.remove(squad.mesh);
+  squad?.dispose();
+  const members = playerViews.filter((v) => v instanceof ModelCharacter);
+  squad = members.length ? new Squad(members) : null;
+  if (squad) scene.add(squad.mesh);
 }
 
 function makePlayerView(id: number, assets: ReturnType<typeof getAssets>): PlayerView {
@@ -847,7 +856,6 @@ function draw(frameDt: number, alpha: number): void {
   updateSwitch();
   if (venueBuilt && !warming) {
     venue.cull?.(camera);
-    for (const v of playerViews) v.seenFrom?.(camera.position);
     picture.render(scene, camera);
   }
 }
@@ -1153,6 +1161,7 @@ void loadAssets().then((a) => {
     buildPlayers();
     sfx.loadSamples(assetBase(), a.manifest);
   }
+  rehearse(params);
   warmUp();
   if (!looping) draw(0, 0);
 });

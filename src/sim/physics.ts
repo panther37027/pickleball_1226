@@ -69,7 +69,7 @@ export const makeBall = (p: Vec3, v: Vec3 = vec(), w: Vec3 = vec()): BallState =
 export const cloneBall = (b: BallState): BallState => makeBall(b.p, b.v, b.w);
 
 function accel(v: Vec3, w: Vec3, params: PhysicsParams): Vec3 {
-  const speed = Math.hypot(v.x, v.y, v.z);
+  const speed = Math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z); // hypot is several times slower
   const k = -params.dragK * speed;
   const m = cross(w, v);
   return {
@@ -275,28 +275,28 @@ export function traceFlight(
   let netX: number | null = null;
   let apexY = py;
   while (t < maxTime) {
-    let k = -dragK * Math.hypot(vx, vy, vz);
+    let k = -dragK * Math.sqrt(vx * vx + vy * vy + vz * vz);
     const a1x = k * vx + magnusK * (wy * vz - wz * vy);
     const a1y = k * vy + magnusK * (wz * vx - wx * vz) - gravity;
     const a1z = k * vz + magnusK * (wx * vy - wy * vx);
     const v2x = vx + a1x * half;
     const v2y = vy + a1y * half;
     const v2z = vz + a1z * half;
-    k = -dragK * Math.hypot(v2x, v2y, v2z);
+    k = -dragK * Math.sqrt(v2x * v2x + v2y * v2y + v2z * v2z);
     const a2x = k * v2x + magnusK * (wy * v2z - wz * v2y);
     const a2y = k * v2y + magnusK * (wz * v2x - wx * v2z) - gravity;
     const a2z = k * v2z + magnusK * (wx * v2y - wy * v2x);
     const v3x = vx + a2x * half;
     const v3y = vy + a2y * half;
     const v3z = vz + a2z * half;
-    k = -dragK * Math.hypot(v3x, v3y, v3z);
+    k = -dragK * Math.sqrt(v3x * v3x + v3y * v3y + v3z * v3z);
     const a3x = k * v3x + magnusK * (wy * v3z - wz * v3y);
     const a3y = k * v3y + magnusK * (wz * v3x - wx * v3z) - gravity;
     const a3z = k * v3z + magnusK * (wx * v3y - wy * v3x);
     const v4x = vx + a3x * dt;
     const v4y = vy + a3y * dt;
     const v4z = vz + a3z * dt;
-    k = -dragK * Math.hypot(v4x, v4y, v4z);
+    k = -dragK * Math.sqrt(v4x * v4x + v4y * v4y + v4z * v4z);
     const a4x = k * v4x + magnusK * (wy * v4z - wz * v4y);
     const a4y = k * v4y + magnusK * (wz * v4x - wx * v4z) - gravity;
     const a4z = k * v4z + magnusK * (wx * v4y - wy * v4x);
