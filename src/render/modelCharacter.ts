@@ -25,6 +25,10 @@ export interface ModelLook {
   /** A hairstyle name from the hair file, or null for none. */
   hair: string | null;
   hairColor: number;
+  /** A beard, in the hair's colour. */
+  beard?: boolean;
+  /** Eyebrows in this colour (their own dark brown if left out). */
+  browColor?: number;
   shirt: number;
   shorts: number;
   shoes: number;
@@ -192,8 +196,8 @@ export function buildFigure(assets: GameAssets, look: ModelLook, lod = false): F
     m.material = mat;
     owned.push(g, mat);
   }
-  if (look.hair) {
-    const hairSrc = assets.hair.get(look.hair);
+  for (const name of [look.hair, look.beard ? 'Hair_Beard' : null]) {
+    const hairSrc = name ? assets.hair.get(name) : undefined;
     if (hairSrc) {
       const found: THREE.SkinnedMesh[] = [];
       cloneSkinned(hairSrc).traverse((o) => {
@@ -218,6 +222,14 @@ export function buildFigure(assets: GameAssets, look: ModelLook, lod = false): F
         meshes.push(h);
       }
     }
+  }
+  // Eyebrows follow the hair (the file's own are plain white, for tinting).
+  for (const m of meshes) {
+    if (!/brow/i.test(m.name)) continue;
+    const mat = (m.material as THREE.MeshStandardMaterial).clone();
+    mat.color.set(look.browColor ?? look.hairColor).multiplyScalar(look.browColor ? 1 : 0.8);
+    m.material = mat;
+    owned.push(mat);
   }
   return { model, bones, meshes, owned };
 }
