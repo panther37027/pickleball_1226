@@ -313,11 +313,20 @@ test('E2E-33 halfway through a game everyone changes ends, with a window that sa
   await expect(box).toContainText('Switching sides');
   await expect(box).toContainText('got to 6 first');
   expect(Math.max(...(await page.evaluate(() => window.__pickleball!.state().score)))).toBe(6);
-  await page.evaluate(() => window.__pickleball!.speed(5));
+  // The names are only up for a few seconds of play, so the page itself slows down as the window
+  // goes: from out here, at this speed, we could look too late.
+  await page.evaluate(() => {
+    window.__pickleball!.speed(5);
+    const el = document.getElementById('switching')!;
+    new MutationObserver((_, watch) => {
+      if (!el.hidden) return;
+      window.__pickleball!.speed(0.3);
+      watch.disconnect();
+    }).observe(el, { attributes: true, attributeFilter: ['hidden'] });
+  });
   await expect(box).toBeHidden({ timeout: 30_000 });
   expect(await side()).not.toBe(before);
   // In their new places everyone's name shows again until the serve, and the camera is back where it was.
-  await page.evaluate(() => window.__pickleball!.speed(0.3));
   await expect(page.locator('#names span').first()).toBeVisible();
   await page.waitForFunction(() => window.__pickleball!.camera().pos.z > 10);
   await page.evaluate(() => window.__pickleball!.speed(5));
