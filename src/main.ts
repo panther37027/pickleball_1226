@@ -17,6 +17,7 @@ import {
   type CameraPose,
   cameraTarget,
   finaleCamera,
+  fitCourt,
   orbitPose,
   smoothPose,
   switchCamera,
@@ -788,7 +789,10 @@ function draw(frameDt: number, alpha: number): void {
             game.switchProgress,
             CAMERA_ANGLE[cameraMode] ?? (cameraEnd === 'far' ? Math.PI : 0),
           )
-        : cameraTarget(cameraMode, camInputs({ ball: ballPos, players: feet }));
+        : fitCourt(
+            cameraTarget(cameraMode, camInputs({ ball: ballPos, players: feet })),
+            window.innerWidth / window.innerHeight,
+          );
   pose = frameDt > 0 && !attract ? smoothPose(pose, target, frameDt, show ? 1.8 : 3) : target;
   applyPose();
   if (show) frameFinale();

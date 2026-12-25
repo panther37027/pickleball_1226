@@ -270,6 +270,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 - [x] v1.7.1: the model pack's painted faces show (`npm run assets` used to drop the bodies' texture coordinates); children have plain scaled-down heads
 - [x] v1.7.2: full-circle camera when ends change, names shown again, and Wailupe and Jones Farm always start with their own people
 - [x] v1.7.3: Bob is an older man; new people every time a location is picked, never a name typed before; version number in Credits
+- [x] v1.7.4: every camera keeps the whole court in view; clean backboards
 
 ---
 

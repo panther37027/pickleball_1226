@@ -323,7 +323,8 @@ export function hoop(
   const g = new THREE.Group();
   const steel = std(0x8d9296, { roughness: 0.5 });
   g.add(box(0.14, 3.3, 0.14, steel, 0, 1.65, -1.1));
-  const arm = box(0.12, 0.12, 1.3, steel, 0, 3.4, -0.6);
+  // The arm stops just behind the board: any longer and its end shows through the front.
+  const arm = box(0.12, 0.12, 1.08, steel, 0, 3.4, -0.6);
   arm.rotation.x = -0.15;
   g.add(arm);
   if (style === 'square') {

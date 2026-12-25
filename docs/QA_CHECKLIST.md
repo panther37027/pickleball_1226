@@ -124,6 +124,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `RND-05` The title view circles the court once, looking at it, inside the gym's walls and clear of the palms
 - `RND-04` Every camera mode gives a finite pose
 - `RND-06` Changing ends: the camera goes smoothly right round the court, back to where it started
+- `RND-07` Every camera shows the whole court, wherever the players are and whatever the window's shape
 
 ### 2.7c Game loop — `tests/unit/game.test.ts`, `tests/unit/input.test.ts`
 
@@ -199,6 +200,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `VEN-16` The janitor, parakeets and helicopter come by every five to ten minutes and are hidden in between
 - `VEN-17` The janitor keeps off the court; the helicopter comes in low but clears people, trees and roofs
 - `VEN-18` At Wailupe neighbours in Hawaiian shirts sit cross-legged on the grass, off the court (`tests/unit/model.test.ts`)
+- `VEN-19` Nothing pokes out of the front of a basketball backboard
 - `STA-01` Match stats agree with what happened on court (`tests/unit/finale.test.ts`)
 - `STA-02` Shots are counted by kind and team; the longest rally starts again each point
 - `END-01` Winners dance and losers cry, each on their own side of the net and apart from each other
