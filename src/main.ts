@@ -843,7 +843,11 @@ function draw(frameDt: number, alpha: number): void {
   camera.updateMatrixWorld();
   updateNames(feet);
   updateSwitch();
-  if (venueBuilt && !warming) renderer.render(scene, camera);
+  if (venueBuilt && !warming) {
+    venue.cull?.(camera);
+    for (const v of playerViews) v.seenFrom?.(camera.position);
+    renderer.render(scene, camera);
+  }
 }
 
 function frame(timeMs: number): void {
@@ -872,7 +876,7 @@ function frame(timeMs: number): void {
   checkPhase();
   const info = renderer.info.render;
   const work = performance.now() - workStart;
-  perf.frame(timeMs, work, info.calls, info.triangles, resolution.ratio / window.devicePixelRatio);
+  perf.frame(timeMs, info.calls, info.triangles, resolution.ratio / window.devicePixelRatio);
   resolution.frame(gap, work);
 }
 
@@ -1261,7 +1265,7 @@ window.__pickleball = {
     rings.map((r) => (r ? (r.material as THREE.MeshBasicMaterial).color.getHex() : null)),
   genders: () => people.map((p) => p.kind),
   bodies: () => playerViews.map((v) => ({ height: v.root.scale.y, width: v.root.scale.x })),
-  perf: () => ({ visible: perf.visible, text: perf.el.textContent ?? '' }),
+  perf: () => ({ visible: perf.visible, text: perf.text }),
   finale: () =>
     finale?.parts.map((p, i) => ({
       mood: p.mood,

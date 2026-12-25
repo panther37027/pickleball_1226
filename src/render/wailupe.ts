@@ -15,6 +15,7 @@ import { CROSS_LEGGED } from './modelCharacter';
 import { buildParakeets } from './parakeets';
 import type { RareEvent } from './rareEvent';
 import { crowdDriver, spectator } from './spectators';
+import { cutIntoSlices, markSlice } from './slices';
 import { buildStream } from './stream';
 import {
   type ScoreboardTeam,
@@ -108,7 +109,7 @@ function visibleLand(
 }
 
 /** The valley: rings of real ground heights, coloured by slope, hollows and scrub. */
-function buildValley(): THREE.Mesh {
+function buildValley(): THREE.Group {
   const { azimuths, radii } = WAILUPE_TERRAIN;
   const h = terrainHeights();
   const lowest = Math.min(...h);
@@ -170,14 +171,17 @@ function buildValley(): THREE.Mesh {
   g.setIndex(idx);
   g.computeVertexNormals();
   g.setIndex(visibleLand(pos, idx, A, R));
-  const m = new THREE.Mesh(
-    g,
-    new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
-  );
-  m.name = 'valley';
-  m.renderOrder = ORDER.land;
-  m.userData.dynamic = true; // keep it whole: it's the horizon
-  return m;
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const valley = new THREE.Group();
+  valley.name = 'valley';
+  valley.userData.dynamic = true; // keep it apart: it's the horizon
+  for (const slice of cutIntoSlices(g)) {
+    const m = new THREE.Mesh(slice, material);
+    m.renderOrder = ORDER.land;
+    markSlice(m);
+    valley.add(m);
+  }
+  return valley;
 }
 
 export function buildWailupe(
@@ -405,17 +409,12 @@ export function buildWailupe(
   const luck = () => ((guests = (guests * 16807) % 2147483647) - 1) / 2147483646;
   [
     [-11, -7.6],
-    [-11.2, -6.3],
     [-10.9, -3.2],
-    [-11.3, 0.4],
     [-11, 1.7],
     [-11.2, 5.1],
-    [-10.9, 6.6],
     [11, -8.2],
-    [11.3, -6.8],
     [11, -4.9],
     [11.2, 4.6],
-    [11, 6],
     [11.4, 7.7],
   ].forEach(([x, z], i) => {
     const yaw = Math.atan2(-x!, -z! * 0.5); // toward the net

@@ -5,6 +5,7 @@
  * Everything here moves on the venue's own clock, which only runs while the game is drawing.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ORDER, matte } from './venueKit';
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -317,22 +318,31 @@ export function buildClouds(
       depthWrite: false,
       fog: false,
       toneMapped: false,
+      side: THREE.DoubleSide,
       forceSinglePass: true, // flat, so there's no far side to draw first
     });
   });
   const k = radius / 300;
+  // Clouds with the same picture are drawn together.
+  const puffs: THREE.PlaneGeometry[][] = mats.map(() => []);
+  const m = new THREE.Object3D();
   for (let i = 0; i < count; i++) {
     const a = ((i + rand() * 0.7) / count) * Math.PI * 2;
     const w = (55 + rand() * 70) * k;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.34), mats[i % 3]);
     const y = (heights[0] + rand() * (heights[1] - heights[0])) * k;
     m.position.set(Math.sin(a) * radius, y, Math.cos(a) * radius);
     m.lookAt(0, y * 0.4, 0);
-    if (rand() < 0.5) m.scale.x = -1;
-    (m.material as THREE.MeshBasicMaterial).side = THREE.DoubleSide;
-    m.renderOrder = -1;
-    group.add(m);
+    m.scale.x = rand() < 0.5 ? -1 : 1;
+    m.updateMatrix();
+    puffs[i % 3]!.push(new THREE.PlaneGeometry(w, w * 0.34).applyMatrix4(m.matrix));
   }
+  puffs.forEach((list, i) => {
+    if (!list.length) return;
+    const mesh = new THREE.Mesh(mergeGeometries(list), mats[i]);
+    mesh.renderOrder = -1;
+    group.add(mesh);
+    for (const g of list) g.dispose();
+  });
   return { group, tint: (c) => mats.forEach((m) => m.color.copy(c)) };
 }
 

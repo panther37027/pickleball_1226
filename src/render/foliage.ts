@@ -20,9 +20,10 @@ function leaves(
   size: number,
   [dark, light]: readonly [number, number],
 ): THREE.Mesh {
-  const pos = new Float32Array(n * 18);
-  const nor = new Float32Array(n * 18);
-  const col = new Float32Array(n * 18);
+  const pos = new Float32Array(n * 12);
+  const nor = new Float32Array(n * 12);
+  const col = new Float32Array(n * 12);
+  const idx: number[] = [];
   const a = new THREE.Color(dark);
   const b = new THREE.Color(light);
   const c = new THREE.Color();
@@ -52,8 +53,6 @@ function leaves(
       [-1, 0],
       [0, -0.42],
       [1, 0],
-      [-1, 0],
-      [1, 0],
       [0, 0.42],
     ] as const;
     c.copy(a).lerp(b, Math.min(1, Math.max(0, 0.45 + d.y * 0.4 + (rand() - 0.5) * 0.5)));
@@ -63,16 +62,18 @@ function leaves(
       q.copy(p)
         .addScaledVector(u, x * s)
         .addScaledVector(v, y * s);
-      const o = (i * 6 + j) * 3;
+      const o = (i * 4 + j) * 3;
       pos.set([q.x, q.y, q.z], o);
       nor.set([d.x, d.y, d.z], o);
       col.set([c.r, c.g, c.b], o);
     });
+    idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setIndex(idx);
   const m = new THREE.Mesh(g, leafMaterial());
   m.castShadow = true;
   return m;

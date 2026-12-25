@@ -244,6 +244,13 @@ Score bug (score + server number + whose serve), call text ("Fault – Kitchen")
 - Transparent two-sided materials need `forceSinglePass`, or three.js sets them up again twice every frame.
 - The shot solver flies up to about 450 trial balls per shot, so `traceFlight` is written out in plain numbers.
 
+### 6.17 As built (v1.10.0)
+
+- On battery the laptop's processor drops to about 40% of its speed, and then the number of separate pieces drawn matters as much as pixels. Check changes unplugged as well as plugged in.
+- `mergeStatic` keeps shapes indexed, so shared points are worked out once, and puts a far piece of under 1000 triangles in with the near one. Spectators carry their skin colour on the shape (`crowdSkin`), so a crowd is two or three bodies' worth of materials however many people it has.
+- `src/render/slices.ts` cuts the hills into eight wedges by bearing and hides those out of view (`venue.cull`). It wasn't worth it for trees and walls: the extra pieces cost more than they saved.
+- `shareSkeletons` moves each part's packing into its `bindMatrix`, so a figure's body, eyes, brows and hair use one skeleton.
+
 ## 7. Controls
 
 ### 7.1 Keyboard layout (fixed since v1.6)

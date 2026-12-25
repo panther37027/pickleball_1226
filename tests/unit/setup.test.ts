@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { P1_KEYS, P2_LAPTOP_KEYS, P2_NUMPAD_KEYS } from '../../src/input/bindings';
 import { DEFAULT_LOOKS, defaultSettings, p2KeysFor, parseSettings } from '../../src/ui/settings';
 import {
@@ -84,6 +84,16 @@ describe('settings', () => {
     expect(s.camera).toBe('chase');
     expect(s.p2Layout).toBe('numpad');
     expect(s.muted).toBe(true);
+  });
+
+  it('SET-13 reduced motion follows the computer unless the player sets it, whatever an older version saved', () => {
+    const saved = (s: object) => parseSettings(JSON.stringify(s)).reducedMotion;
+    expect(saved({ reducedMotion: true })).toBe(false); // a copy from the first visit
+    expect(saved({ reducedMotion: true, motionChosen: true })).toBe(true);
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: true }) });
+    expect(saved({ reducedMotion: false })).toBe(true);
+    expect(saved({ reducedMotion: false, motionChosen: true })).toBe(false);
+    vi.unstubAllGlobals();
   });
 
   it('SET-07 picking the numpad layout gives Player 2 the numpad keys', () => {

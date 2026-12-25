@@ -183,10 +183,12 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `CHR-10` Computer players are fair to tan, each different; people can pick any of six skin tones
 - `CHR-11` No point on a face is missing its shading direction (they drew black) (`tests/unit/model.test.ts`)
 - `CHR-12` The bodies carry the coordinates that place their painted skin, faces included (`tests/unit/model.test.ts`)
+- `CHR-13` Eyes and brows are left out only while the back of the head is to the camera; one skeleton does for a whole figure (`tests/unit/model.test.ts`)
 - `AGE-01` Children and older people are the right size, stand on the ground, and children have bigger heads and narrower shoulders (`tests/unit/model.test.ts`)
 - `CHR-08` Serving: the free hand holds the ball, then lets go; every pose is finite
 - `CHR-07` Each person in a match gets their own ring colour, unlike any team shirt
-- `PRF-01` Frame-rate overlay: fps, frame time, worst frame and own work per window; a pause is not counted as a slow frame (`tests/unit/perf.test.ts`)
+- `PRF-01` Frame-rate overlay: frames per second per window; a hitch shows, a pause is not counted as a slow frame (`tests/unit/perf.test.ts`)
+- `PRF-02` Its graph has the newest rate at the right, breaks at a pause, and fits a faster screen
 - `RES-01` Drawing resolution stays at the sharpest when frames are quick, on 60, 75 and 144 Hz screens (`tests/unit/resolution.test.ts`)
 - `RES-02` On a slow chip it goes coarser until play is smooth, then settles
 - `RES-03` It gets sharp again when the computer is free
@@ -213,6 +215,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `VEN-18` At Wailupe neighbours in Hawaiian shirts sit cross-legged on the grass, off the court (`tests/unit/model.test.ts`)
 - `VEN-19` Nothing pokes out of the front of a basketball backboard
 - `VEN-20` Each location's still scenery is only a few pieces to draw, and none of it beyond the reach of shadows looks for any
+- `VEN-21` Wailupe leaves out only the hills behind the camera, from every camera
 - `STA-01` Match stats agree with what happened on court (`tests/unit/finale.test.ts`)
 - `STA-02` Shots are counted by kind and team; the longest rally starts again each point
 - `END-01` Winners dance and losers cry, each on their own side of the net and apart from each other
@@ -235,6 +238,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `SET-09` Frame rate, body variety and the controls screen settings: saved values kept, broken ones fall back
 - `SET-11` Every location takes singles and doubles (`tests/unit/location.test.ts`)
 - `SET-12` Keys are fixed: ones saved by older versions are ignored
+- `SET-13` Reduced motion follows the computer unless the player sets it, whatever an older version saved
 - `NAM-01` Random players are adults (but for Bob at the gym) with names to suit, never repeated in a match, and different each visit (`tests/unit/names.test.ts`)
 - `NAM-02` Choosing man, woman, boy, girl, older man or older woman changes a random name to match, and leaves a typed one alone
 - `NAM-03` Typed names are tidied; names and genders saved by older versions are never used

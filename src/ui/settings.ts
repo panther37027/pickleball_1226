@@ -28,6 +28,8 @@ export interface Settings {
   landingMarker: boolean;
   camera: CameraMode;
   reducedMotion: boolean;
+  /** They set that themselves. Until then it follows the computer's own setting, on every visit. */
+  motionChosen: boolean;
   /** Player 1 and player 2. */
   looks: [LookChoice, LookChoice];
   /** Frame rate and frame time in a corner of the screen. */
@@ -73,6 +75,7 @@ export function defaultSettings(): Settings {
     landingMarker: true,
     camera: 'chase',
     reducedMotion: Boolean(prefersReduced),
+    motionChosen: false,
     looks: [{ ...DEFAULT_LOOKS[0] }, { ...DEFAULT_LOOKS[1] }],
     showPerf: false,
     bodyVariety: 1,
@@ -102,7 +105,12 @@ export function parseSettings(raw: string | null): Settings {
       movementAssist: typeof s.movementAssist === 'boolean' ? s.movementAssist : d.movementAssist,
       landingMarker: typeof s.landingMarker === 'boolean' ? s.landingMarker : d.landingMarker,
       camera: s.camera === 'broadcast' || s.camera === 'overview' ? s.camera : 'chase',
-      reducedMotion: typeof s.reducedMotion === 'boolean' ? s.reducedMotion : d.reducedMotion,
+      // Older saves kept a copy of the computer's setting from the first visit, for good.
+      reducedMotion:
+        s.motionChosen === true && typeof s.reducedMotion === 'boolean'
+          ? s.reducedMotion
+          : d.reducedMotion,
+      motionChosen: s.motionChosen === true,
       looks: [
         parseLook(Array.isArray(s.looks) ? s.looks[0] : null, DEFAULT_LOOKS[0]),
         parseLook(Array.isArray(s.looks) ? s.looks[1] : null, DEFAULT_LOOKS[1]),

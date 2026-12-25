@@ -197,7 +197,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 
 ## v1.3 — Telling players apart, and livelier points
 
-- [x] Frame-rate overlay in every build (Options → Show frame rate, or F): fps, frame time, worst frame, own work, draw calls, triangles (replaces the dev-only stats.js meter)
+- [x] Frame-rate overlay in every build (Options → Show frame rate, or F): fps with a graph, draw calls, triangles, resolution (replaces the dev-only stats.js meter)
 - [x] A coloured ring under each person (white, pink, cyan, lavender in player order); none under CPUs
 - [x] Body variety: random heights and builds per match, with an Options slider (0 = everyone the same, up to 2× the normal range); looks only
 - [x] Controls screen before each match: each person's device, team, ring colour and keys or buttons; can be turned off
@@ -292,6 +292,18 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 - [x] Tried and dropped: drawing only the background at a lower resolution. The extra pass cost more than it saved
 - [x] Tests: SHT-10..11, RES-07, VEN-20
 - [ ] Hands-on: play while something heavy is running
+
+---
+
+## v1.10 — Wailupe as fast as the beach
+
+- [x] Timed Wailupe against the beach in real matches, by part, and with the laptop unplugged
+- [x] Fewer pieces to draw everywhere; shared points stay shared; one skeleton per player; hills in slices
+- [x] Fewer, simpler spectators at Wailupe
+- [x] Frame rate graph in place of the millisecond figures
+- [x] Reduced motion follows the computer unless set in Options
+- [x] Tests: PRF-02, CHR-13, VEN-21, SET-13
+- [ ] Hands-on: a match at each location on battery, with F on
 
 ---
 

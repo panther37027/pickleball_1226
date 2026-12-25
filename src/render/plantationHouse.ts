@@ -77,10 +77,15 @@ function blossoms(
   return g;
 }
 
-/** A hibiscus bush in flower. */
-export function hibiscus(rand: () => number, size: number, color: number): THREE.Group {
+/** A hibiscus bush in flower. `leaves`: fewer will do far off. */
+export function hibiscus(
+  rand: () => number,
+  size: number,
+  color: number,
+  leaves = 150,
+): THREE.Group {
   return new THREE.Group().add(
-    shrub(rand, size, LEAF.tropical, 150),
+    shrub(rand, size, LEAF.tropical, leaves),
     blossoms(rand, 12, [color], [0, size * 0.5, 0], size * 0.62, 0.11),
   );
 }
@@ -200,7 +205,7 @@ export function plantationHouse(rand: () => number, o: HouseStyle): THREE.Group 
   const road = out + 2.4;
   for (const s of [-1, 1]) {
     for (let k = 0; k < 3; k++) {
-      const h = hibiscus(rand, 1 + rand() * 0.35, k % 2 ? 0xffc53d : 0xe8274b);
+      const h = hibiscus(rand, 1 + rand() * 0.35, k % 2 ? 0xffc53d : 0xe8274b, 60);
       h.position.set(out + 0.75, -0.05, s * (2.2 + k * 1.7));
       g.add(h);
     }
