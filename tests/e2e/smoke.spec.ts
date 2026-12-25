@@ -13,12 +13,13 @@ async function letsPlay(page: Page) {
   );
 }
 
-/** From the title screen: Play → (optional setup) → Start match → Let's play. */
+/** From the title screen: Play → singles (quicker to draw) → (optional setup) → Start match → Let's play. */
 async function startMatch(page: Page, setup?: (page: Page) => Promise<void>) {
   await page.goto('./?location=gym');
   await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page.waitForFunction(() => window.__pickleball!.screen() === 'setup');
+  await page.getByRole('radio', { name: /Singles/ }).click();
   if (setup) await setup(page);
   await page.getByRole('button', { name: 'Start match' }).click();
   await letsPlay(page);
@@ -79,7 +80,7 @@ test('E2E-02 the title screen circles the court; menus stop rendering; a match s
   expect(distinct).toBeGreaterThan(20);
 });
 
-test('E2E-03 title → setup → singles vs CPU by keyboard only; B serves and the CPU plays it', async ({
+test('E2E-03 title → setup → the default doubles match by keyboard only; B serves and the CPU plays it', async ({
   page,
 }) => {
   await page.goto('./?location=gym');
@@ -100,6 +101,7 @@ test('E2E-03 title → setup → singles vs CPU by keyboard only; B serves and t
     () =>
       window.__pickleball!.state().phase === 'preServe' && window.__pickleball!.screen() === null,
   );
+  expect(await page.evaluate(() => window.__pickleball!.state().players)).toBe(4);
   await expect(page.locator('#prompt')).toContainText('Your serve');
   await page.keyboard.press('KeyB');
   await page.waitForFunction(() => window.__pickleball!.state().phase !== 'preServe');
@@ -155,6 +157,7 @@ test('E2E-07 the same device can not be picked twice', async ({ page }) => {
   await page.goto('./?location=gym');
   await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByRole('radio', { name: /Singles/ }).click();
   await page.getByLabel('Blue').selectOption('kb1');
   await expect(page.getByRole('alert')).toContainText('picked for 2 players');
   await expect(page.getByRole('button', { name: 'Start match' })).toBeDisabled();
@@ -594,6 +597,7 @@ for (const [link, venue] of [
     expect(await page.evaluate(() => window.__pickleball!.venue().id)).toBe(venue);
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     await expect(page.getByLabel('Venue')).toHaveValue(venue); // the default choice too
+    await page.getByRole('radio', { name: /Singles/ }).click();
     await page.getByRole('button', { name: 'Start match' }).click();
     await letsPlay(page);
     const n = await page.evaluate(() => window.__pickleball!.frames());

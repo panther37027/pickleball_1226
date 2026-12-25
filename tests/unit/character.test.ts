@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { Character, holdWeight } from '../../src/render/character';
-import { CELEBRATE_STYLES, clothingColors, swingPose } from '../../src/render/modelCharacter';
+import {
+  CELEBRATE_STYLES,
+  bodyMaterial,
+  clothingColors,
+  swingPose,
+} from '../../src/render/modelCharacter';
 import {
   BODY_RANGE,
   RING_COLORS,
@@ -9,6 +14,7 @@ import {
   bodyShape,
   ringColor,
 } from '../../src/render/playerMarks';
+import { CPU_SKINS, PAINTED_SKIN, SKINS } from '../../src/render/skin';
 import { createRng } from '../../src/sim/rng';
 import { TEAM_COLORS } from '../../src/ui/setup';
 import { buildPaddle } from '../../src/render/paddle';
@@ -183,7 +189,7 @@ describe('character', () => {
     mesh.bind(new THREE.Skeleton(bones));
     const look = {
       body: 'male' as const,
-      tone: 'light' as const,
+      skin: 0xeabd9c,
       hair: null,
       hairColor: 0,
       shirt: 0xff0000,
@@ -250,5 +256,16 @@ describe('player marks', () => {
     expect(new Set(four).size).toBe(4);
     expect(four).toEqual([...RING_COLORS]);
     for (const c of four) expect(TEAM_COLORS.flat()).not.toContain(c);
+  });
+
+  it('CHR-10 computer players are fair to tan, each different; people can pick any tone', () => {
+    const light = (c: number) => new THREE.Color(c).getHSL({ h: 0, s: 0, l: 0 }).l;
+    const all = SKINS.map((s) => light(s.color));
+    expect([...all].sort((a, b) => b - a)).toEqual(all); // listed lightest first
+    expect(new Set(all).size).toBe(all.length);
+    expect(CPU_SKINS).toBeGreaterThanOrEqual(4); // enough for doubles
+    // Every one of them lighter than the skin painted on the models, which everybody used to have.
+    for (const l of all.slice(0, CPU_SKINS)) expect(l).toBeGreaterThan(light(PAINTED_SKIN) + 0.03);
+    for (const s of SKINS) expect(bodyMaterial(null, s.color).userData.skin).toBe(s.color);
   });
 });

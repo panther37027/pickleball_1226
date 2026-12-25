@@ -109,7 +109,9 @@ describe('the end of a match', () => {
       );
       if (t < 0.1) expect(flying()).toBe(0);
     }
-    expect(flying()).toBeGreaterThan(20);
+    // A trickle, not a fountain.
+    expect(flying()).toBeGreaterThan(5);
+    expect(flying()).toBeLessThanOrEqual(16);
     views.forEach((v, i) => {
       const y = v.eyes().y;
       if (parts[i]!.mood === 'dance') expect(y).toBeGreaterThan(1.3);

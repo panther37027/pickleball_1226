@@ -253,6 +253,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 - [x] Rare sights every five to ten minutes: janitor, helicopter, parakeets
 - [x] Tests: STA-01..02, END-01..04, NAM-01..05, SET-12, VEN-14..17, E2E-29..31
 - [x] v1.6.1: the next point can end the match (pause menu); the ending always moves; one bad frame can't freeze the picture
+- [x] v1.6.2: fewer tears; lighter, varied skin tones, and a Skin option that works
 - [ ] Hands-on: listen to the stream, helicopter, parakeets and mop
 
 ---

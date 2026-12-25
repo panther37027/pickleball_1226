@@ -81,7 +81,7 @@ describe('names and genders', () => {
       expect(bobAt(setup({ venue }))).toBeNull();
 
     const s = suggest(random);
-    const gym = setup({ venue: 'gym' });
+    const gym = setup({ venue: 'gym', format: 'singles' });
     const who = (over: Partial<Chosen>) => {
       const c = { ...nothing, ...over };
       return [nameAt(gym, c, s, 1), genderAt(gym, c, s, 1)];

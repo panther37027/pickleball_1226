@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import type { Vec3 } from '../sim/vec';
 import { buildPaddle } from './paddle';
+import { CPU_SKINS, SKINS } from './skin';
 
 export interface Look {
   shirt: number;
@@ -20,7 +21,7 @@ export interface Look {
   style: 0 | 1 | 2;
 }
 
-export const SKIN_TONES = [0xf1c27d, 0xc68642, 0x8d5524, 0xe0ac69];
+export const SKIN_TONES = SKINS.slice(0, CPU_SKINS).map((s) => s.color);
 export const HAIR_COLORS = [0x2b1b0e, 0x6b4423, 0xd9b45a, 0x111111];
 
 const SWING_TIME = 0.32;

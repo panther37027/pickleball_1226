@@ -8,7 +8,6 @@ import { type GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
 export type BodyId = 'male' | 'female';
-export type SkinTone = 'light' | 'dark';
 
 export interface Manifest {
   players: boolean;
@@ -101,8 +100,8 @@ async function doLoad(base: string): Promise<GameAssets | null> {
         gltf('players/female.glb'),
         gltf('players/female_lod.glb'),
         gltf('players/anims.glb'),
-        ...(['male_light', 'male_dark', 'female_light', 'female_dark'] as const).map((k) =>
-          texture(`players/${k}.webp`).then((t) => t && out.skins.set(k, t)),
+        ...(['male', 'female'] as const).map((k) =>
+          texture(`players/${k}_light.webp`).then((t) => t && out.skins.set(k, t)),
         ),
       ]).then(([male, maleLod, female, femaleLod, anims]) => {
         const m = male as GLTF | null;
@@ -110,7 +109,7 @@ async function doLoad(base: string): Promise<GameAssets | null> {
         const f = female as GLTF | null;
         const fl = femaleLod as GLTF | null;
         const a = anims as GLTF | null;
-        if (m && ml && f && fl && a && out.skins.size === 4) {
+        if (m && ml && f && fl && a && out.skins.size === 2) {
           out.bodies = { male: { full: m, lod: ml }, female: { full: f, lod: fl } };
           for (const c of a.animations) out.clips.set(c.name, c);
         }

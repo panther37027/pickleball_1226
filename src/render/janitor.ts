@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import type { GameAssets } from './assets';
 import { MODEL_HAIR_COLORS, aimBone, buildFigure } from './modelCharacter';
 import { RareEvent } from './rareEvent';
+import { SKINS } from './skin';
 import { box, std } from './venueKit';
 
 const WALK = 1.25;
@@ -80,7 +81,7 @@ export function buildJanitor(
         assets,
         {
           body: 'male',
-          tone: 'light',
+          skin: SKINS[2]!.color,
           hair: 'Hair_Buzzed',
           hairColor: MODEL_HAIR_COLORS[1]!,
           shirt: COVERALLS,

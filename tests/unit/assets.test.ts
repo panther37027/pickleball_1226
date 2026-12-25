@@ -60,9 +60,7 @@ describe('assets', () => {
       ...(m.players
         ? ['male', 'male_lod', 'female', 'female_lod', 'anims'].map((f) => `players/${f}.glb`)
         : []),
-      ...(m.players
-        ? ['male_light', 'male_dark', 'female_light', 'female_dark'].map((f) => `players/${f}.webp`)
-        : []),
+      ...(m.players ? ['male_light', 'female_light'].map((f) => `players/${f}.webp`) : []),
       ...(m.nature ? ['nature/beach.glb'] : []),
       ...m.paddle.map((f) => `sfx/${f}`),
       ...(m.paddleSoft ? [`sfx/${m.paddleSoft}`] : []),

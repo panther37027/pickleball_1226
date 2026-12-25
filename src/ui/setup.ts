@@ -57,7 +57,7 @@ export interface SetupChoices {
 }
 
 export const DEFAULT_SETUP: Readonly<SetupChoices> = {
-  format: 'singles',
+  format: 'doubles',
   slots: ['kb1', 'cpu-medium', 'cpu-medium', 'cpu-medium'],
   scoring: 'sideout',
   pointsToWin: 11,

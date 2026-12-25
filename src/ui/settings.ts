@@ -5,13 +5,15 @@
 import { type Binding, P2_LAPTOP_KEYS, P2_NUMPAD_KEYS } from '../input/bindings';
 import { cleanName } from './names';
 import type { BodyId } from '../render/assets';
+import { SKINS } from '../render/skin';
 import type { CameraMode } from '../render/cameraMath';
 
 export type P2Layout = 'laptop' | 'numpad';
 
 /** How a human player looks (used when the character models are loaded). */
 export interface LookChoice {
-  tone: 'light' | 'dark';
+  /** Index into SKINS. */
+  skin: number;
   /** Index into HAIRSTYLES, or -1 for none. */
   hair: number;
   /** Index into MODEL_HAIR_COLORS. */
@@ -45,8 +47,8 @@ export interface Settings {
 export const BODY_VARIETY_MAX = 2;
 
 export const DEFAULT_LOOKS: [LookChoice, LookChoice] = [
-  { tone: 'light', hair: 0, hairColor: 1 },
-  { tone: 'dark', hair: 3, hairColor: 3 },
+  { skin: 1, hair: 0, hairColor: 1 },
+  { skin: 2, hair: 3, hairColor: 3 },
 ];
 
 function parseLook(v: unknown, d: LookChoice): LookChoice {
@@ -55,7 +57,7 @@ function parseLook(v: unknown, d: LookChoice): LookChoice {
   const int = (x: unknown, lo: number, hi: number, dflt: number) =>
     typeof x === 'number' && Number.isInteger(x) && x >= lo && x <= hi ? x : dflt;
   return {
-    tone: o.tone === 'dark' || o.tone === 'light' ? o.tone : d.tone,
+    skin: int(o.skin, 0, SKINS.length - 1, d.skin),
     hair: int(o.hair, -1, 3, d.hair),
     hairColor: int(o.hairColor, 0, 4, d.hairColor),
   };

@@ -44,7 +44,7 @@ async function loadBodies(): Promise<GameAssets> {
 
 const look = {
   body: 'male' as const,
-  tone: 'light' as const,
+  skin: 0xeabd9c,
   hair: null,
   hairColor: 0,
   shirt: 0xd7263d,
