@@ -195,10 +195,7 @@ export function bodyMaterial(
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.fragmentShader = sh.fragmentShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nuniform vec3 skinColor; uniform vec3 paintedSkin; uniform float paint;',
-      )
+      .replace('#include <common>', `#include <common>\n${SKIN_UNIFORMS}`)
       .replace(
         '#include <color_fragment>',
         `#ifdef USE_MAP
@@ -301,7 +298,7 @@ export function buildFigure(assets: GameAssets, look: ModelLook, lod = false): F
         const mat = (h.material as THREE.MeshStandardMaterial).clone();
         mat.color.set(look.hairColor);
         h.material = mat;
-        h.castShadow = true;
+        h.castShadow = false; // the head's shadow does for both
         h.customDepthMaterial = FIGURE_SHADOW;
         h.frustumCulled = false;
         owned.push(mat);
@@ -334,7 +331,32 @@ export function buildFigure(assets: GameAssets, look: ModelLook, lod = false): F
     model.scale.multiplyScalar(fig.build.scale);
     model.position.y -= legDrop(fig.build) * fig.build.scale;
   }
+  shareSkeletons(meshes);
   return fig;
+}
+
+/**
+ * Body, eyes, brows and hair come with a copy each of the same skeleton, differing only in how that
+ * part's points were packed. With the packing moved to the part, one skeleton does for them all: it's
+ * worked out and sent to the graphics card once a frame instead of once for each.
+ */
+function shareSkeletons(meshes: readonly THREE.SkinnedMesh[]): void {
+  const kept: THREE.Skeleton[] = [];
+  const m4 = new THREE.Matrix4();
+  for (const m of meshes) {
+    const { bones, boneInverses } = m.skeleton;
+    const packing = new THREE.Matrix4();
+    const same = kept.find((k) => {
+      if (k.bones.length !== bones.length || k.bones.some((b, i) => b !== bones[i])) return false;
+      packing.copy(k.boneInverses[0]!).invert().multiply(boneInverses[0]!);
+      return k.boneInverses.every((inv, i) => {
+        const { elements } = m4.multiplyMatrices(inv, packing);
+        return elements.every((v, j) => Math.abs(v - boneInverses[i]!.elements[j]!) < 1e-4);
+      });
+    });
+    if (same) m.bind(same, packing.multiply(m.bindMatrix));
+    else kept.push(m.skeleton);
+  }
 }
 
 // ------------------------------------------------------------------ bone helpers
@@ -484,13 +506,21 @@ export class ModelCharacter implements PlayerView {
   /** Holds the model, so it can sit on the ground or lie on its back. */
   private tilt = new THREE.Group();
   /** Points on the face in the head bone's own space, found in the bind pose. */
-  private face: { eyes: THREE.Vector3; cheeks: Record<'l' | 'r', THREE.Vector3> } | null = null;
+  private face: {
+    eyes: THREE.Vector3;
+    /** The way the face points. */
+    ahead: THREE.Vector3;
+    cheeks: Record<'l' | 'r', THREE.Vector3>;
+  } | null = null;
+  /** Eyes and brows, drawn apart from the body. */
+  private readonly features: THREE.Object3D[];
   /** The paddle in the hand, and the one dropped on the ground by someone crying. */
   private paddle: THREE.Object3D | null = null;
   private dropped: THREE.Object3D | null = null;
 
   constructor(assets: GameAssets, fig: Figure) {
     this.fig = fig;
+    this.features = fig.meshes.filter((m) => /brow|eye/i.test(m.name));
     fig.model.rotation.y = FACE_FIX;
     this.tilt.add(fig.model);
     this.root.add(this.tilt);
@@ -565,12 +595,24 @@ export class ModelCharacter implements PlayerView {
       head.worldToLocal(new THREE.Vector3(h.x + x * k, h.y + y * k, h.z - z * k));
     this.face = {
       eyes: at(0, 0.1, 0.12),
+      ahead: at(0, 0, 1).sub(at(0, 0, 0)),
       cheeks: { l: at(-0.06, 0, 0.17), r: at(0.06, 0, 0.17) },
     };
   }
 
   setFinale(pose: FinalePose | null): void {
     this.finale = pose;
+  }
+
+  /** Leave out the eyes and brows while the back of the head is to the camera. */
+  seenFrom(camera: THREE.Vector3): void {
+    const head = this.bone('Head');
+    if (!head || !this.face) return;
+    head.updateWorldMatrix(true, false);
+    const ahead = _b.copy(this.face.ahead).transformDirection(head.matrixWorld);
+    const toCamera = _a.setFromMatrixPosition(head.matrixWorld).sub(camera).negate().normalize();
+    const hidden = ahead.dot(toCamera) < -0.45;
+    for (const m of this.features) m.visible = !hidden;
   }
 
   eyes(): THREE.Vector3 {
@@ -902,30 +944,48 @@ export class ModelCharacter implements PlayerView {
 /** Drives every spectator at once: seconds, and how hard they're cheering (0..1). */
 export const crowdMotion = { crowdTime: { value: 0 }, crowdCheer: { value: 0 } };
 /** Per-vertex movement baked with each spectator (see bakeFigure), used by the crowd's shader. */
-export const CROWD_ATTRIBUTES = ['crowdSway', 'crowdHead', 'crowdArms', 'crowdSeed'] as const;
+export const CROWD_ATTRIBUTES = [
+  'crowdSway',
+  'crowdHead',
+  'crowdArms',
+  'crowdSeed',
+  'crowdSkin',
+] as const;
+/** What bodyMaterial's shader is given for one person's skin. */
+const SKIN_UNIFORMS = 'uniform vec3 skinColor; uniform vec3 paintedSkin; uniform float paint;';
 
 /**
  * Let a crowd material move its figures on the graphics card: hands shift a little, heads turn
  * now and then, and arms go up for a cheer, each spectator in their own time. The whole crowd
- * still draws as a few still meshes, with no skeletons to update.
+ * still draws as a few still meshes, with no skeletons to update. Bodies (`skins`) carry their skin
+ * colour on the shape too (`crowdSkin`: the colour, and how strongly its painting shows).
  */
-function moveCrowd(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+function moveCrowd(m: THREE.MeshStandardMaterial, skins: boolean): THREE.MeshStandardMaterial {
   const paint = m.onBeforeCompile;
   const key = m.customProgramCacheKey();
   m.onBeforeCompile = (sh, renderer) => {
     paint.call(m, sh, renderer);
     Object.assign(sh.uniforms, crowdMotion);
+    if (skins)
+      sh.fragmentShader = sh.fragmentShader.replace(
+        SKIN_UNIFORMS,
+        `varying vec4 vCrowdSkin; uniform vec3 paintedSkin;
+        #define skinColor vCrowdSkin.rgb
+        #define paint vCrowdSkin.a`,
+      );
     sh.vertexShader = sh.vertexShader
       .replace(
         '#include <common>',
         `#include <common>
         attribute vec3 crowdSway; attribute vec3 crowdHead; attribute vec3 crowdArms;
         attribute float crowdSeed;
-        uniform float crowdTime; uniform float crowdCheer;`,
+        uniform float crowdTime; uniform float crowdCheer;
+        ${skins ? 'attribute vec4 crowdSkin; varying vec4 vCrowdSkin;' : ''}`,
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
+        ${skins ? 'vCrowdSkin = crowdSkin;' : ''}
         {
           float s = crowdSeed * 6.2832;
           float t = crowdTime;
@@ -940,16 +1000,16 @@ function moveCrowd(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
         }`,
       );
   };
-  m.customProgramCacheKey = () => `crowd:${key}`;
+  m.customProgramCacheKey = () => `crowd${skins ? '-skins' : ''}:${key}`;
   return m;
 }
 
 /** Shared materials for baked crowd figures, so all of them merge into a few draw calls. */
 const crowdMaterials = new Map<string, THREE.MeshStandardMaterial>();
-function crowdMaterial(key: string, make: () => THREE.MeshStandardMaterial) {
+function crowdMaterial(key: string, skins: boolean, make: () => THREE.MeshStandardMaterial) {
   let m = crowdMaterials.get(key);
   if (!m) {
-    m = moveCrowd(make());
+    m = moveCrowd(make(), skins);
     crowdMaterials.set(key, m);
   }
   return m;
@@ -1076,6 +1136,7 @@ export function bakeFigure(
   }
   const cheering = shoot();
   for (const [k, m] of fig.meshes.entries()) {
+    if (/brow/i.test(m.name)) continue; // too small to see from the court
     const src = m.geometry;
     const pos = still[k]!;
     const offset = (to: Float32Array) =>
@@ -1105,28 +1166,24 @@ export function bakeFigure(
     const own = m.material as THREE.MeshStandardMaterial;
     const mat = isBody(m)
       ? crowdMaterial(
-          `body:${look.body}_${look.skin}${look.aloha ? '_aloha' : ''}_${paintFor(look)}`,
-          () =>
-            bodyMaterial(
-              assets.skins.get(look.body) ?? null,
-              look.skin,
-              look.aloha,
-              paintFor(look),
-            ),
+          // A Hawaiian shirt's wearer has plain skin, so men's and women's are the same.
+          `body:${look.aloha ? 'aloha' : look.body}`,
+          true,
+          () => bodyMaterial(assets.skins.get(look.body) ?? null, look.skin, look.aloha),
         )
-      : crowdMaterial(own.name, () => {
+      : crowdMaterial(own.name, false, () => {
           const shared = own.clone();
           shared.color.set(0xffffff);
           shared.vertexColors = true;
           return shared;
         });
-    // Hair and eyes: the colour goes on the shape, so everyone's are drawn together.
-    if (!isBody(m)) {
-      const n = pos.length / 3;
-      const c = new Float32Array(n * 4);
-      for (let i = 0; i < n; i++) c.set([own.color.r, own.color.g, own.color.b, 1], i * 4);
-      g.setAttribute('color', new THREE.BufferAttribute(c, 4));
-    }
+    // Colours go on the shape, so everyone's skin, hair and eyes are drawn together.
+    const tone = isBody(m) ? new THREE.Color(look.skin) : own.color;
+    const n = pos.length / 3;
+    const c = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++)
+      c.set([tone.r, tone.g, tone.b, isBody(m) ? paintFor(look) : 1], i * 4);
+    g.setAttribute(isBody(m) ? 'crowdSkin' : 'color', new THREE.BufferAttribute(c, 4));
     const mesh = new THREE.Mesh(g, mat);
     mesh.castShadow = false;
     out.push(mesh);

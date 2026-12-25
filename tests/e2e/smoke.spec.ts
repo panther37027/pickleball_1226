@@ -61,7 +61,7 @@ test('E2E-02 the title screen circles the court; menus stop rendering; a match s
   await letsPlay(page);
   await page.waitForFunction((n) => window.__pickleball!.frames() > n + 10, idle);
 
-  const canvas = page.locator('canvas');
+  const canvas = page.locator('#app canvas');
   const png = await canvas.screenshot();
   const distinct = await page.evaluate(async (b64) => {
     const img = new Image();
@@ -574,7 +574,8 @@ test('E2E-18 the frame rate shows with F and from Options, and is remembered', a
   expect((await page.evaluate(() => window.__pickleball!.perf())).visible).toBe(false);
   await page.keyboard.press('KeyF');
   await page.waitForFunction(() => /\d+ fps/.test(window.__pickleball!.perf().text));
-  await expect(page.locator('#perf')).toBeVisible();
+  await expect(page.locator('#perf canvas')).toBeVisible();
+  await expect(page.locator('#perf')).toContainText(/\d+ draws · \d+k tris · \d+% resolution/);
   await page.keyboard.press('KeyF');
   expect((await page.evaluate(() => window.__pickleball!.perf())).visible).toBe(false);
   await page.keyboard.press('Escape');

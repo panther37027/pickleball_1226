@@ -13,6 +13,7 @@ import { COURT, HALF_LENGTH } from '../sim/court';
 import type { AmbienceKind, Surface } from '../audio/sfx';
 import type { GameAssets } from './assets';
 import { buildCourt } from './court';
+import { sliceCuller } from './slices';
 import {
   ORDER,
   SHADOW_REACH,
@@ -62,6 +63,8 @@ export interface VenueHandle {
   rare?: RareEvent;
   /** Show the score on the venue's scoreboards. Cheap to call every frame. */
   setScore(teams: readonly ScoreboardTeam[]): void;
+  /** Hide scenery the camera can't see. Call before drawing. */
+  cull?: (camera: THREE.Camera) => void;
 }
 
 // ---------------------------------------------------------------- Gymnasium
@@ -692,6 +695,9 @@ function paint(g: THREE.BufferGeometry, color: THREE.Color, keep: boolean): void
   g.setAttribute('color', new THREE.BufferAttribute(c, 3));
 }
 
+/** Fewer triangles than this cost less to draw than a separate piece does. */
+const FEW = 1000;
+
 /**
  * Merge static scenery that shares a material into one mesh each: hundreds of props become a
  * handful of draw calls. Objects marked `userData.dynamic` (the sea, the sky) and the court are left alone.
@@ -720,7 +726,9 @@ export function mergeStatic(group: THREE.Group): void {
       a = a.parent;
     }
     if (!isPlainMaterial(m.material)) return;
-    const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+    // Points shared between triangles stay shared: they're worked out once, not once for each.
+    const g = m.geometry.clone();
+    if (!g.index) g.setIndex(Array.from({ length: g.attributes.position!.count }, (_, i) => i));
     // Loaded models store some attributes as packed integers: merging needs plain floats.
     for (const [name, a] of Object.entries(g.attributes)) {
       const attr = a as THREE.BufferAttribute;
@@ -780,6 +788,14 @@ export function mergeStatic(group: THREE.Group): void {
     m.parent?.remove(m);
     m.geometry.dispose();
   }
+  // A few far things aren't worth a piece of their own: they go with the near ones.
+  for (const [key, far] of buckets) {
+    const near = buckets.get(key.replace('|false|', '|true|'));
+    if (far.near || !near) continue;
+    if (far.geos.reduce((n, g) => n + g.index!.count / 3, 0) > FEW) continue;
+    near.geos.push(...far.geos);
+    buckets.delete(key);
+  }
   for (const { material, near, geos, cast, order } of buckets.values()) {
     const merged = mergeGeometries(geos, false);
     for (const g of geos) g.dispose();
@@ -789,6 +805,7 @@ export function mergeStatic(group: THREE.Group): void {
     mesh.castShadow = cast && near;
     mesh.receiveShadow =
       near &&
+      !isCrowdMaterial(material) && // off the court, where hardly any fall
       (material instanceof THREE.MeshStandardMaterial || Boolean(material.userData.shadowed));
     group.add(mesh);
   }
@@ -828,6 +845,7 @@ export function loadVenue(
   }
   const v = VENUES[id](scene, assets);
   mergeStatic(v.group);
+  v.cull = sliceCuller(v.group);
   return v;
 }
 

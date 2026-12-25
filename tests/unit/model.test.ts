@@ -177,11 +177,35 @@ describe('character models', () => {
       }
     });
     expect(aloha).toBeGreaterThan(0);
-    expect(seeds.size).toBe(13);
+    expect(seeds.size).toBe(8);
     for (const box of seeds.values()) {
       expect(box.max.y).toBeLessThan(1.1); // sitting
       expect(Math.abs(box.min.y)).toBeLessThan(0.15); // on the ground
       expect(Math.min(Math.abs(box.min.x), Math.abs(box.max.x))).toBeGreaterThan(10);
+    }
+  });
+
+  it('CHR-13 eyes and brows are left out only while the back of the head is to the camera, and one skeleton does for all', () => {
+    for (const build of [undefined, 'girl', 'older-man'] as const) {
+      const fig = buildFigure(assets, { ...look, build })!;
+      const c = new ModelCharacter(assets, fig);
+      const at = (x: number, z: number) => {
+        // Standing at the origin, looking at the net (-z).
+        for (let i = 0; i < 20; i++)
+          c.update(vec(0, 0, 0), vec(0, 0, -5), i / 30, -Infinity, vec());
+        c.seenFrom(new THREE.Vector3(x, 1.7, z));
+        return fig.meshes.filter((m) => /brow|eye/i.test(m.name)).map((m) => m.visible);
+      };
+      expect(at(0, 6).length).toBeGreaterThan(0);
+      expect(at(0, 6).some(Boolean)).toBe(false);
+      for (const [x, z] of [
+        [0, -6],
+        [6, 0],
+        [-6, 0],
+      ] as const)
+        expect(at(x, z).every(Boolean), `${x},${z}`).toBe(true);
+      expect(new Set(fig.meshes.map((m) => m.skeleton)).size).toBe(1);
+      c.dispose();
     }
   });
 

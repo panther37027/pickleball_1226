@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+## v1.10.0 — 2026-12-25
+
+Wailupe runs as fast as the beach, and every location is lighter, mostly for a laptop on battery.
+
+### Added
+
+- The frame rate box (F) has a graph of the last half minute, with faint lines at 60 and 30 fps and its highest and lowest rate beside it.
+
+### Changed
+
+- The frame rate box no longer shows the milliseconds per frame, the worst frame or the work time.
+- Every location has 21 to 29% fewer pieces to draw. The court's lines, the clouds and the spectators are each drawn together, and eyes and brows are left out while the back of the head is to the camera. Players' hair no longer has a shadow of its own.
+- Wailupe: about 20% more frames a second with the screen's limit lifted (72 to 87, Intel UHD 620, 1080p). Hills behind the camera are left out, there are 8 neighbours watching instead of 13, and the bushes by the houses have fewer leaves.
+
+### Fixed
+
+- Points shared between triangles were worked out again for each one, in all the scenery and spectators.
+- Each player's skeleton was sent to the graphics chip three or four times a frame. Now it's once.
+- The title screen's view could stay still for good: the computer's reduced-motion setting was copied on the first visit and kept, even after it changed. The game now follows the computer unless you set Reduce motion yourself. If you had turned it on in the game, turn it on again.
+- Tests: PRF-02, CHR-13, VEN-21, SET-13.
+
 ## v1.9.0 — 2026-12-24
 
 Lighter scenery, and smoother play on a busy or slower computer.

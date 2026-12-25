@@ -822,6 +822,7 @@ export class Menus {
         s.reducedMotion,
         (v) => {
           s.reducedMotion = v;
+          s.motionChosen = true;
           this.save();
         },
       ),

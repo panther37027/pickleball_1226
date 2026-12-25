@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { describe, expect, it } from 'vitest';
 import { ORBIT_TIME, cameraTarget, orbitPose, switchCamera } from '../../src/render/cameraMath';
 import { flightPath } from '../../src/render/helicopter';
@@ -171,8 +172,10 @@ describe('venues', () => {
     const scene = new THREE.Scene();
     loadVenue(scene, 'wailupe', null);
     scene.updateMatrixWorld(true);
-    const valley = scene.getObjectByName('valley') as THREE.Mesh;
-    const pos = valley.geometry.attributes.position!;
+    // The land is in slices, so the part behind the camera isn't drawn.
+    const slices = scene.getObjectByName('valley')!.children as THREE.Mesh[];
+    expect(slices.length).toBeGreaterThan(4);
+    const pos = mergeGeometries(slices.map((m) => m.geometry)).attributes.position!;
     /** The skyline's height in degrees, looking `deg` right of straight up the valley. */
     const skyline = (deg: number) => {
       let best = -90;
@@ -193,6 +196,38 @@ describe('venues', () => {
     for (let i = 0; i < pos.count; i++)
       if (Math.hypot(pos.getX(i), pos.getZ(i)) < 55)
         expect(Math.abs(pos.getY(i))).toBeLessThan(0.6);
+  });
+
+  it('VEN-21 Wailupe leaves out only the hills behind the camera', () => {
+    const scene = new THREE.Scene();
+    const v = loadVenue(scene, 'wailupe', null);
+    scene.updateMatrixWorld(true);
+    const slices = scene.getObjectByName('valley')!.children as THREE.Mesh[];
+    const triangles = (m: THREE.Mesh) => m.geometry.index!.count / 3;
+    const p = new THREE.Vector3();
+    const poses = [
+      cameraTarget('chase', { focus: vec(1, 0, 6), ball: vec() }),
+      cameraTarget('broadcast', { focus: vec(), ball: vec() }),
+      ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => orbitPose((ORBIT_TIME * i) / 8)),
+      ...[0.2, 0.4, 0.6, 0.8].map((k) => switchCamera(k)),
+    ];
+    for (const { pos, look, fov } of poses) {
+      const camera = new THREE.PerspectiveCamera(fov, 16 / 9, 0.1, 9000);
+      camera.position.set(pos.x, pos.y, pos.z);
+      camera.lookAt(look.x, look.y, look.z);
+      camera.updateMatrixWorld();
+      v.cull!(camera);
+      const shown = slices.filter((m) => m.visible).reduce((n, m) => n + triangles(m), 0);
+      expect(shown).toBeLessThan(slices.reduce((n, m) => n + triangles(m), 0) * 0.75);
+      // No hidden slice has a point on screen.
+      for (const m of slices.filter((s) => !s.visible)) {
+        const at = m.geometry.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < at.count; i++) {
+          p.fromBufferAttribute(at, i).project(camera);
+          expect(Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && Math.abs(p.z) < 1).toBe(false);
+        }
+      }
+    }
   });
 
   it.each([
