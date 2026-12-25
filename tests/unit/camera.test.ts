@@ -6,6 +6,7 @@ import {
   smoothToward,
   ORBIT_TIME,
   orbitPose,
+  switchCamera,
 } from '../../src/render/cameraMath';
 import { HALF_LENGTH, HALF_WIDTH } from '../../src/sim/court';
 import { vec } from '../../src/sim/vec';
@@ -75,5 +76,20 @@ describe('camera', () => {
     }
     expect(prev.pos.x).toBeCloseTo(start.pos.x, 6);
     expect(prev.pos.z).toBeCloseTo(start.pos.z, 6);
+  });
+
+  it('RND-06 changing ends: the camera goes smoothly round the court from one end to the other', () => {
+    for (const to of ['near', 'far'] as const) {
+      const end = to === 'near' ? 1 : -1;
+      expect(Math.sign(switchCamera(0, to).pos.z)).toBe(-end);
+      expect(Math.sign(switchCamera(1, to).pos.z)).toBe(end);
+      let last = switchCamera(0, to).pos;
+      for (let k = 0.01; k <= 1; k += 0.01) {
+        const { pos } = switchCamera(k, to);
+        expect(Math.hypot(pos.x - last.x, pos.z - last.z)).toBeLessThan(0.8);
+        if (Math.abs(pos.z) < 5) expect(pos.x).toBeGreaterThan(5); // round, not through
+        last = pos;
+      }
+    }
   });
 });

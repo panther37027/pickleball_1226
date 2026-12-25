@@ -3,9 +3,10 @@ import * as THREE from 'three';
 import { type GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { GameAssets } from '../../src/render/assets';
+import { type GameAssets, repairNormals } from '../../src/render/assets';
 import {
   type Figure,
+  type ModelLook,
   ModelCharacter,
   bakeFigure,
   buildFigure,
@@ -117,6 +118,89 @@ describe('character models', () => {
         expect(c.eyes().y, label).toBeGreaterThan(1.3);
         c.dispose();
       }
+  });
+
+  it('AGE-01 children and older people: the right size, standing on the ground, and slimmer children', () => {
+    const measure = (build?: ModelLook['build'], body: 'male' | 'female' = 'male') => {
+      const fig = buildFigure(assets, { ...look, body, build })!;
+      const c = new ModelCharacter(assets, fig);
+      for (let i = 0; i < 30; i++) c.update(vec(0, 0, 2), vec(), i / 30, -Infinity, vec());
+      c.root.updateMatrixWorld(true);
+      const at = (n: string) => fig.bones.get(n)!.getWorldPosition(new THREE.Vector3());
+      const out = {
+        eyes: c.eyes().y,
+        ankles: Math.min(at('foot_l').y, at('foot_r').y),
+        shoulders: at('upperarm_l').distanceTo(at('upperarm_r')),
+        head: at('Head').distanceTo(c.eyes()),
+        zeros: fig.meshes.reduce((n, mesh) => {
+          const a = mesh.geometry.attributes.position!;
+          for (let i = 0; i < a.count; i++) if (!Number.isFinite(a.getX(i))) n++;
+          return n;
+        }, 0),
+      };
+      c.dispose();
+      return out;
+    };
+    const adult = measure();
+    for (const [build, body, low, high] of [
+      ['boy', 'male', 0.6, 0.85],
+      ['girl', 'female', 0.6, 0.85],
+      ['older-man', 'male', 0.85, 1],
+      ['older-woman', 'female', 0.8, 1],
+    ] as const) {
+      const p = measure(build, body);
+      expect(p.zeros, build).toBe(0);
+      expect(p.eyes / adult.eyes, build).toBeGreaterThan(low);
+      expect(p.eyes / adult.eyes, build).toBeLessThan(high);
+      expect(Math.abs(p.ankles - adult.ankles * 0.8), build).toBeLessThan(0.06);
+      if (build === 'boy' || build === 'girl') {
+        expect(p.shoulders / adult.shoulders, build).toBeLessThan(0.7);
+        expect(p.head / p.eyes, build).toBeGreaterThan(adult.head / adult.eyes); // bigger heads
+      }
+    }
+  });
+
+  it('VEN-18 at Wailupe neighbours in Hawaiian shirts sit cross-legged on the grass, off the court', () => {
+    const v = loadVenue(new THREE.Scene(), 'wailupe', null, assets);
+    const seeds = new Map<number, THREE.Box3>();
+    let aloha = 0;
+    const p = new THREE.Vector3();
+    v.group.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      const seed = mesh.geometry?.attributes.crowdSeed;
+      if (!seed) return;
+      if ((mesh.material as THREE.Material).defines?.USE_UV !== undefined) aloha++;
+      const pos = mesh.geometry.attributes.position!;
+      for (let i = 0; i < seed.count; i++) {
+        const box = seeds.get(seed.getX(i)) ?? new THREE.Box3();
+        seeds.set(seed.getX(i), box.expandByPoint(p.fromBufferAttribute(pos, i)));
+      }
+    });
+    expect(aloha).toBeGreaterThan(0);
+    expect(seeds.size).toBe(13);
+    for (const box of seeds.values()) {
+      expect(box.max.y).toBeLessThan(1.1); // sitting
+      expect(Math.abs(box.min.y)).toBeLessThan(0.15); // on the ground
+      expect(Math.min(Math.abs(box.min.x), Math.abs(box.max.x))).toBeGreaterThan(10);
+    }
+  });
+
+  it('CHR-11 no point on a face is missing its shading direction (they drew black)', () => {
+    for (const body of ['male', 'female'] as const) {
+      const g = assets.bodies![body].full.scene;
+      let fixed = 0;
+      g.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        repairNormals(mesh.geometry);
+        const n = mesh.geometry.attributes.normal!;
+        for (let i = 0; i < n.count; i++) {
+          expect(Math.hypot(n.getX(i), n.getY(i), n.getZ(i))).toBeGreaterThan(0.5);
+          fixed++;
+        }
+      });
+      expect(fixed).toBeGreaterThan(1000);
+    }
   });
 
   it('VEN-08 spectators are baked with small hand and head movements, and arms that go up to cheer', () => {

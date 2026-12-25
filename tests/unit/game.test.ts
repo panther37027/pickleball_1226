@@ -28,7 +28,8 @@ function play(game: Game, maxSeconds = 1500, drive?: (g: Game) => (Actions | und
       expect(isFiniteVec(game.ball.p) && isFiniteVec(game.ball.v)).toBe(true);
       for (const p of game.players) {
         const s = game.sideOf(p.id) === 'near' ? 1 : -1;
-        expect(p.pos.z * s).toBeGreaterThan(0); // never crosses the net
+        // Never crosses the net, except to change ends (GAME-13 checks they go round it).
+        if (game.phase !== 'switching') expect(p.pos.z * s).toBeGreaterThan(0);
         expect(Math.abs(p.pos.x)).toBeLessThanOrEqual(HALF_WIDTH + 2.5 + 1e-9);
         expect(Math.abs(p.pos.z)).toBeLessThanOrEqual(HALF_LENGTH + 3.5 + 1e-9);
       }
@@ -284,4 +285,44 @@ describe('between points', () => {
     expect(run(3).log).toEqual(a.log);
     expect(run(4).log).not.toEqual(a.log);
   }, 30_000);
+
+  it('GAME-13 changing ends: after the point everyone walks round the net to the other end, then serves', () => {
+    const game = new Game({
+      slots: Array.from({ length: 4 }, () => ({ kind: 'cpu', difficulty: 'medium' }) as const),
+      seed: 8,
+      match: { scoring: 'rally' },
+    });
+    const start = game.players.map((p) => game.sideOf(p.id));
+    let last = game.players.map((p) => ({ ...p.pos }));
+    let seconds = 0;
+    let was = game.phase;
+    while (game.t < 600) {
+      game.step();
+      const moved = game.players.map((p, i) =>
+        Math.hypot(p.pos.x - last[i]!.x, p.pos.z - last[i]!.z),
+      );
+      if (game.phase === 'switching') {
+        seconds += 1 / 120;
+        expect(Math.max(...game.match.state.score)).toBe(6);
+        for (const [i, p] of game.players.entries()) {
+          expect(moved[i]!).toBeLessThan(0.05); // walking, never a jump
+          if (Math.abs(p.pos.z) < 1.2) expect(Math.abs(p.pos.x)).toBeGreaterThan(HALF_WIDTH + 1);
+        }
+      } else if (was === 'switching') break;
+      else if (was === 'dead' && game.phase === 'dead')
+        for (const m of moved) expect(m).toBeLessThan(0.06); // still at their own end till then
+      was = game.phase;
+      last = game.players.map((p) => ({ ...p.pos }));
+    }
+    expect(seconds).toBeGreaterThan(2);
+    expect(seconds).toBeLessThan(9);
+    expect(game.phase).toBe('preServe');
+    game.players.forEach((p, i) => {
+      expect(game.sideOf(p.id)).not.toBe(start[i]);
+      expect(Math.sign(p.pos.z)).toBe(game.sideOf(p.id) === 'near' ? 1 : -1);
+    });
+    const from = game.shotId;
+    for (let i = 0; i < 120 * 8 && game.shotId < from + 2; i++) game.step();
+    expect(game.shotId).toBeGreaterThan(from); // and play goes on
+  });
 });

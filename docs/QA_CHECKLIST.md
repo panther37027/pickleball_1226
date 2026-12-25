@@ -92,7 +92,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `SCR-08` Game to 11 must be won by 2 (10–10 → continues; 12–10 → over)
 - `SCR-09` Game-length options 15 and 21 respected
 - `SCR-10` Rally scoring: every rally scores; either team can win game point
-- `SCR-11` Team end-switching between games (best-of-3) correct
+- `SCR-11` Ends switch when a team first gets halfway (6 of 11, 8 of 15, 11 of 21) and between games, but not when that point ends the match
 - `SCR-12` "The next point ends the match": ahead wins, level goes to the scorer, a side-out carries on
 
 ### 2.6 Player and input — `tests/unit/input.test.ts`, `tests/unit/game.test.ts`
@@ -123,6 +123,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `RND-03` Broadcast camera sits off the sideline looking at the middle of the court
 - `RND-05` The title view circles the court once, looking at it, inside the gym's walls and clear of the palms
 - `RND-04` Every camera mode gives a finite pose
+- `RND-06` Changing ends: the camera goes smoothly round the court from one end to the other
 
 ### 2.7c Game loop — `tests/unit/game.test.ts`, `tests/unit/input.test.ts`
 
@@ -138,6 +139,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `GAME-10` Movement assist steers an idle human toward the ball; off = no movement
 - `GAME-11` The server holds the ball in front, above the paddle, until a shot button drops it; it falls straight down and is struck below the waist, a quarter of a second later, by the first button pressed
 - `GAME-12` Before the serve the server (within their half) and the receiver move left and right; nobody else moves
+- `GAME-13` Changing ends: after the point everyone walks round the net posts to the other end, never through the net or in a jump, then serves
 - `INP-06` Screen "up" moves toward the net from either end; broadcast view maps sideways
 - `INP-07` Key names read naturally (V, ↑, Num 2, ;)
 - `INP-08` Switch controllers are recognised from their ids (Pro Controller, Joy-Con pair, single Joy-Con L/R; Chrome and Firefox id styles)
@@ -174,6 +176,8 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `CHR-06` Body variety: heights within ±7% and builds within ±12% at variety 1, twice that at 2, everyone the same at 0
 - `CHR-09` The chest stays toward the net while the server or receiver steps side to side (real models; it used to spin right round) (`tests/unit/model.test.ts`)
 - `CHR-10` Computer players are fair to tan, each different; people can pick any of six skin tones
+- `CHR-11` No point on a face is missing its shading direction (they drew black) (`tests/unit/model.test.ts`)
+- `AGE-01` Children and older people are the right size, stand on the ground, and children have bigger heads and narrower shoulders (`tests/unit/model.test.ts`)
 - `CHR-08` Serving: the free hand holds the ball, then lets go; every pose is finite
 - `CHR-07` Each person in a match gets their own ring colour, unlike any team shirt
 - `PRF-01` Frame-rate overlay: fps, frame time, worst frame and own work per window; a pause is not counted as a slow frame (`tests/unit/perf.test.ts`)
@@ -192,6 +196,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `VEN-15` Wailupe has a flowing stream between the court and the road, and four plantation houses
 - `VEN-16` The janitor, parakeets and helicopter come by every five to ten minutes and are hidden in between
 - `VEN-17` The janitor keeps off the court; the helicopter comes in low but clears people, trees and roofs
+- `VEN-18` At Wailupe neighbours in Hawaiian shirts sit cross-legged on the grass, off the court (`tests/unit/model.test.ts`)
 - `STA-01` Match stats agree with what happened on court (`tests/unit/finale.test.ts`)
 - `STA-02` Shots are counted by kind and team; the longest rally starts again each point
 - `END-01` Winners dance and losers cry, each on their own side of the net and apart from each other
@@ -214,11 +219,13 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `SET-09` Frame rate, body variety and the controls screen settings: saved values kept, broken ones fall back
 - `SET-11` Every location takes singles and doubles (`tests/unit/location.test.ts`)
 - `SET-12` Keys are fixed: ones saved by older versions are ignored
-- `NAM-01` Random names suit the gender, never repeat in a match, and differ between visits (`tests/unit/names.test.ts`)
-- `NAM-02` Choosing a gender changes a random name to match, and leaves a typed one alone
+- `NAM-01` Random players are adults with names to suit, never repeated in a match, and different each visit (`tests/unit/names.test.ts`)
+- `NAM-02` Choosing man, woman, boy, girl, older man or older woman changes a random name to match, and leaves a typed one alone
 - `NAM-03` Names and genders are tidied and saved; broken ones fall back to random
 - `NAM-04` Bob is the suggestion for one computer player at the gym, and can be changed
 - `NAM-05` People take player 1's or 2's look from Options; computer players have their own
+- `NAM-06` At Jones Farm the four are always Brian, Dan, Prathamesh and Joe, in any order; typing one of their names swaps places
+- `NAM-07` At Wailupe a random four of the sixteen regulars turn up, each the right age
 - `LOC-01` A link opens the game at its location: `/gym`, `?location=gym` or `#gym` (`tests/unit/location.test.ts`)
 - `LOC-02` Without a link the location is random, each as likely as the others
 - `LOC-03` Stepping through the locations goes round them all, either way
@@ -257,6 +264,8 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `E2E-30` The janitor, the parakeets and the helicopter come by, without errors
 - `E2E-31` A player's gender can be chosen: the name and figure follow, and it is remembered
 - `E2E-32` The next point can end the match, from the pause menu, with a person playing; the ending's camera moves even with Reduce motion
+- `E2E-33` Halfway through a game everyone changes ends, with a window that says so
+- `E2E-34` Each location suggests its own people
 
 ---
 

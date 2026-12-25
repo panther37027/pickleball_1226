@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COURT, HALF_LENGTH } from '../../src/sim/court';
-import { Match, type MatchConfig, type RuleEvent, type TeamId } from '../../src/sim/rules';
+import { Match, halfway, type MatchConfig, type RuleEvent, type TeamId } from '../../src/sim/rules';
 import { vec } from '../../src/sim/vec';
 
 const K = COURT.kitchenDepth;
@@ -313,24 +313,37 @@ describe('scoring', () => {
     expect(end.some((e) => e.type === 'gameOver' && e.winner === 1)).toBe(true);
   });
 
-  it('SCR-11 best of 3: ends switch between games and at 6 in the deciding game', () => {
+  it('SCR-11 ends switch when a team first gets halfway (6 of 11, 8 of 15, 11 of 21), and between games', () => {
+    for (const [pointsToWin, half] of [
+      [11, 6],
+      [15, 8],
+      [21, 11],
+    ] as const) {
+      expect(halfway(pointsToWin)).toBe(half);
+      const m = singles({ pointsToWin, scoring: 'rally' });
+      const start = m.state.teamSide;
+      const at: number[] = [];
+      for (let i = 0; !m.state.over; i++) {
+        // Team 1 trails and gets to halfway later: that doesn't switch again.
+        const e = m.awardRally(i % 5 < 3 ? 0 : 1);
+        if (e.some((x) => x.type === 'switchEnds')) at.push(Math.max(...m.state.score));
+      }
+      expect(at).toEqual([half]);
+      expect(m.state.teamSide).toEqual([start[1], start[0]]);
+    }
     const m = singles({ bestOf: 3 });
     const sides0 = m.state.teamSide;
     for (let i = 0; i < 11; i++) m.awardRally(0); // game 1 to team 0
     expect(m.state.game).toBe(2);
-    expect(m.state.teamSide).toEqual([sides0[1], sides0[0]]);
+    expect(m.state.teamSide).toEqual(sides0); // once at 6, once more for the new game
     expect(m.state.servingTeam).toBe(1); // other team serves first in game 2
-    for (let i = 0; i < 11; i++) m.awardRally(1); // game 2 to team 1
-    expect(m.state.game).toBe(3);
-    const before = m.state.teamSide;
-    // Game 3: team 0 serves first and reaches 6 → switch ends.
-    let switched = false;
-    for (let i = 0; i < 6; i++) switched ||= m.awardRally(0).some((e) => e.type === 'switchEnds');
-    expect(switched).toBe(true);
-    expect(m.state.teamSide).toEqual([before[1], before[0]]);
-    for (let i = 0; i < 5; i++) m.awardRally(0);
-    expect(m.state.over).toBe(true);
-    expect(m.state.games).toEqual([2, 1]);
+    // Not when that point ends the match.
+    const last = singles();
+    for (let i = 0; i < 5; i++) last.awardRally(0);
+    last.finalPoint = true;
+    const events = last.awardRally(0);
+    expect(last.state.over).toBe(true);
+    expect(events.some((e) => e.type === 'switchEnds')).toBe(false);
   });
 
   it('SCR-12 "the next point ends the match": ahead wins, level goes to the scorer, a side-out carries on', () => {

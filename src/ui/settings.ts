@@ -3,8 +3,7 @@
  * throw (private mode, sandboxed previews), so everything falls back to defaults.
  */
 import { type Binding, P2_LAPTOP_KEYS, P2_NUMPAD_KEYS } from '../input/bindings';
-import { cleanName } from './names';
-import type { BodyId } from '../render/assets';
+import { type Kind, cleanName, isKind } from './names';
 import { SKINS } from '../render/skin';
 import type { CameraMode } from '../render/cameraMath';
 
@@ -34,8 +33,8 @@ export interface Settings {
   looks: [LookChoice, LookChoice];
   /** Typed player names by position ('' = a random one). */
   names: string[];
-  /** Chosen genders by position ('' = a random one). */
-  genders: (BodyId | '')[];
+  /** Man, woman, boy, girl… chosen by position ('' = the location's suggestion). */
+  genders: (Kind | '')[];
   /** Frame rate and frame time in a corner of the screen. */
   showPerf: boolean;
   /** How much players' heights and builds differ: 0 = all the same, 1 = normal, 2 = a lot. */
@@ -121,7 +120,7 @@ export function parseSettings(raw: string | null): Settings {
       }),
       genders: d.genders.map((_, i) => {
         const g: unknown = Array.isArray(s.genders) ? s.genders[i] : '';
-        return g === 'male' || g === 'female' ? g : '';
+        return isKind(g) ? g : '';
       }),
       showPerf: typeof s.showPerf === 'boolean' ? s.showPerf : d.showPerf,
       bodyVariety:

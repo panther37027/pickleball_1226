@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Vec3 } from '../sim/vec';
+import { type BuildId, type Build, BUILDS, addGlasses, legDrop, reshape } from './age';
 import type { BodyId, GameAssets } from './assets';
 import { type FinalePose, type PlayerView, type ServePose, holdWeight } from './character';
 import { buildPaddle } from './paddle';
@@ -20,14 +21,21 @@ import { PAINTED_SKIN } from './skin';
 
 export interface ModelLook {
   body: BodyId;
+  /** A child or an older person, made from the adult body (see age.ts). */
+  build?: BuildId;
+  glasses?: boolean;
   /** Skin colour: see SKINS. */
   skin: number;
   /** A hairstyle name from the hair file, or null for none. */
   hair: string | null;
   hairColor: number;
+  /** A beard, in the hair's colour. */
+  beard?: boolean;
   shirt: number;
   shorts: number;
   shoes: number;
+  /** A Hawaiian shirt: the shirt colour, printed all over with flowers. */
+  aloha?: boolean;
   /** Long trousers in the shorts' colour. */
   trousers?: boolean;
 }
@@ -108,8 +116,53 @@ export function clothingColors(mesh: THREE.SkinnedMesh, look: ModelLook): Float3
     else if (/^foot_|^ball_/.test(name)) cloth = 'shoe';
     if (cloth !== 'skin') {
       const c = colors[cloth];
-      out.set([c.r, c.g, c.b, 1], v * 4);
+      // On a figure in a Hawaiian shirt, slightly less than full cover marks what isn't shirt.
+      out.set([c.r, c.g, c.b, look.aloha && cloth !== 'shirt' ? 0.96 : 1], v * 4);
     }
+  }
+  return out;
+}
+
+/** Flowers and leaves over the shirt, laid out in metres by shirtPrint. */
+const ALOHA_PRINT = `
+  if ( vColor.a > 0.985 ) {
+    vec2 grid = vUv * 9.0;
+    vec3 ground = cloth;
+    for ( int i = -1; i <= 1; i ++ ) for ( int j = -1; j <= 1; j ++ ) {
+      vec2 cell = floor( grid ) + vec2( float( i ), float( j ) );
+      float h = fract( sin( dot( cell, vec2( 127.1, 311.7 ) ) ) * 43758.5453 );
+      float h2 = fract( h * 57.31 );
+      vec2 d = grid - cell - vec2( 0.25 + 0.5 * h, 0.25 + 0.5 * h2 );
+      float r = length( d );
+      float a = atan( d.y, d.x ) + h * 6.2832;
+      // Leaves behind, then five petals, then the middle.
+      float leaf = 1.0 - smoothstep( 0.5, 0.58, r / ( 0.35 + 0.65 * pow( abs( cos( a ) ), 6.0 ) ) );
+      cloth = mix( cloth, mix( ground * 0.45, vec3( 0.05, 0.22, 0.09 ), 0.5 ), leaf * 0.85 );
+      float petal = 1.0 - smoothstep( 0.0, 0.05, r - 0.36 * ( 0.55 + 0.45 * abs( cos( a * 2.5 ) ) ) );
+      vec3 bloom = h2 < 0.45 ? vec3( 0.95, 0.9, 0.8 ) : h2 < 0.72 ? vec3( 0.95, 0.62, 0.05 ) : vec3( 0.9, 0.2, 0.3 );
+      cloth = mix( cloth, bloom, petal );
+      cloth = mix( cloth, vec3( 0.95, 0.55, 0.02 ), 1.0 - smoothstep( 0.06, 0.09, r ) );
+    }
+  }`;
+
+/** Where each point of the body falls on a flat piece of shirt cloth, metres: round it, and up. */
+function shirtPrint(mesh: THREE.SkinnedMesh): Float32Array {
+  const pos = mesh.geometry.attributes.position!;
+  mesh.skeleton.bones[0]!.updateWorldMatrix(true, false);
+  const unpack = new THREE.Matrix4()
+    .copy(mesh.skeleton.bones[0]!.matrixWorld)
+    .multiply(mesh.skeleton.boneInverses[0]!)
+    .multiply(mesh.bindMatrix);
+  const out = new Float32Array(pos.count * 2);
+  const p = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    p.fromBufferAttribute(pos, i).applyMatrix4(unpack);
+    // Sleeves lie flat along the arm; the rest wraps round.
+    const sleeve = Math.abs(p.x) > 0.2;
+    out.set(
+      sleeve ? [p.x * 1.2, p.y * 0.7 + p.z] : [(Math.atan2(p.x, p.z) || 0) * 0.17, p.y],
+      i * 2,
+    );
   }
   return out;
 }
@@ -118,8 +171,18 @@ export function clothingColors(mesh: THREE.SkinnedMesh, look: ModelLook): Float3
  * The painted skin moved to another skin colour, keeping (and softening) its shading, mixed with
  * the clothing colours from the vertex colours.
  */
-export function bodyMaterial(map: THREE.Texture | null, skin: number): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.72 });
+export function bodyMaterial(
+  map: THREE.Texture | null,
+  skin: number,
+  aloha = false,
+): THREE.MeshStandardMaterial {
+  // The print has the texture coordinates, so a figure wearing it has plain skin.
+  const m = new THREE.MeshStandardMaterial({
+    map: aloha ? null : map,
+    vertexColors: true,
+    roughness: 0.72,
+  });
+  if (aloha) m.defines = { ...m.defines, USE_UV: '' };
   m.name = BODY_MATERIAL;
   const uniforms = {
     skinColor: { value: new THREE.Color(skin) },
@@ -141,11 +204,13 @@ export function bodyMaterial(map: THREE.Texture | null, skin: number): THREE.Mes
           diffuseColor.rgb = skinColor;
         #endif
         #if defined( USE_COLOR_ALPHA )
-          diffuseColor.rgb = mix( diffuseColor.rgb, vColor.rgb, vColor.a );
+          vec3 cloth = vColor.rgb;
+          ${aloha ? ALOHA_PRINT : ''}
+          diffuseColor.rgb = mix( diffuseColor.rgb, cloth, vColor.a );
         #endif`,
       );
   };
-  m.customProgramCacheKey = () => 'pickleball-cloth';
+  m.customProgramCacheKey = () => `pickleball-cloth${aloha ? '-aloha' : ''}`;
   return m;
 }
 
@@ -162,6 +227,8 @@ export interface Figure {
   meshes: THREE.SkinnedMesh[];
   /** Materials and geometries this figure owns (not shared with others). */
   owned: { dispose(): void }[];
+  /** How a child or older person differs from the adult model. */
+  build: Build | null;
 }
 
 /** A posable copy of a body with clothes, skin tone and hair. */
@@ -187,13 +254,14 @@ export function buildFigure(assets: GameAssets, look: ModelLook, lod = false): F
     for (const [k, a] of Object.entries(m.geometry.attributes)) g.setAttribute(k, a);
     g.setIndex(m.geometry.index);
     g.setAttribute('color', new THREE.BufferAttribute(clothingColors(m, look), 4));
+    if (look.aloha) g.setAttribute('uv', new THREE.BufferAttribute(shirtPrint(m), 2));
     m.geometry = g;
-    const mat = bodyMaterial(assets.skins.get(look.body) ?? null, look.skin);
+    const mat = bodyMaterial(assets.skins.get(look.body) ?? null, look.skin, look.aloha);
     m.material = mat;
     owned.push(g, mat);
   }
-  if (look.hair) {
-    const hairSrc = assets.hair.get(look.hair);
+  for (const name of [look.hair, look.beard ? 'Hair_Beard' : null]) {
+    const hairSrc = name ? assets.hair.get(name) : undefined;
     if (hairSrc) {
       const found: THREE.SkinnedMesh[] = [];
       cloneSkinned(hairSrc).traverse((o) => {
@@ -219,7 +287,31 @@ export function buildFigure(assets: GameAssets, look: ModelLook, lod = false): F
       }
     }
   }
-  return { model, bones, meshes, owned };
+  const fig: Figure = {
+    model,
+    bones,
+    meshes,
+    owned,
+    build: look.build ? BUILDS[look.build] : null,
+  };
+  // Eyebrows follow the hair (the file's own are plain white, for tinting).
+  for (const m of meshes) {
+    if (!/brow/i.test(m.name)) continue;
+    const mat = (m.material as THREE.MeshStandardMaterial).clone();
+    mat.color.set(look.hairColor);
+    // Children's are fainter: closer to their skin.
+    if (fig.build?.young) mat.color.lerp(new THREE.Color(look.skin), 0.45);
+    else mat.color.multiplyScalar(0.8);
+    m.material = mat;
+    owned.push(mat);
+  }
+  if (fig.build) {
+    reshape(fig, fig.build);
+    if (look.glasses && !lod) addGlasses(fig, fig.build);
+    model.scale.multiplyScalar(fig.build.scale);
+    model.position.y -= legDrop(fig.build) * fig.build.scale;
+  }
+  return fig;
 }
 
 // ------------------------------------------------------------------ bone helpers
@@ -443,9 +535,10 @@ export class ModelCharacter implements PlayerView {
     if (!head) return;
     this.root.updateMatrixWorld(true);
     const h = head.getWorldPosition(new THREE.Vector3());
+    const k = this.fig.build ? this.fig.build.scale * this.fig.build.head : 1;
     // The figure faces -z here.
     const at = (x: number, y: number, z: number) =>
-      head.worldToLocal(new THREE.Vector3(h.x + x, h.y + y, h.z - z));
+      head.worldToLocal(new THREE.Vector3(h.x + x * k, h.y + y * k, h.z - z * k));
     this.face = {
       eyes: at(0, 0.1, 0.12),
       cheeks: { l: at(-0.06, 0, 0.17), r: at(0.06, 0, 0.17) },
@@ -678,6 +771,16 @@ export class ModelCharacter implements PlayerView {
     const steady = moving * (this.serve ? 0.85 : speed > 0.1 ? 0.6 * Math.abs(side / speed) : 0);
     if (steady > 0) turnBone(this.bone('spine_03'), UP, -this.chestYaw() * steady);
 
+    // --- An older player's stoop, with the head still up ---
+    const stoop = this.fig.build?.stoop ?? 0;
+    if (stoop) {
+      const across = this.dirWorld([1, 0, 0]);
+      turnBone(this.bone('spine_01'), across, -0.3 * stoop);
+      turnBone(this.bone('spine_02'), across, -0.3 * stoop);
+      turnBone(this.bone('spine_03'), across, -0.35 * stoop);
+      turnBone(this.bone('Head'), across, 0.75 * stoop);
+    }
+
     // --- Losing a point: a slump, a shake of the head, or a look up at the sky ---
     if (!end && !this.celebrateWin && c >= 0 && c <= 1) {
       const k = Math.sin(c * Math.PI);
@@ -857,6 +960,23 @@ export const TYPING: PoseTweak = (aim, step) => {
   }
 };
 
+/** Sitting on the ground with legs crossed, hands on the knees. */
+export const CROSS_LEGGED: PoseTweak = (aim, step) => {
+  for (const [s, side] of [
+    ['l', 1],
+    ['r', -1],
+  ] as const) {
+    aim(`thigh_${s}`, `calf_${s}`, [side * 0.78, 0.12, 0.62]);
+    // One shin goes in front of the other.
+    aim(`calf_${s}`, `foot_${s}`, [side * -0.93, -0.13, s === 'l' ? 0.16 : -0.24]);
+    aim(`foot_${s}`, `ball_${s}`, [side * -0.75, -0.2, 0.6]);
+    const lift = step === (s === 'l' ? 1 : 0) ? 0.1 : 0;
+    aim(`upperarm_${s}`, `lowerarm_${s}`, [side * 0.42, -0.86, 0.3]);
+    aim(`lowerarm_${s}`, `hand_${s}`, [side * 0.2, -0.42 + lift, 0.88]);
+    aim(`hand_${s}`, `middle_01_${s}`, [side * 0.05, -0.5 + lift, 0.85]);
+  }
+};
+
 /**
  * A still figure for the crowd: the light body in one frame of a clip, baked into plain meshes
  * (no skeleton to update each frame). `place` positions it in the world. Three more poses are
@@ -961,8 +1081,8 @@ export function bakeFigure(
     g.computeVertexNormals();
     const own = m.material as THREE.MeshStandardMaterial;
     const mat = isBody(m)
-      ? crowdMaterial(`body:${look.body}_${look.skin}`, () =>
-          bodyMaterial(assets.skins.get(look.body) ?? null, look.skin),
+      ? crowdMaterial(`body:${look.body}_${look.skin}${look.aloha ? '_aloha' : ''}`, () =>
+          bodyMaterial(assets.skins.get(look.body) ?? null, look.skin, look.aloha),
         )
       : crowdMaterial(`${own.name}:${own.color.getHexString()}`, () => own.clone());
     const mesh = new THREE.Mesh(g, mat);

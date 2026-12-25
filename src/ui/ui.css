@@ -99,6 +99,36 @@ body:has(#menus:is([data-screen='title'], [data-screen='results']):not([hidden])
 .facts strong {
   color: #f4f6fb;
 }
+/* Halfway through a game, and between games: everyone changes ends */
+#switching {
+  position: fixed;
+  left: 50%;
+  top: 9%;
+  z-index: 10;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 4px;
+  min-width: min(80vw, 360px);
+  padding: 18px 28px;
+  border: 2px solid #f28c28;
+  border-radius: 18px;
+  background: #141c2bee;
+  box-shadow: 0 20px 60px #0009;
+  color: #c9d1e0;
+  font:
+    17px/1.4 system-ui,
+    sans-serif;
+  text-align: center;
+  pointer-events: none;
+}
+#switching strong {
+  color: #f4f6fb;
+  font-size: 28px;
+}
+#switching[hidden],
+body.menu-open #switching {
+  display: none;
+}
 /* Before the first point: who's who */
 #names[hidden],
 #names span[hidden] {

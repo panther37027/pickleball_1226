@@ -131,5 +131,75 @@ async function doLoad(base: string): Promise<GameAssets | null> {
     );
   }
   await Promise.all(jobs);
+  const people = [out.bodies?.male, out.bodies?.female].flatMap((b) => (b ? [b.full, b.lod] : []));
+  for (const root of [...people.map((g) => g.scene), ...out.hair.values()])
+    root.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) repairNormals((o as THREE.Mesh).geometry);
+    });
+  return out;
+}
+
+/**
+ * Some points in the character files have no shading direction (a zero normal), which draws them
+ * black: under the nose, on the eyebrows, over the eyes. Work those out from the triangles.
+ */
+export function repairNormals(g: THREE.BufferGeometry): void {
+  const pos = g.attributes.position;
+  const old = g.attributes.normal;
+  if (!pos || !old) return;
+  const empty = (i: number) => Math.hypot(old.getX(i), old.getY(i), old.getZ(i)) < 0.5;
+  const bad: number[] = [];
+  for (let i = 0; i < pos.count; i++) if (empty(i)) bad.push(i);
+  if (!bad.length) return;
+  const fresh = smoothNormals(pos, g.index);
+  const out = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) out.set([old.getX(i), old.getY(i), old.getZ(i)], i * 3);
+  for (const i of bad) out.set(fresh.subarray(i * 3, i * 3 + 3), i * 3);
+  g.setAttribute('normal', new THREE.BufferAttribute(out, 3));
+}
+
+type Points = THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
+
+/** The first copy of each point: texture seams split points into several. */
+export function firstCopies(pos: Points): Int32Array {
+  const first = new Int32Array(pos.count);
+  const seen = new Map<string, number>();
+  for (let i = 0; i < pos.count; i++) {
+    const key = `${pos.getX(i)},${pos.getY(i)},${pos.getZ(i)}`;
+    first[i] = seen.get(key) ?? i;
+    if (first[i] === i) seen.set(key, i);
+  }
+  return first;
+}
+
+/** Normals worked out from the triangles, the same for every copy of a point. */
+export function smoothNormals(
+  pos: Points,
+  index: THREE.BufferAttribute | null,
+  first = firstCopies(pos),
+): Float32Array {
+  const sum = new Float64Array(pos.count * 3);
+  const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const count = index ? index.count : pos.count;
+  for (let t = 0; t < count; t += 3) {
+    const tri = [0, 1, 2].map((k) => (index ? index.getX(t + k) : t + k));
+    a.fromBufferAttribute(pos, tri[0]!);
+    b.fromBufferAttribute(pos, tri[1]!).sub(a);
+    c.fromBufferAttribute(pos, tri[2]!).sub(a);
+    b.cross(c);
+    for (const i of tri) {
+      const j = first[i]! * 3;
+      sum[j]! += b.x;
+      sum[j + 1]! += b.y;
+      sum[j + 2]! += b.z;
+    }
+  }
+  const out = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const j = first[i]! * 3;
+    const l = Math.hypot(sum[j]!, sum[j + 1]!, sum[j + 2]!);
+    if (l > 0) out.set([sum[j]! / l, sum[j + 1]! / l, sum[j + 2]! / l], i * 3);
+    else out[i * 3 + 1] = 1;
+  }
   return out;
 }

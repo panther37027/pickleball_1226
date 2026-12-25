@@ -2,14 +2,17 @@ import { describe, expect, it } from 'vitest';
 import {
   BOB,
   type Chosen,
+  JONES_FARM_PEOPLE,
+  KINDS,
+  NAME_LISTS,
   NAME_MAX,
   NAME_SLOTS,
   RANDOM_NAMES,
+  WAILUPE_PEOPLE,
   bobAt,
   cleanName,
-  genderAt,
   lookIndex,
-  nameAt,
+  personAt,
   suggest,
 } from '../../src/ui/names';
 import { parseSettings } from '../../src/ui/settings';
@@ -19,25 +22,28 @@ const cpu = 'cpu-medium';
 const nothing: Chosen = { names: ['', '', '', ''], genders: ['', '', '', ''] };
 const setup = (over: Partial<SetupChoices>): SetupChoices => ({
   ...DEFAULT_SETUP,
-  venue: 'wailupe',
+  venue: 'tropical',
   ...over,
 });
 let r = 0.13;
 const random = () => (r = (r * 9.7 + 0.31) % 1);
 
 describe('names and genders', () => {
-  it('NAM-01 random names suit the gender, never repeat in a match, and differ between visits', () => {
-    const both = RANDOM_NAMES.female.filter((n) => RANDOM_NAMES.male.includes(n));
-    expect(both).toEqual([]);
+  it('NAM-01 random players are adults with names to suit, never repeated in a match, different each visit', () => {
+    const all = Object.values(RANDOM_NAMES).flat();
+    expect(new Set(all).size).toBe(all.length);
     const visits = new Set<string>();
     const seen = { male: 0, female: 0 };
     for (let i = 0; i < 100; i++) {
       const s = suggest(random);
-      expect(new Set([...s.names.female, ...s.names.male]).size).toBe(NAME_SLOTS * 2);
-      for (let p = 0; p < NAME_SLOTS; p++) {
-        const gender = genderAt(setup({}), nothing, s, p);
-        seen[gender]++;
-        expect(RANDOM_NAMES[gender]).toContain(nameAt(setup({}), nothing, s, p));
+      for (const venue of ['tropical', 'gym'] as const) {
+        const people = [0, 1, 2, 3].map((p) => personAt(setup({ venue }), nothing, s, p));
+        expect(new Set(people.map((p) => p.name)).size).toBe(NAME_SLOTS);
+        for (const { name, kind } of people) {
+          expect(['male', 'female']).toContain(kind); // children and older people by choice
+          if (venue === 'tropical') seen[kind as 'male' | 'female']++;
+          if (name !== BOB) expect(RANDOM_NAMES[NAME_LISTS[kind]]).toContain(name);
+        }
       }
       visits.add(JSON.stringify(s));
     }
@@ -46,14 +52,71 @@ describe('names and genders', () => {
     expect(suggest(() => 1).names.male.every(Boolean)).toBe(true); // the very end of the range
   });
 
-  it('NAM-02 choosing a gender changes a random name to match, and leaves a typed one alone', () => {
+  it('NAM-02 choosing man, woman, boy, girl, older man or older woman changes a random name to match, not a typed one', () => {
+    expect(KINDS.map((k) => k.label)).toEqual([
+      'Man',
+      'Woman',
+      'Boy',
+      'Girl',
+      'Older man',
+      'Older woman',
+    ]);
     const s = suggest(random);
-    for (const gender of ['male', 'female'] as const) {
-      const chosen: Chosen = { names: ['', 'Sky', '', ''], genders: [gender, gender, '', ''] };
-      expect(genderAt(setup({}), chosen, s, 0)).toBe(gender);
-      expect(nameAt(setup({}), chosen, s, 0)).toBe(s.names[gender][0]);
-      expect(nameAt(setup({}), chosen, s, 1)).toBe('Sky');
+    for (const { value } of KINDS) {
+      const chosen: Chosen = { names: ['', 'Sky', '', ''], genders: [value, value, '', ''] };
+      const first = personAt(setup({}), chosen, s, 0);
+      expect(first.kind).toBe(value);
+      expect(RANDOM_NAMES[NAME_LISTS[value]]).toContain(first.name);
+      expect(personAt(setup({}), chosen, s, 1)).toEqual({ name: 'Sky', kind: value });
     }
+  });
+
+  it('NAM-06 at Jones Farm the four are always Brian, Dan, Prathamesh and Joe, all men, in any order', () => {
+    const orders = new Set<string>();
+    for (let i = 0; i < 60; i++) {
+      const s = suggest(random);
+      const c = setup({ venue: 'jones-farm', format: 'doubles' });
+      const people = [0, 1, 2, 3].map((p) => personAt(c, nothing, s, p));
+      expect(people.map((p) => p.name).sort()).toEqual(['Brian', 'Dan', 'Joe', 'Prathamesh']);
+      expect(people.every((p) => p.kind === 'male')).toBe(true);
+      orders.add(people.map((p) => p.name).join());
+      // Someone who types one of their names swaps places, so nobody appears twice.
+      const typed = { ...nothing, names: ['dan', '', '', ''] };
+      const names = [0, 1, 2, 3].map((p) => personAt(c, typed, s, p).name.toLowerCase());
+      expect(names.sort()).toEqual(['brian', 'dan', 'joe', 'prathamesh']);
+    }
+    expect(orders.size).toBeGreaterThan(10);
+    expect(JONES_FARM_PEOPLE).toHaveLength(4);
+  });
+
+  it('NAM-07 at Wailupe a random four of the regulars turn up, each the right age', () => {
+    expect(WAILUPE_PEOPLE).toHaveLength(16);
+    const kinds = Object.fromEntries(WAILUPE_PEOPLE.map((p) => [p.name, p.kind]));
+    expect(kinds).toMatchObject({
+      Bronson: 'male',
+      'Uncle Carl': 'older-man',
+      'Auntie Dorraine': 'older-woman',
+      Kalena: 'female',
+      Judith: 'girl',
+      Zach: 'older-man',
+    });
+    const met = new Set<string>();
+    const c = setup({ venue: 'wailupe' });
+    for (let i = 0; i < 200; i++) {
+      const s = suggest(random);
+      const people = [0, 1, 2, 3].map((p) => personAt(c, nothing, s, p));
+      expect(new Set(people.map((p) => p.name)).size).toBe(4);
+      for (const p of people) {
+        expect(p.kind).toBe(kinds[p.name]);
+        met.add(p.name);
+      }
+      // Someone playing under their own name starts as an adult.
+      const me = personAt(c, { ...nothing, names: ['Pat', '', '', ''] }, s, 0);
+      expect(['male', 'female']).toContain(me.kind);
+    }
+    expect(met.size).toBe(16);
+    for (const p of [...WAILUPE_PEOPLE, ...JONES_FARM_PEOPLE])
+      expect(cleanName(p.name)).toBe(p.name); // they all fit
   });
 
   it('NAM-03 names and genders are tidied and saved; broken ones fall back to random', () => {
@@ -64,7 +127,7 @@ describe('names and genders', () => {
     expect(names(['Dan', '', ' Mo ', 7])).toEqual(['Dan', '', 'Mo', '']);
     expect(names('Dan')).toEqual(['', '', '', '']);
     const genders = (v: unknown) => parseSettings(JSON.stringify({ genders: v })).genders;
-    expect(genders(['female', 'robot', 3, 'male'])).toEqual(['female', '', '', 'male']);
+    expect(genders(['older-man', 'robot', 3, 'male'])).toEqual(['older-man', '', '', 'male']);
     expect(genders(null)).toEqual(['', '', '', '']);
   });
 
@@ -83,13 +146,13 @@ describe('names and genders', () => {
     const s = suggest(random);
     const gym = setup({ venue: 'gym', format: 'singles' });
     const who = (over: Partial<Chosen>) => {
-      const c = { ...nothing, ...over };
-      return [nameAt(gym, c, s, 1), genderAt(gym, c, s, 1)];
+      const p = personAt(gym, { ...nothing, ...over }, s, 1);
+      return [p.name, p.kind];
     };
     expect(who({})).toEqual([BOB, 'male']);
     expect(who({ names: ['', 'Al', '', ''] })).toEqual(['Al', 'male']);
     expect(who({ genders: ['', 'female', '', ''] })).toEqual([s.names.female[1], 'female']);
-    expect([...RANDOM_NAMES.male, ...RANDOM_NAMES.female]).not.toContain(BOB); // just the one
+    expect([...Object.values(RANDOM_NAMES).flat()]).not.toContain(BOB); // just the one
   });
 
   it('NAM-05 people take player 1 or 2’s look from Options; computer players have their own', () => {
