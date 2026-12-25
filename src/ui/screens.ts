@@ -69,7 +69,7 @@ export interface MenuCallbacks {
   setName(position: number, name: string): void;
   setGender(position: number, kind: Kind): void;
   /** Another location was picked for the next match. */
-  venueChosen(venue: SetupChoices['venue']): void;
+  venueChosen(): void;
   /** Connected controllers, for the setup screen. */
   pads?(): PadInfo[];
 }
@@ -504,8 +504,8 @@ export class Menus {
         ),
         this.select('Venue', c.venue, VENUE_CHOICES, (v) => {
           c.venue = v;
-          this.cb.venueChosen(v);
-          rerender(); // each location has its own people
+          this.cb.venueChosen();
+          rerender(); // new people
         }),
       ),
       problems.length ? h('p', { class: 'warn', role: 'alert' }, problems.join('. ')) : null,
@@ -873,6 +873,7 @@ export class Menus {
       { class: 'panel wide help' },
       h('h2', {}, 'Credits'),
       h('p', { class: 'made-by' }, 'Pickleball 1226, made by ', h('strong', {}, MADE_BY)),
+      h('p', { class: 'hint' }, `Version ${__APP_VERSION__}`),
       h('h3', {}, 'With thanks to'),
       h(
         'ul',

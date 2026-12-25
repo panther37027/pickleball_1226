@@ -124,8 +124,8 @@ export function lookIndex(c: SetupChoices, position: number): 0 | 1 | null {
 }
 
 /**
- * Bob, a man, is the suggestion for one computer player at the gym (an opponent if there is one).
- * Only a default: his name and gender can be changed like anyone's. Null where he isn't.
+ * Bob, an older man, is the suggestion for one computer player at the gym (an opponent if there is
+ * one). Only a default: his name and kind can be changed like anyone's. Null where he isn't.
  */
 export const BOB = 'Bob';
 export function bobAt(c: SetupChoices): number | null {
@@ -153,10 +153,6 @@ export interface Chosen {
   genders: readonly (Kind | '')[];
 }
 
-/** Locations with their own people: names and kinds chosen elsewhere don't carry over to them. */
-export const hasOwnPeople = (venue: SetupChoices['venue']): boolean =>
-  venue === 'jones-farm' || venue === 'wailupe';
-
 /** Who a location suggests for a position. */
 function suggested(c: SetupChoices, chosen: Chosen, s: Suggestions, i: number): Person {
   const cast = c.venue === 'jones-farm' ? s.jonesFarm : c.venue === 'wailupe' ? s.wailupe : null;
@@ -165,7 +161,7 @@ function suggested(c: SetupChoices, chosen: Chosen, s: Suggestions, i: number): 
     const typed = chosen.names.findIndex((n) => n.toLowerCase() === cast[i]!.name.toLowerCase());
     return cast[typed >= 0 && typed !== i && typed < positions(c).length ? typed : i]!;
   }
-  if (bobAt(c) === i) return { name: BOB, kind: 'male' };
+  if (bobAt(c) === i) return { name: BOB, kind: 'older-man' };
   return { name: s.names[s.kinds[i]!][i]!, kind: s.kinds[i]! };
 }
 
@@ -176,13 +172,6 @@ export function personAt(c: SetupChoices, chosen: Chosen, s: Suggestions, i: num
   // Someone changed into another kind of person gets a name to match.
   const name = kind === who.kind ? who.name : s.names[NAME_LISTS[kind]][i]!;
   return { name: chosen.names[i] || name, kind };
-}
-
-/** A new random line-up for the locations with their own people; everyone else stays as they were. */
-export function reshufflePeople(s: Suggestions, random: () => number): void {
-  const { jonesFarm, wailupe } = suggest(random);
-  s.jonesFarm = jonesFarm;
-  s.wailupe = wailupe;
 }
 
 /** Random adults with names set aside for each position, none repeated, and each location's people. */
