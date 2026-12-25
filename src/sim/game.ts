@@ -108,6 +108,9 @@ const RECEIVER_SLIDE = 3.2;
 /** How far the receiver may stand past the centre line, and outside the sideline. */
 const RECEIVER_PAST_CENTRE = 0.6;
 const RECEIVER_PAST_SIDELINE = 1;
+/** Changing ends: walking pace, m/s, and how far outside the net posts they pass. */
+const SWITCH_SPEED = 2.2;
+const SWITCH_WIDE = 1.2;
 const NET_GAP = 0.25; // players can't get closer to the net than this
 
 export interface PlayerSim {
@@ -131,7 +134,8 @@ export type GameEvent =
   | { type: 'netCord' }
   | { type: 'rule'; event: RuleEvent };
 
-export type GamePhase = 'preServe' | 'inPlay' | 'dead' | 'over';
+/** 'switching': between points, everyone walks round the net to the other end. */
+export type GamePhase = 'preServe' | 'inPlay' | 'dead' | 'switching' | 'over';
 
 /** One ball-flight sample for anticipation (AI, assist). */
 export interface BallSample {
@@ -141,6 +145,9 @@ export interface BallSample {
   /** Bounces since the last hit, at this sample. */
   bounces: number;
 }
+
+const dist = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.z - b.z);
+const pathLength = (p: Vec3[]) => p.slice(1).reduce((sum, q, i) => sum + dist(p[i]!, q), 0);
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -195,6 +202,10 @@ export class Game {
   private drop: { t: number; button: ShotButton; aim: Aim } | null = null;
   private prediction: { shotId: number; samples: BallSample[] } | null = null;
   private lastHitterTeam: TeamId | null = null;
+  /** The rules have changed ends, but the players haven't set off yet. */
+  private switchDue = false;
+  /** Everyone's way round the net while they change ends. */
+  private walk: { t: number; seconds: number; paths: Vec3[][] } | null = null;
 
   constructor(config: Partial<GameConfig> = {}) {
     const slots: Slot[] = config.slots ?? [
@@ -245,7 +256,8 @@ export class Game {
   // ---------- Queries used by AI, render and UI ----------
 
   sideOf(p: PlayerId): Side {
-    return this.match.sideOfPlayer(p);
+    const side = this.match.sideOfPlayer(p);
+    return this.switchDue ? otherSide(side) : side;
   }
 
   partnerOf(p: PlayerId): PlayerSim | null {
@@ -323,6 +335,11 @@ export class Game {
     return vec(x + SERVE_HOLD.right * s, SERVE_HOLD.up, z - SERVE_HOLD.forward * s);
   }
 
+  /** How far through changing ends everyone is, 0..1; null when they aren't. */
+  get switchProgress(): number | null {
+    return this.walk ? Math.min(1, this.walk.t / this.walk.seconds) : null;
+  }
+
   /** Seconds since the server let go of the ball; null while it's still in the hand. */
   get dropTime(): number | null {
     return this.drop ? this.t - this.drop.t : null;
@@ -334,6 +351,10 @@ export class Game {
   step(inputs: (Actions | undefined)[] = [], dt = SIM_DT): void {
     this.events = [];
     this.t += dt;
+    if (this.phase === 'switching') {
+      this.stepSwitch(dt);
+      return;
+    }
     const actions = this.players.map((p) =>
       p.human ? this.humanActions(p, inputs[p.id]) : this.ai[p.id]!.decide(this, p),
     );
@@ -349,7 +370,11 @@ export class Game {
         this.deadTimer -= dt;
         if (this.deadTimer <= 0) {
           this.match.nextRally();
+          const from = this.players.map((p) => ({ ...p.pos }));
+          const walk = this.switchDue;
+          this.switchDue = false;
           this.setupServe();
+          if (walk) this.beginSwitch(from);
         }
         return;
       case 'preServe':
@@ -654,6 +679,49 @@ export class Game {
     this.message = '';
   }
 
+  /** Send everyone from where they were, round the net posts, to their places for the next serve. */
+  private beginSwitch(from: Vec3[]): void {
+    const paths = this.players.map((p, i) => {
+      const s = sideSign(this.sideOf(p.id)); // the end they're going to
+      // Each team goes round its own post, partners one outside the other.
+      const partner = this.partnerOf(p.id);
+      const lane = -s * (HALF_WIDTH + SWITCH_WIDE + (partner && partner.id < p.id ? 0.9 : 0));
+      return [from[i]!, vec(lane, 0, -s * 1.4), vec(lane, 0, s * 1.4), { ...p.pos }];
+    });
+    const seconds = Math.max(...paths.map(pathLength)) / SWITCH_SPEED;
+    this.walk = { t: 0, seconds, paths };
+    this.phase = 'switching';
+    this.stepSwitch(0);
+  }
+
+  private stepSwitch(dt: number): void {
+    const walk = this.walk!;
+    walk.t += dt;
+    this.players.forEach((p, i) => {
+      const path = walk.paths[i]!;
+      let left = Math.min(walk.t * SWITCH_SPEED, pathLength(path));
+      let k = 0;
+      while (k < path.length - 2 && left > dist(path[k]!, path[k + 1]!)) {
+        left -= dist(path[k]!, path[k + 1]!);
+        k++;
+      }
+      const [a, b] = [path[k]!, path[k + 1]!];
+      const d = dist(a, b) || 1;
+      const u = Math.min(1, left / d);
+      const pace = k === path.length - 2 && u >= 1 ? 0 : SWITCH_SPEED;
+      p.pos = vec(a.x + (b.x - a.x) * u, 0, a.z + (b.z - a.z) * u);
+      p.vel = vec(((b.x - a.x) / d) * pace, 0, ((b.z - a.z) / d) * pace);
+    });
+    if (walk.t < walk.seconds) return;
+    this.players.forEach((p, i) => {
+      p.pos = { ...walk.paths[i]!.at(-1)! };
+      p.vel = vec();
+    });
+    this.walk = null;
+    this.phase = 'preServe';
+    this.preServeTime = 0;
+  }
+
   private handleRule(events: RuleEvent[]): void {
     let ended = false;
     let text = '';
@@ -663,6 +731,7 @@ export class Game {
         ended = true;
         text = FAULT_TEXT[e.reason];
       }
+      if (e.type === 'switchEnds') this.switchDue = true;
       if (e.type === 'gameOver') text += ` · Game ${e.score[0]}-${e.score[1]}`;
       if (e.type === 'matchOver') text += ' · Match over';
     }

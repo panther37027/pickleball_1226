@@ -7,8 +7,6 @@ import * as THREE from 'three';
 import { firstCopies, smoothNormals } from './assets';
 import type { Figure } from './modelCharacter';
 
-export type Age = 'child' | 'adult' | 'elder';
-
 export interface Build {
   /** Overall size. */
   scale: number;
@@ -135,8 +133,14 @@ export function reshape(fig: Figure, b: Build): void {
     const side = p.x < 0 ? -1 : 1;
     // A smaller, softer jaw and chin.
     const low = 1 - THREE.MathUtils.smoothstep(p.y, eye.y - 0.1, eye.y - 0.01);
-    p.x *= 1 - 0.13 * low * b.young;
+    p.x *= 1 - 0.2 * low * b.young;
     p.y += (eye.y - 0.02 - p.y) * 0.2 * low * b.young;
+    // A small button nose.
+    const nose =
+      (1 - THREE.MathUtils.smoothstep(Math.abs(p.x), 0.008, 0.024)) *
+      THREE.MathUtils.smoothstep(p.y, eye.y - 0.085, eye.y - 0.05) *
+      (1 - THREE.MathUtils.smoothstep(p.y, eye.y - 0.015, eye.y + 0.01));
+    if (p.z > eye.z) p.z -= (p.z - eye.z) * 0.42 * nose * b.young;
     // Bigger eyes: everything near each eye spreads out from its middle.
     const dx = p.x - side * eye.x;
     const dy = p.y - eye.y;
@@ -146,7 +150,7 @@ export function reshape(fig: Figure, b: Build): void {
       p.y += dy * 0.34 * near * b.young;
     }
     // Eyebrows raised, more at the inner end, so they don't frown.
-    if (brow && p.y > eye.y + 0.012) p.y -= (p.y - eye.y - 0.022) * 0.35 * b.young;
+    if (brow && p.y > eye.y + 0.012) p.y -= (p.y - eye.y - 0.022) * 0.55 * b.young;
     if (brow && p.y > eye.y + 0.012)
       p.y += (0.001 + 0.13 * Math.max(0, 0.045 - Math.abs(p.x))) * b.young;
   };
@@ -275,7 +279,8 @@ function relax(
 /** How far the hips come down with shorter legs, metres before scaling. */
 export const legDrop = (b: Build): number => 0.888 * (1 - b.legs);
 
-export const BUILDS: Record<'boy' | 'girl' | 'oldMan' | 'oldWoman', Build> = {
+export type BuildId = 'boy' | 'girl' | 'older-man' | 'older-woman';
+export const BUILDS: Readonly<Record<BuildId, Build>> = {
   boy: {
     scale: 0.72,
     head: 1.36,
@@ -316,7 +321,7 @@ export const BUILDS: Record<'boy' | 'girl' | 'oldMan' | 'oldWoman', Build> = {
     young: 1,
     stoop: 0,
   },
-  oldMan: {
+  'older-man': {
     scale: 0.95,
     head: 1.03,
     neck: 0.85,
@@ -336,7 +341,7 @@ export const BUILDS: Record<'boy' | 'girl' | 'oldMan' | 'oldWoman', Build> = {
     young: 0,
     stoop: 0.14,
   },
-  oldWoman: {
+  'older-woman': {
     scale: 0.93,
     head: 1.05,
     neck: 0.9,
@@ -357,3 +362,40 @@ export const BUILDS: Record<'boy' | 'girl' | 'oldMan' | 'oldWoman', Build> = {
     stoop: 0.16,
   },
 };
+
+/** Round glasses, on the head bone in front of the eyes. */
+export function addGlasses(fig: Figure, b: Build): void {
+  const head = fig.bones.get('Head');
+  const eyes = fig.meshes.find((m) => /eyes/i.test((m.material as THREE.Material).name));
+  if (!head || !eyes) return;
+  fig.model.updateMatrixWorld(true);
+  const home = fig.model.matrixWorld.clone().invert();
+  const box = new THREE.Box3();
+  const v = new THREE.Vector3();
+  for (let i = 0; i < eyes.geometry.attributes.position!.count; i++) {
+    eyes.getVertexPosition(i, v);
+    box.expandByPoint(v.applyMatrix4(eyes.matrixWorld).applyMatrix4(home));
+  }
+  const frame = new THREE.MeshStandardMaterial({ color: 0x4a2733, roughness: 0.4 });
+  const glasses = new THREE.Group();
+  const add = (g: THREE.BufferGeometry, x: number, y: number, z: number) => {
+    const m = new THREE.Mesh(g, frame);
+    m.position.set(x, y, z);
+    glasses.add(m);
+    fig.owned.push(g);
+  };
+  for (const s of [-1, 1]) {
+    add(new THREE.TorusGeometry(0.024, 0.003, 8, 24), s * 0.031, 0, 0);
+    add(new THREE.BoxGeometry(0.003, 0.004, 0.09), s * 0.058, 0.004, -0.045);
+  }
+  add(new THREE.BoxGeometry(0.014, 0.004, 0.004), 0, 0, 0);
+  fig.owned.push(frame);
+  glasses.name = 'glasses';
+  glasses.scale.setScalar(b.head * 1.12);
+  glasses.position.set(0, (box.min.y + box.max.y) / 2, box.max.z + 0.02);
+  // From the model's space into the head's.
+  glasses.updateMatrix();
+  glasses.matrix.premultiply(head.matrixWorld.clone().invert().multiply(fig.model.matrixWorld));
+  glasses.matrixAutoUpdate = false;
+  head.add(glasses);
+}

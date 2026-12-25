@@ -11,8 +11,10 @@ import { buildCourt } from './court';
 import { LEAF, shrub, tree } from './foliage';
 import { fairDay } from './island';
 import { hibiscus, plantationHouse } from './plantationHouse';
+import { CROSS_LEGGED } from './modelCharacter';
 import { buildParakeets } from './parakeets';
 import type { RareEvent } from './rareEvent';
+import { crowdDriver, spectator } from './spectators';
 import { buildStream } from './stream';
 import {
   type ScoreboardTeam,
@@ -139,6 +141,7 @@ export function buildWailupe(
 ): {
   group: THREE.Group;
   update: (t: number, heading?: number) => void;
+  cheer: () => void;
   rare: RareEvent;
   setScore: (teams: readonly ScoreboardTeam[]) => void;
 } {
@@ -357,6 +360,30 @@ export function buildWailupe(
   for (const z of [-30, -23, -17.5, 4, 11, 18, 26])
     put(hibiscus(rand, 0.9 + rand() * 0.4, z % 2 ? 0xffc53d : 0xe8274b), -14.6, z);
 
+  // Neighbours in Hawaiian shirts, sitting cross-legged on the grass along both sidelines.
+  let guests = 1893;
+  const luck = () => ((guests = (guests * 16807) % 2147483647) - 1) / 2147483646;
+  [
+    [-11, -7.6],
+    [-11.2, -6.3],
+    [-10.9, -3.2],
+    [-11.3, 0.4],
+    [-11, 1.7],
+    [-11.2, 5.1],
+    [-10.9, 6.6],
+    [11, -8.2],
+    [11.3, -6.8],
+    [11, -4.9],
+    [11.2, 4.6],
+    [11, 6],
+    [11.4, 7.7],
+  ].forEach(([x, z], i) => {
+    const yaw = Math.atan2(-x!, -z! * 0.5); // toward the net
+    const at = { x: x!, y: -0.04, z: z!, yaw };
+    group.add(...spectator(assets, luck, at, (i * 0.618) % 1, CROSS_LEGGED, 'aloha'));
+  });
+  const crowd = crowdDriver();
+
   const parakeets = buildParakeets(rand);
   group.add(parakeets.group);
 
@@ -368,7 +395,9 @@ export function buildWailupe(
       day.update(t);
       parakeets.update(t, heading);
       stream.update(t);
+      crowd.update(t);
     },
+    cheer: crowd.cheer,
     setScore: board.set,
   };
 }

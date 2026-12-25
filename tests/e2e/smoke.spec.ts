@@ -272,13 +272,63 @@ test('E2E-31 a player’s gender can be chosen: the random name and the figure f
     await expect(gender).toHaveValue('male'); // Bob
     await gender.selectOption('female');
     await expect(name).not.toHaveValue('Bob');
-    await page.getByLabel('Gender of position 1').selectOption('male');
+    await page.getByLabel('Gender of position 1').selectOption('Older man');
   });
-  expect(await page.evaluate(() => window.__pickleball!.genders())).toEqual(['male', 'female']);
+  expect(await page.evaluate(() => window.__pickleball!.genders())).toEqual([
+    'older-man',
+    'female',
+  ]);
   await page.reload();
   await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(gender).toHaveValue('female');
+});
+
+test('E2E-33 halfway through a game everyone changes ends, with a window that says so', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const errors = watchErrors(page);
+  await startMatch(page, async (p) => {
+    await p.getByLabel('Red').selectOption('cpu-hard');
+    await p.getByLabel('Blue').selectOption('cpu-easy');
+    await p.getByLabel('Scoring').selectOption('rally');
+  });
+  const box = page.locator('#switching');
+  await expect(box).toBeHidden();
+  const side = () => page.evaluate(() => window.__pickleball!.side(0));
+  const before = await side();
+  await page.evaluate(() => {
+    window.__pickleball!.speed(10);
+    const wait = window.setInterval(() => {
+      if (window.__pickleball!.state().phase !== 'switching') return;
+      window.__pickleball!.speed(0.5); // time to look
+      window.clearInterval(wait);
+    }, 10);
+  });
+  await expect(box).toBeVisible({ timeout: 90_000 });
+  await expect(box).toContainText('Switching sides');
+  await expect(box).toContainText('got to 6 first');
+  expect(Math.max(...(await page.evaluate(() => window.__pickleball!.state().score)))).toBe(6);
+  await page.evaluate(() => window.__pickleball!.speed(5));
+  await expect(box).toBeHidden({ timeout: 30_000 });
+  expect(await side()).not.toBe(before);
+  expect(errors).toEqual([]);
+});
+
+test('E2E-34 each location suggests its own people', async ({ page }) => {
+  await page.goto('./?location=intel');
+  await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  const names = () =>
+    page
+      .locator('#menus input.name')
+      .evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value).sort());
+  expect(await names()).toEqual(['Brian', 'Dan', 'Joe', 'Prathamesh']);
+  await page.getByLabel('Venue').selectOption('wailupe');
+  const wailupe = await names();
+  expect(wailupe).toHaveLength(4);
+  expect(wailupe).not.toContain('Prathamesh');
 });
 
 test('E2E-29 keys can not be changed; player 2 can still pick the numpad', async ({ page }) => {

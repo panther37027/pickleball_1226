@@ -78,6 +78,9 @@ export type RuleEvent =
   | { type: 'gameOver'; winner: TeamId; game: number; score: [number, number] }
   | { type: 'matchOver'; winner: TeamId; games: [number, number] };
 
+/** Teams change ends in every game when one of them first gets to this: 6 of 11, 8 of 15, 11 of 21. */
+export const halfway = (pointsToWin: number): number => Math.ceil(pointsToWin / 2);
+
 export type RallyPhase = 'preServe' | 'inPlay' | 'dead';
 
 /** Seconds after a volley during which stepping into the kitchen is still a fault. */
@@ -392,9 +395,7 @@ export class Match {
     const [a, b] = this.s.score;
     const target = this.config.pointsToWin;
     const scorer = scored === null || !this.finalPoint ? null : scored;
-    const decidingGame = this.config.bestOf > 1 && this.s.game === this.config.bestOf;
-    const half = Math.ceil(target / 2);
-    if (decidingGame && !this.switchedThisGame && Math.max(a, b) >= half) {
+    if (scorer === null && !this.switchedThisGame && Math.max(a, b) >= halfway(target)) {
       this.switchedThisGame = true;
       this.s.teamSide = [this.s.teamSide[1], this.s.teamSide[0]];
       events.push({ type: 'switchEnds' });

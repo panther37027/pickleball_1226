@@ -75,6 +75,20 @@ export function orbitPose(t: number): CameraPose {
   };
 }
 
+/**
+ * Changing ends: the camera goes round the +x side of the court from one end to the other, over
+ * the players walking round the net. `k` = 0..1 through it, `to` = the end it's going to.
+ */
+export function switchCamera(k: number, to: 'near' | 'far'): CameraPose {
+  const s = k * k * (3 - 2 * k);
+  const a = Math.PI * (to === 'far' ? s : 1 - s);
+  return {
+    pos: { x: Math.sin(a) * 8, y: 4.6 + 1.2 * Math.sin(a), z: Math.cos(a) * 12.7 },
+    look: { x: 0, y: 0.4, z: -Math.cos(a) * 3.2 },
+    fov: 50,
+  };
+}
+
 /** Seconds for the end-of-match camera to go once round the players. */
 export const FINALE_ORBIT_TIME = 26;
 

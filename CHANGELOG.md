@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## v1.7.0 — 2026-12-26
+
+### Added
+
+- Children and older people as players: pick man, woman, boy, girl, older man or older woman for each position in Match setup. Age only changes looks: everyone runs and reaches the same. The crowds have a mix of ages too.
+- Teams change ends when one of them first gets halfway (6 of 11, 8 of 15, 11 of 21). A "Switching sides" window shows while everyone walks round the net, and between the games of a best of 3.
+- Intel Jones Farm's own players: Brian, Dan, Prathamesh and Joe, in a random order.
+- Wailupe's own players: a random four of sixteen regulars, children and older people among them.
+- At Wailupe, neighbours in Hawaiian shirts sit cross-legged on the grass and cheer long rallies.
+- Tests: SCR-11 (rewritten), GAME-13, RND-06, NAM-06..07, AGE-01, CHR-11, VEN-18, E2E-33..34.
+
+### Fixed
+
+- Black patches on every player's face, under the nose and round the eyes, and eyebrows that ignored the hair colour.
+
 ## v1.6.2 — 2026-12-24
 
 ### Changed

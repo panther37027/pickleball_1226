@@ -144,7 +144,7 @@ describe('venues', () => {
     expect(DAY_LENGTH).toBeGreaterThanOrEqual(180); // slowly
   });
 
-  it.each(['gym', 'tropical', 'jones-farm'] as const)(
+  it.each(['gym', 'tropical', 'wailupe', 'jones-farm'] as const)(
     'VEN-09 the %s spectators cheer when asked, then settle',
     (id) => {
       const v = loadVenue(new THREE.Scene(), id, null);

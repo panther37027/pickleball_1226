@@ -26,13 +26,9 @@ import {
   setupProblems,
 } from './setup';
 import { SKINS } from '../render/skin';
-import { NAME_MAX, cleanName } from './names';
+import { KINDS, type Kind, NAME_MAX, cleanName, isKind } from './names';
 import { CREDITS, LICENCE_URLS, MADE_BY } from './credits';
 
-const GENDERS = [
-  { value: 'male', label: 'Male' },
-  { value: 'female', label: 'Female' },
-] as const;
 const LOOK_SKINS = SKINS.map((s, value) => ({ value, label: s.label }));
 const LOOK_HAIR = [
   { value: 0, label: 'Short' },
@@ -68,8 +64,8 @@ export interface MenuCallbacks {
   click(): void;
   /** The name showing for a position on the setup screen: typed, or random. */
   nameOf(position: number): string;
-  /** The same for their gender. */
-  genderOf(position: number): 'male' | 'female';
+  /** The same for man, woman, boy, girl… */
+  genderOf(position: number): Kind;
   /** Connected controllers, for the setup screen. */
   pads?(): PadInfo[];
 }
@@ -378,7 +374,7 @@ export class Menus {
       autocomplete: 'off',
       spellcheck: 'false',
       'aria-label': `Name of position ${i + 1}`,
-      title: 'Name (clear it for a random one)',
+      title: 'Name (clear it to go back to the suggested one)',
       value: this.cb.nameOf(i),
       oninput: () => {
         this.settings.names[i] = cleanName(box.value);
@@ -391,19 +387,19 @@ export class Menus {
     return box;
   }
 
-  /** Male or female, starting from a random one. An untyped name changes to match. */
+  /** Man, woman, boy, girl… An untyped name changes to match. */
   private genderField(i: number, changed: () => void): HTMLElement {
     const now = this.cb.genderOf(i);
     const box = h('select', {
       class: 'gender',
       'aria-label': `Gender of position ${i + 1}`,
       onchange: () => {
-        this.settings.genders[i] = box.value === 'female' ? 'female' : 'male';
+        if (isKind(box.value)) this.settings.genders[i] = box.value;
         this.save();
         changed();
       },
     }) as HTMLSelectElement;
-    for (const o of GENDERS)
+    for (const o of KINDS)
       box.append(h('option', { value: o.value, selected: o.value === now }, o.label));
     return box;
   }

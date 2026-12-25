@@ -19,6 +19,7 @@ import {
   finaleCamera,
   orbitPose,
   smoothPose,
+  switchCamera,
 } from './render/cameraMath';
 import { assetBase, getAssets, loadAssets } from './render/assets';
 import { Character, HAIR_COLORS, type PlayerView, SKIN_TONES } from './render/character';
@@ -54,7 +55,7 @@ import { type Vec3, lerp } from './sim/vec';
 import { PerfOverlay } from './ui/perf';
 import { type ReadyInfo, type ResultsInfo, Menus } from './ui/screens';
 import { locationFromUrl, nextLocation, randomLocation } from './ui/location';
-import { genderAt, lookIndex, nameAt, suggest } from './ui/names';
+import { type Person, lookIndex, personAt, suggest } from './ui/names';
 import { loadSettings, p2KeysFor, saveSettings } from './ui/settings';
 import {
   type GameSetup,
@@ -113,13 +114,13 @@ const makeGame = () =>
   });
 let game = makeGame();
 let stats = new MatchStats();
-/** This visit's random names and genders; chosen ones (in settings) come first. */
+/** This visit's random people; chosen names and genders (in settings) come first. */
 const suggestions = suggest(Math.random);
-/** The names in this match, by player. */
-let playerNames: string[] = [];
-const takeNames = () =>
-  (playerNames = game.players.map((p) => nameAt(choices, settings, suggestions, p.id)));
-takeNames();
+const personFor = (c: SetupChoices, i: number) => personAt(c, settings, suggestions, i);
+/** Who's in this match, by player. */
+let people: Person[] = [];
+const takePeople = () => (people = game.players.map((p) => personFor(choices, p.id)));
+takePeople();
 /** Ids of the people (not CPUs) in this match, in player order. */
 const humanIds = () => Object.keys(setup.humanDevices).map(Number);
 
@@ -146,29 +147,43 @@ let rings: (THREE.Mesh | null)[] = [];
 const CPU_HAIR_COLORS = [2, 3, 0, 4].map((i) => MODEL_HAIR_COLORS[i]!);
 /** Each a different tan; who gets which changes from visit to visit. */
 const firstSkin = Math.floor(Math.random() * CPU_SKINS);
-const CPU_HAIR = {
-  female: ['Hair_Long', 'Hair_Buns'],
+const GREYS = [0xdedbd5, 0xbdb9b2, 0xe8e6e1, 0xa9a59e];
+const HAIR_FOR = {
   male: ['Hair_SimpleParted', 'Hair_Buzzed'],
+  female: ['Hair_Long', 'Hair_Buns'],
+  boy: ['Hair_SimpleParted', 'Hair_Buzzed'],
+  girl: ['Hair_Buns', 'Hair_Long'],
+  'older-man': ['Hair_SimpleParted', 'Hair_Buzzed'],
+  'older-woman': ['Hair_Long', 'Hair_Buns'],
 } as const;
 
 function modelLookFor(id: number, shirt: number): ModelLook {
-  const body = genderAt(choices, settings, suggestions, id);
-  const base = { body, shirt, shorts: 0x23262d, shoes: 0xe9e9e9 };
+  const { kind } = people[id]!;
+  const adult = kind === 'male' || kind === 'female';
+  const older = kind === 'older-man' || kind === 'older-woman';
   const human = lookIndex(choices, id);
-  if (human !== null) {
-    const c = settings.looks[human]!;
-    return {
-      ...base,
-      skin: SKINS[c.skin]!.color,
-      hair: c.hair >= 0 ? HAIRSTYLES[c.hair]! : null,
-      hairColor: MODEL_HAIR_COLORS[c.hairColor]!,
-    };
-  }
+  const picked = human === null ? null : settings.looks[human]!;
+  const look: ModelLook = {
+    body: kind === 'male' || kind === 'boy' || kind === 'older-man' ? 'male' : 'female',
+    build: adult ? undefined : kind,
+    shirt,
+    shorts: 0x23262d,
+    shoes: 0xe9e9e9,
+    skin: SKINS[picked ? picked.skin : (firstSkin + id) % CPU_SKINS]!.color,
+    hair: picked ? (picked.hair >= 0 ? HAIRSTYLES[picked.hair]! : null) : HAIR_FOR[kind][id % 2]!,
+    hairColor: picked
+      ? MODEL_HAIR_COLORS[picked.hairColor]!
+      : CPU_HAIR_COLORS[id % CPU_HAIR_COLORS.length]!,
+  };
+  if (!older) return look;
+  // Grey hair, long trousers, and a beard or glasses for some.
   return {
-    ...base,
-    skin: SKINS[(firstSkin + id) % CPU_SKINS]!.color,
-    hair: CPU_HAIR[body][id % 2]!,
-    hairColor: CPU_HAIR_COLORS[id % CPU_HAIR_COLORS.length]!,
+    ...look,
+    hairColor: GREYS[id % GREYS.length]!,
+    trousers: true,
+    shorts: id % 2 ? 0x3c4a63 : 0x8a7a5c,
+    beard: kind === 'older-man' && id % 3 !== 1,
+    glasses: kind === 'older-woman' || id % 3 === 1,
   };
 }
 
@@ -190,9 +205,9 @@ function buildPlayers(): void {
     disposeRing(r);
   }
   // A ring under each person, a different colour for each.
-  const people = humanIds();
+  const humans = humanIds();
   rings = game.players.map((p) => {
-    const n = people.indexOf(p.id);
+    const n = humans.indexOf(p.id);
     if (n < 0) return null;
     const r = makeRing(ringColor(n));
     scene.add(r);
@@ -251,7 +266,7 @@ function startMatch(next: SetupChoices): void {
   endFinale();
   game = makeGame();
   stats = new MatchStats();
-  takeNames();
+  takePeople();
   buildPlayers();
   prev = capture();
   curr = prev;
@@ -306,7 +321,7 @@ function readyInfo(): ReadyInfo {
             : `Gamepad ${Number(dev.slice(3)) + 1}${pad ? ` · ${pad.label}` : ''}`;
       const team = game.players[id]!.team;
       return {
-        name: `${playerNames[id]} · ${soloHuman() ? `You (${device})` : device}`,
+        name: `${people[id]!.name} · ${soloHuman() ? `You (${device})` : device}`,
         team: `${TEAM_NAMES[team]} team`,
         shirt: `#${shirtOf(id).toString(16).padStart(6, '0')}`,
         ring: ringCss(n),
@@ -539,7 +554,7 @@ function updateNames(feet: Vec3[]): void {
     (game.phase === 'preServe' || game.t < NAME_TIME);
   if (nameBox.hidden === show) nameBox.hidden = !show;
   if (!show) return;
-  while (nameEls.length < playerNames.length) {
+  while (nameEls.length < people.length) {
     const el = document.createElement('span');
     nameEls.push(el);
     nameBox.append(el);
@@ -549,7 +564,7 @@ function updateNames(feet: Vec3[]): void {
     const at = feet[i];
     el.hidden = !at;
     if (!at) return;
-    if (el.textContent !== playerNames[i]) el.textContent = playerNames[i]!;
+    if (el.textContent !== people[i]!.name) el.textContent = people[i]!.name;
     el.style.borderColor = `#${shirtOf(i).toString(16).padStart(6, '0')}`;
     spot.set(at.x, 1.45, at.z).addScaledVector(across, 0.5).project(camera);
     if (spot.z > 1) el.hidden = true; // behind the camera
@@ -567,7 +582,7 @@ function resultsInfo(): ResultsInfo {
   const names = (t: TeamId) =>
     game.players
       .filter((p) => p.team === t)
-      .map((p) => playerNames[p.id]!)
+      .map((p) => people[p.id]!.name)
       .join(' & ');
   const both = (f: (t: MatchStats['teams'][number]) => number): [number, number] => [
     f(stats.teams[0]),
@@ -650,6 +665,20 @@ function finaleSound(): void {
   if (finale) sfx.setAmbience(finaleShowing() && !document.hidden ? venue.ambience : null);
 }
 
+const switchEl = $('switching');
+/** The "Switching sides" window, up while everyone walks round the net. */
+function updateSwitch(): void {
+  const on = game.phase === 'switching' && !attract && !finale;
+  if (switchEl.hidden !== on) return;
+  switchEl.hidden = !on;
+  if (!on) return;
+  const st = game.match.state;
+  const top = Math.max(...st.score);
+  $('switching-why').textContent = top
+    ? `${TEAM_NAMES[st.score[0] === top ? 0 : 1]} team got to ${top} first. Everyone changes ends.`
+    : `Game ${st.game} is next. Everyone changes ends.`;
+}
+
 function checkPhase(): void {
   if (game.phase !== lastPhase) {
     if (game.phase === 'preServe') speakScore();
@@ -676,6 +705,7 @@ let shots = 0;
 function draw(frameDt: number, alpha: number): void {
   const ballPos = lerp(prev.ball, curr.ball, alpha);
   const live = game.phase === 'inPlay';
+  ballView.root.visible = game.phase !== 'switching'; // in someone's pocket
   ballView.update(
     ballPos,
     settings.landingMarker ? game.predictedLanding() : null,
@@ -690,7 +720,12 @@ function draw(frameDt: number, alpha: number): void {
       : lerp(prev.players[i] ?? p.pos, curr.players[i] ?? p.pos, alpha),
   );
   game.players.forEach((p, i) => {
-    const face = live ? ballPos : { x: feet[i]!.x * 0.5, y: 0, z: 0 };
+    const walking = game.phase === 'switching' && Math.hypot(p.vel.x, p.vel.z) > 0.5;
+    const face = live
+      ? ballPos
+      : walking // look where they're going
+        ? { x: feet[i]!.x + p.vel.x, y: 0, z: feet[i]!.z + p.vel.z }
+        : { x: feet[i]!.x * 0.5, y: 0, z: 0 };
     const s = facing(game.sideOf(p.id));
     playerViews[i]?.setServe(
       game.waitingServer() === p.id
@@ -732,7 +767,9 @@ function draw(frameDt: number, alpha: number): void {
     ? orbitPose(orbitT)
     : show
       ? finaleCamera(show.t * (settings.reducedMotion ? FINALE_SLOW : 1), show.from, !wideWindow())
-      : cameraTarget(cameraMode, camInputs({ ball: ballPos, players: feet }));
+      : game.switchProgress !== null && cameraMode !== 'broadcast'
+        ? switchCamera(game.switchProgress, game.sideOf(focusId()))
+        : cameraTarget(cameraMode, camInputs({ ball: ballPos, players: feet }));
   pose = frameDt > 0 && !attract ? smoothPose(pose, target, frameDt, show ? 1.8 : 3) : target;
   applyPose();
   if (show) frameFinale();
@@ -744,6 +781,7 @@ function draw(frameDt: number, alpha: number): void {
   updateHud();
   camera.updateMatrixWorld();
   updateNames(feet);
+  updateSwitch();
   renderer.render(scene, camera);
   frames++;
 }
@@ -859,8 +897,8 @@ const menus: Menus = new Menus(document.body, settings, {
     syncLoop();
     finaleSound();
   },
-  nameOf: (i) => nameAt(menus.setup, settings, suggestions, i),
-  genderOf: (i) => genderAt(menus.setup, settings, suggestions, i),
+  nameOf: (i) => personFor(menus.setup, i).name,
+  genderOf: (i) => personFor(menus.setup, i).kind,
   start: (c) => {
     sfx.unlock();
     startMatch(c);
@@ -885,6 +923,7 @@ const menus: Menus = new Menus(document.body, settings, {
     endFinale();
     game = makeGame();
     stats = new MatchStats();
+    takePeople();
     buildPlayers();
     prev = capture();
     curr = prev;
@@ -1062,7 +1101,7 @@ declare global {
       renderInfo: () => { calls: number; triangles: number };
       /** Ring colours under each player (null for CPUs). */
       rings: () => (number | null)[];
-      /** Each player's gender in this match. */
+      /** Who each player is in this match: man, woman, boy, girl… */
       genders: () => string[];
       /** Each player's figure scale (height, width). */
       bodies: () => { height: number; width: number }[];
@@ -1122,7 +1161,7 @@ window.__pickleball = {
   }),
   rings: () =>
     rings.map((r) => (r ? (r.material as THREE.MeshBasicMaterial).color.getHex() : null)),
-  genders: () => game.players.map((p) => genderAt(choices, settings, suggestions, p.id)),
+  genders: () => people.map((p) => p.kind),
   bodies: () => playerViews.map((v) => ({ height: v.root.scale.y, width: v.root.scale.x })),
   perf: () => ({ visible: perf.visible, text: perf.el.textContent ?? '' }),
   finale: () =>

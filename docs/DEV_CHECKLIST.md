@@ -258,6 +258,19 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 
 ---
 
+## v1.7 — All ages, changing ends, and each location's own people
+
+- [x] Boy, girl, older man and older woman, reshaped from the adult models (`src/render/age.ts`)
+- [x] One list in Match setup for man, woman, boy, girl, older man, older woman; random players are adults except at Wailupe
+- [x] Change ends halfway through every game and between games: a window, and a walk round the net
+- [x] Jones Farm: Brian, Dan, Prathamesh and Joe. Wailupe: a random four of sixteen regulars
+- [x] Wailupe spectators: cross-legged on the grass, in Hawaiian shirts
+- [x] Black patches on faces fixed (missing normals in the model files)
+- [x] Tests: SCR-11, GAME-13, RND-06, NAM-06..07, AGE-01, CHR-11, VEN-18, E2E-33..34
+- [ ] The painted faces in the model pack don't show: `npm run assets` drops the bodies' texture coordinates (needs the raw downloads)
+
+---
+
 ## Ongoing (every change)
 
 Standing rules for every change.
