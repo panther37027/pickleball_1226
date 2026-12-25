@@ -16,6 +16,8 @@ import { buildCourt } from './court';
 import { sliceCuller } from './slices';
 import {
   ORDER,
+  MATTE,
+  matte,
   SHADOW_REACH,
   type ScoreboardTeam,
   box,
@@ -660,7 +662,6 @@ const isPlainMaterial = (m: THREE.Material): m is PlainMaterial =>
   m instanceof THREE.MeshBasicMaterial;
 
 const HAS_PICTURE = ['map', 'normalMap', 'alphaMap', 'aoMap', 'emissiveMap', 'lightMap', 'bumpMap'];
-const WHITE = new THREE.Color(1, 1, 1);
 
 /**
  * Plain colours can be painted onto the shapes instead, so things that differ only in colour are
@@ -670,17 +671,49 @@ function paintKey(m: PlainMaterial): string | null {
   if (m instanceof THREE.MeshBasicMaterial || m.transparent || m.alphaTest > 0) return null;
   if (hasOwnShader(m) || !m.emissive.equals(new THREE.Color(0))) return null;
   if (HAS_PICTURE.some((k) => (m as unknown as Record<string, unknown>)[k])) return null;
+  // Which sides show matters: the gym's side view looks in through the back of a wall.
+  if (isDull(m)) return `dull/${m.side}/${m.fog}`;
   const shine =
     m instanceof THREE.MeshStandardMaterial
       ? // A small difference in shine can't be seen at this distance.
         `${m.roughness.toFixed(1)}/${m.metalness.toFixed(1)}`
       : `dull/${Boolean(m.userData.shadowed)}`;
-  return `${shine}/${m.side}/${m.flatShading}/${m.fog}`;
+  return `${shine}/${m.side}/${m.fog}`;
+}
+
+/** Rough enough that highlights don't show (see std), and lit by shadows like the rest. */
+const isDull = (m: PlainMaterial) =>
+  m instanceof THREE.MeshStandardMaterial
+    ? m.roughness >= MATTE && m.metalness === 0
+    : Boolean(m.userData.shadowed);
+
+/** One material for everything painted that shares a paintKey. Facets are in the shapes themselves. */
+function paintedLike(m: PlainMaterial): PlainMaterial {
+  const look = {
+    color: 0xffffff,
+    vertexColors: true,
+    side: m.side,
+    fog: (m as THREE.MeshLambertMaterial).fog,
+  };
+  if (isDull(m)) return matte(look);
+  const plain = m.clone();
+  plain.setValues(look);
+  (plain as THREE.MeshStandardMaterial).flatShading = false;
+  return plain;
 }
 
 /** Materials with their own shader code can't be swapped for a plain one. */
 const hasOwnShader = (m: THREE.Material) =>
   isCrowdMaterial(m) || m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile;
+
+/** The shape with flat faces: no corner shared between two that point different ways. */
+function facets(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const flat = g.toNonIndexed();
+  flat.computeVertexNormals();
+  flat.setIndex(Array.from({ length: flat.attributes.position!.count }, (_, i) => i));
+  g.dispose();
+  return flat;
+}
 
 /** Colour every corner of a shape, over any colours it already has. */
 function paint(g: THREE.BufferGeometry, color: THREE.Color, keep: boolean): void {
@@ -727,7 +760,7 @@ export function mergeStatic(group: THREE.Group): void {
     }
     if (!isPlainMaterial(m.material)) return;
     // Points shared between triangles stay shared: they're worked out once, not once for each.
-    const g = m.geometry.clone();
+    let g = m.geometry.clone();
     if (!g.index) g.setIndex(Array.from({ length: g.attributes.position!.count }, (_, i) => i));
     // Loaded models store some attributes as packed integers: merging needs plain floats.
     for (const [name, a] of Object.entries(g.attributes)) {
@@ -752,18 +785,6 @@ export function mergeStatic(group: THREE.Group): void {
     const vc = m.material.vertexColors;
     if (vc && !g.attributes.color) return;
     let material: PlainMaterial = m.material;
-    const kind = paintKey(material);
-    if (kind) {
-      paint(g, material.color, vc);
-      let plain = painted.get(kind);
-      if (!plain) {
-        plain = material.clone();
-        plain.color.copy(WHITE);
-        plain.vertexColors = true;
-        painted.set(kind, plain);
-      }
-      material = plain;
-    } else if (!vc && g.attributes.color) g.deleteAttribute('color');
     box.setFromBufferAttribute(g.attributes.position as THREE.BufferAttribute);
     const near =
       !m.userData.unshadowed &&
@@ -771,6 +792,17 @@ export function mergeStatic(group: THREE.Group): void {
       box.max.x > -SHADOW_REACH &&
       box.min.z < SHADOW_REACH &&
       box.max.z > -SHADOW_REACH;
+    const kind = paintKey(material);
+    if (kind) {
+      if ((material as THREE.MeshStandardMaterial).flatShading) g = facets(g);
+      paint(g, material.color, vc);
+      let plain = painted.get(kind);
+      if (!plain) {
+        plain = paintedLike(material);
+        painted.set(kind, plain);
+      }
+      material = plain;
+    } else if (!vc && g.attributes.color) g.deleteAttribute('color');
     const key = `${material.uuid}|${near}|${m.renderOrder}`;
     const b = buckets.get(key) ?? {
       material,

@@ -218,7 +218,7 @@ describe('character', () => {
   });
 
   it('CHR-05 the paddle is real-sized and legal: ~16 x 7.5 in, length ≤ 17 in, length + width ≤ 24 in', () => {
-    const { group } = buildPaddle();
+    const group = buildPaddle();
     const size = new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3());
     const inch = 0.0254;
     expect(size.y / inch).toBeGreaterThan(15.5);

@@ -49,14 +49,24 @@ function slab(shape: THREE.Shape, depth: number): THREE.ExtrudeGeometry {
   return g;
 }
 
-export interface PaddleParts {
-  group: THREE.Group;
-  /** Geometries and materials to dispose with the paddle. */
-  owned: { dispose(): void }[];
-}
+/** Paddles are all alike but for their colours, so they share. */
+const shapes = new Map<string, THREE.BufferGeometry>();
+let material: THREE.Material | null = null;
 
 /** One mesh with its colours in the points, so a paddle is a single thing to draw. */
-export function buildPaddle(faceColor = 0xf2f2f2, edgeColor = 0x1e1e1e): PaddleParts {
+export function buildPaddle(faceColor = 0xf2f2f2, edgeColor = 0x1e1e1e): THREE.Group {
+  const key = `${faceColor}|${edgeColor}`;
+  const geometry = shapes.get(key) ?? paddleShape(faceColor, edgeColor);
+  shapes.set(key, geometry);
+  material ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });
+  const paddle = new THREE.Mesh(geometry, material);
+  paddle.castShadow = true;
+  const group = new THREE.Group().add(paddle);
+  group.name = 'paddle';
+  return group;
+}
+
+function paddleShape(faceColor: number, edgeColor: number): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   const add = (g: THREE.BufferGeometry, color: number, y = 0) => {
     const flat = g.index ? g.toNonIndexed() : g;
@@ -81,10 +91,5 @@ export function buildPaddle(faceColor = 0xf2f2f2, edgeColor = 0x1e1e1e): PaddleP
   add(new THREE.CylinderGeometry(0.019, 0.019, 0.008, 8), edgeColor, 0.004);
   const geometry = mergeGeometries(parts)!;
   for (const p of parts) p.dispose();
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });
-  const paddle = new THREE.Mesh(geometry, material);
-  paddle.castShadow = true;
-  const group = new THREE.Group().add(paddle);
-  group.name = 'paddle';
-  return { group, owned: [geometry, material] };
+  return geometry;
 }

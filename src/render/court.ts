@@ -14,6 +14,16 @@ export interface CourtColors {
 const flat = (w: number, d: number, x: number, z: number) =>
   new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, 0, z);
 
+/** The shape in one colour, raised by `y`. */
+function painted(g: THREE.BufferGeometry, color: number, y: number): THREE.BufferGeometry {
+  const c = new THREE.Color(color);
+  const n = g.attributes.position!.count;
+  const colors = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) colors.set([c.r, c.g, c.b], i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return g.translate(0, y, 0);
+}
+
 /** Court surface, kitchen tint, lines, net and posts. Built in code at regulation size. */
 export function buildCourt(
   colors: CourtColors = { surface: 0x2f6fb0, kitchen: 0x3e86c9, apron: null },
@@ -21,35 +31,22 @@ export function buildCourt(
   const group = new THREE.Group();
   group.name = 'court';
 
-  if (colors.apron !== null) {
-    const apron = new THREE.Mesh(
-      new THREE.PlaneGeometry(COURT.width + 6, COURT.length + 8),
-      matte({ color: colors.apron }),
-    );
-    apron.rotation.x = -Math.PI / 2;
-    apron.position.y = 0.001;
-    apron.receiveShadow = true;
-    apron.userData.ground = true;
-    group.add(apron);
-  }
-
-  // Playing surface
+  // The run-off area, the playing surface and the kitchen (non-volley zone) across both sides, each
+  // a hair above the last. All one piece: they're drawn every frame, everywhere.
+  const paint = [
+    ...(colors.apron === null
+      ? []
+      : [painted(flat(COURT.width + 6, COURT.length + 8, 0, 0), colors.apron, 0.001)]),
+    painted(flat(COURT.width, COURT.length, 0, 0), colors.surface, 0.002),
+    painted(flat(COURT.width, 2 * COURT.kitchenDepth, 0, 0), colors.kitchen, 0.003),
+  ];
   const surface = new THREE.Mesh(
-    new THREE.PlaneGeometry(COURT.width, COURT.length),
-    matte({ color: colors.surface }),
+    mergeGeometries(paint),
+    matte({ color: 0xffffff, vertexColors: true }),
   );
-  surface.userData.ground = true;
-  surface.rotation.x = -Math.PI / 2;
-  surface.position.y = 0.002;
+  surface.name = 'surface';
   surface.receiveShadow = true;
   group.add(surface);
-
-  // Kitchen (non-volley zone) tint on both sides
-  const kitchenMat = matte({ color: colors.kitchen });
-  const kitchen = new THREE.Mesh(flat(COURT.width, 2 * COURT.kitchenDepth, 0, 0), kitchenMat);
-  kitchen.position.y = 0.003;
-  kitchen.receiveShadow = true;
-  group.add(kitchen);
 
   // Lines (drawn inside the court boundary; lines count as part of the area they bound)
   const lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -66,11 +63,10 @@ export function buildCourt(
     addLine(lw, centerLen, 0, side * (COURT.kitchenDepth + centerLen / 2)); // centre lines
   }
 
-  // All one piece: they're drawn every frame, everywhere.
-  const painted = new THREE.Mesh(mergeGeometries(lines), lineMat);
-  painted.name = 'lines';
-  painted.position.y = 0.004;
-  group.add(painted);
+  const marks = new THREE.Mesh(mergeGeometries(lines), lineMat);
+  marks.name = 'lines';
+  marks.position.y = 0.004;
+  group.add(marks);
 
   // Net: a sagging mesh following netHeightAt(x)
   const postX = HALF_WIDTH + COURT.netPostOffset;

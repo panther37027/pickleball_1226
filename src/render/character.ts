@@ -211,7 +211,7 @@ export class Character implements PlayerView {
     }
 
     // Paddle in the right hand, pointing down the forearm (edge guard in the team colour).
-    const paddle = buildPaddle(0xf2f2f2, look.shirt).group;
+    const paddle = buildPaddle(0xf2f2f2, look.shirt);
     paddle.rotation.x = Math.PI;
     paddle.position.set(0, -0.27, 0);
     this.elbowR.add(paddle);

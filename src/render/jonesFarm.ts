@@ -204,7 +204,7 @@ export function buildJonesFarm(
   const silver = std(0xb9bec4, { roughness: 0.4 });
   const keys = std(0x2b2f36);
   const glow = std(0xbfe0ff, { emissive: 0x7fb6e6, emissiveIntensity: 0.7 });
-  const spare = buildPaddle(0xf2f2f2, 0x2c5cae).group;
+  const spare = buildPaddle(0xf2f2f2, 0x2c5cae);
   const worker = (x: number, z: number, yaw: number, lap: number, reach: number, i: number) => {
     const SEAT = 0.485;
     group.add(...spectator(assets, rand, { x, y: SEAT, z, yaw }, (i * 0.618) % 1, TYPING));

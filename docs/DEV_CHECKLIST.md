@@ -303,6 +303,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 - [x] Frame rate graph in place of the millisecond figures
 - [x] Reduced motion follows the computer unless set in Options
 - [x] Tests: PRF-02, CHR-13, VEN-21, SET-13
+- [x] v1.10.1, for battery: smoothing goes before sharpness, quicker to react, still hands, fewer materials (CHR-14, RES-08..09)
 - [ ] Hands-on: a match at each location on battery, with F on
 
 ---

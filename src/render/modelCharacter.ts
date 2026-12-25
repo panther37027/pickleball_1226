@@ -16,6 +16,7 @@ import type { Vec3 } from '../sim/vec';
 import { type BuildId, type Build, BUILDS, addGlasses, legDrop, reshape } from './age';
 import type { BodyId, GameAssets } from './assets';
 import { type FinalePose, type PlayerView, type ServePose, holdWeight } from './character';
+import { stillHands, withoutFingers } from './hands';
 import { buildPaddle } from './paddle';
 import { PAINTED_SKIN } from './skin';
 
@@ -520,6 +521,7 @@ export class ModelCharacter implements PlayerView {
 
   constructor(assets: GameAssets, fig: Figure) {
     this.fig = fig;
+    stillHands(fig, assets.clips.get('Idle_Loop'));
     this.features = fig.meshes.filter((m) => /brow|eye/i.test(m.name));
     fig.model.rotation.y = FACE_FIX;
     this.tilt.add(fig.model);
@@ -537,7 +539,7 @@ export class ModelCharacter implements PlayerView {
     ]) {
       const clip = assets.clips.get(name);
       if (!clip) continue;
-      const a = this.mixer.clipAction(clip);
+      const a = this.mixer.clipAction(withoutFingers(clip));
       a.play();
       a.setEffectiveWeight(name === 'Idle_Loop' ? 1 : 0);
       this.actions.set(name, a);
@@ -568,14 +570,13 @@ export class ModelCharacter implements PlayerView {
     const world = basis.setPosition(h.clone().addScaledVector(fingers, 0.06));
 
     // The hand closes around the middle of the handle; the butt cap sits just below the fist.
-    const { group, owned } = buildPaddle();
+    const group = buildPaddle();
     group.position.y = -0.065;
     const paddle = new THREE.Group().add(group);
     paddle.matrixAutoUpdate = false;
     paddle.matrix.copy(hand.matrixWorld.clone().invert().multiply(world));
     hand.add(paddle);
     this.paddle = paddle;
-    this.fig.owned.push(...owned);
     const floor = group.clone();
     floor.rotation.set(-Math.PI / 2, 0, 0.7);
     floor.position.set(0.62, 0.02, -0.15);
