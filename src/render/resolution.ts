@@ -1,26 +1,23 @@
 /**
- * Keeps play smooth on slower graphics chips by drawing a plainer picture when frames take too
- * long, and a better one again when there's room. Menus and text are drawn by the browser, so they stay sharp.
- * Pure logic: it only says how the picture should be drawn.
+ * Keeps play smooth on slower graphics chips by drawing fewer pixels when frames take too
+ * long, and more again when there's room. Menus and text are drawn by the browser, so they stay sharp.
+ * Pure logic: it only says what the renderer's pixel ratio should be.
  */
-import type { Samples } from './smoothing';
 
 /**
- * Slower than this on average (about 51 a second), twice running, and the picture gets coarser. The
+ * Slower than this on average (about 55 a second), twice running, and the picture gets coarser. The
  * odd late frame is normal and not worth a softer picture.
  */
-const SLOW_MS = 19.5;
+const SLOW_MS = 18.3;
 /** At or under this there may be room for a sharper one. */
 const FAST_MS = 17.2;
 /** Slower than this (under 48 a second) and one look is enough. */
 const CRAWL_MS = 21;
-/** Just after trying a better picture, slower than this (under 55) and it's undone at once. */
-const TRIAL_MS = 18.2;
 /** Frames looked at before each decision, and how many good ones in a row before going sharper. */
 const LOOK = 24;
 const STEADY = 1200;
-/** Each step's share of the last; about a quarter fewer pixels. */
-const STEP = 0.86;
+/** Each step's share of the last; about a fifth fewer pixels. */
+const STEP = 0.9;
 /** Never coarser than this many drawn pixels per CSS pixel, nor more than this many in all. */
 const COARSEST = 0.6;
 /** How far it goes to keep play smooth: any softer and the players look blurred, for little gain. */
@@ -35,32 +32,19 @@ export const sharpest = (devicePixelRatio: number, width: number, height: number
     Math.min(devicePixelRatio, 2, Math.sqrt(MOST_PIXELS / Math.max(1, width * height))),
   );
 
-/** How the picture is drawn: pixels per CSS pixel, and samples a pixel to smooth the edges. */
-export interface Level {
-  ratio: number;
-  samples: Samples;
-}
-
 /**
- * From the best picture to the quickest. Smooth edges go first: on a laptop's graphics chip they cost
- * as much as a third of the pixels, and a sharp picture without them looks better than a blurred one.
- * More than two samples can hardly be told from two.
+ * Pixels per CSS pixel, from the best picture to the quickest. Edges are smoothed at every step:
+ * leaving that out saves about as much as one or two steps, but looks far worse.
  */
-function ladder(top: number): Level[] {
-  const levels: Level[] = [
-    { ratio: top, samples: 2 },
-    { ratio: top, samples: 0 },
-  ];
+function ladder(top: number): number[] {
+  const levels = [top];
   const softest = Math.min(top, SOFTEST);
-  for (let ratio = top; ratio > softest;) {
-    ratio = Math.max(softest, ratio * STEP);
-    levels.push({ ratio, samples: 0 });
-  }
+  while (levels.at(-1)! > softest) levels.push(Math.max(softest, levels.at(-1)! * STEP));
   return levels;
 }
 
 export class AdaptiveResolution {
-  private levels: Level[];
+  private levels: number[];
   private at = 0;
   private sum = 0;
   private longest = 0;
@@ -84,11 +68,8 @@ export class AdaptiveResolution {
     this.levels = ladder(top);
   }
 
-  get level(): Level {
-    return this.levels[this.at]!;
-  }
   get ratio(): number {
-    return this.level.ratio;
+    return this.levels[this.at]!;
   }
 
   /** The window or screen changed: start again from the sharpest. */
@@ -114,9 +95,9 @@ export class AdaptiveResolution {
 
   /**
    * Give the time since the last frame and how much of it the processor was at work on it, ms.
-   * Returns the new level, or null for no change.
+   * Returns the new ratio, or null for no change.
    */
-  frame(ms: number, work = 0): Level | null {
+  frame(ms: number, work = 0): number | null {
     if (ms <= 0 || ms > 250) return null;
     this.sum += ms;
     this.longest = Math.max(this.longest, ms);
@@ -135,7 +116,7 @@ export class AdaptiveResolution {
       this.hopeless = mean > FAST_MS;
       return null;
     }
-    if (mean > (this.justRaised ? TRIAL_MS : SLOW_MS)) {
+    if (mean > SLOW_MS) {
       const again = this.slowBefore || this.justRaised || mean > CRAWL_MS;
       this.slowBefore = !again;
       this.good = 0;
@@ -151,10 +132,10 @@ export class AdaptiveResolution {
     this.good = 0;
     this.justRaised = true;
     this.at--;
-    return this.level;
+    return this.ratio;
   }
 
-  private coarser(mean: number): Level | null {
+  private coarser(mean: number): number | null {
     this.good = 0;
     if (this.justRaised) {
       // That last step up was too much: wait longer before the next try.
@@ -167,11 +148,11 @@ export class AdaptiveResolution {
     if (this.before && this.at - this.before.at >= 2 && mean > this.before.ms * 0.93) {
       this.hopeless = true;
       this.at = this.before.at;
-      return this.level;
+      return this.ratio;
     }
     if (this.at === this.levels.length - 1) return null;
     this.before ??= { ms: mean, at: this.at };
     this.at++;
-    return this.level;
+    return this.ratio;
   }
 }

@@ -58,7 +58,7 @@ describe('drawing resolution', () => {
     // The limit lifted (plugged in again): it's ready to help with a real slowdown.
     play(r, 5, () => 5);
     play(r, 5, (ratio) => 6 + 22 * ratio * ratio);
-    expect(r.level.samples).toBe(0);
+    expect(r.ratio).toBeLessThan(1);
     r.reset(1.25); // a new window size: worth another look
     expect(r.ratio).toBe(1.25);
     play(r, 5, (ratio) => 30 * ratio);
@@ -104,31 +104,30 @@ describe('drawing resolution', () => {
       r.frame(22.4, 8);
       if (r.ratio < 1) plain += 22.4;
     }
-    expect(r.level).toEqual({ ratio: 1, samples: 2 });
+    expect(r.ratio).toBe(1);
     expect(plain).toBeLessThan(1200); // ms
   });
 
-  it('RES-08 smooth edges go before sharpness, within about half a second of a bad slowdown', () => {
+  it('RES-08 it reacts to a bad slowdown in about half a second, by a small step, and undoes a try that fails at once', () => {
     const r = new AdaptiveResolution(1);
-    expect(r.level).toEqual({ ratio: 1, samples: 2 });
     let t = 0;
-    while (r.level.samples && t < 5000) {
+    while (r.ratio === 1 && t < 5000) {
       r.frame(30, 8);
       t += 30;
     }
     expect(t).toBeLessThan(800);
-    expect(r.ratio).toBe(1); // still sharp
-    // That was enough: it goes no further, and smooths again when there's room.
+    expect(r.ratio).toBeCloseTo(0.9);
+    // That was enough: it goes no further, and sharpens again when there's room.
     for (let i = 0; i < 300; i++) r.frame(17, 8);
-    expect(r.level).toEqual({ ratio: 1, samples: 0 });
+    expect(r.ratio).toBeCloseTo(0.9);
     for (let i = 0; i < 1300; i++) r.frame(16.7, 8);
-    expect(r.level).toEqual({ ratio: 1, samples: 2 });
+    expect(r.ratio).toBe(1);
     // If that turns out too much, it's undone in under half a second, and not tried again for a while.
     for (let i = 0; i < 48; i++) r.frame(20, 8);
-    expect(r.level.samples).toBe(0);
+    expect(r.ratio).toBeCloseTo(0.9);
     for (let i = 0; i < 3000; i++) expect(r.frame(16.7, 8)).toBeNull();
     for (let i = 0; i < 1000; i++) r.frame(16.7, 8);
-    expect(r.level.samples).toBe(2);
+    expect(r.ratio).toBe(1);
     for (let i = 0; i < 4000; i++) r.frame(16.7, 8);
     // One long hitch isn't a slow spell.
     for (let i = 0; i < 300; i++) expect(r.frame(i % 100 ? 16.7 : 240, 8)).toBeNull();

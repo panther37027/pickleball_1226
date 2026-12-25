@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## v1.10.2 — 2026-12-25
+
+Smooth edges all the time, on battery too.
+
+### Changed
+
+- Edges stay smooth however slow it gets. v1.10.1 left smoothing out first, which looked ragged. Instead the picture gets smaller in finer steps (10% at a time, never under 70%), which saves nearly as much. It now aims for 55 or more frames a second (was 51).
+- The court's lines, and the basketball lines at Wailupe and Jones Farm, are solid right to the far end. They used to break into dashes.
+- The smoothed picture is copied to the screen once instead of twice, about 3% less work a frame.
+- Tests: RES-08 rewritten to match.
+
 ## v1.10.1 — 2026-12-25
 
 Smoother on battery, in every location.

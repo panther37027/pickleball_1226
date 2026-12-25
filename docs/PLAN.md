@@ -237,7 +237,7 @@ Score bug (score + server number + whose serve), call text ("Fault – Kitchen")
 
 ### 6.16 As built (v1.9.0)
 
-- The graphics chip is the limit, not the processor: on an Intel UHD 620 a 1080p frame takes 9 to 14 ms of it, and nearly all of that goes with the number of pixels. `src/render/resolution.ts` changes the renderer's pixel ratio (since v1.10.1, after dropping edge smoothing; 0.7 to 2, less only on huge windows, and never more than 3.7 million pixels) after two slow looks of 24 frames each, or one very slow one. If going coarser doesn't help, something else is the limit, so it goes back and leaves it. When the processor alone needs more than 14 ms a frame it doesn't try.
+- The graphics chip is the limit, not the processor: on an Intel UHD 620 a 1080p frame takes 9 to 14 ms of it, and nearly all of that goes with the number of pixels. `src/render/resolution.ts` changes the renderer's pixel ratio (0.7 to 2, less only on huge windows, and never more than 3.7 million pixels) after two slow looks of 24 frames each, or one very slow one. If going coarser doesn't help, something else is the limit, so it goes back and leaves it. When the processor alone needs more than 14 ms a frame it doesn't try.
 - `mergeStatic` (`src/render/venues.ts`) paints plain colours onto the shapes, so they share one material, and splits scenery at `SHADOW_REACH`: only the near part looks for shadows. New scenery should use `std()` or `matte()` with a plain colour to get this for free.
 - `std()` in `venueKit.ts` gives a Lambert material for anything rougher than 0.75. Highlights are most of the cost of a pixel and don't show on those.
 - `warmUp()` in `main.ts` uses `compileAsync` after a location or players are added, and holds the last picture until the driver has finished. The location waits for the models (up to 4 s), so it's built once.
@@ -251,9 +251,10 @@ Score bug (score + server number + whose serve), call text ("Fault – Kitchen")
 - `src/render/slices.ts` cuts the hills into eight wedges by bearing and hides those out of view (`venue.cull`). It wasn't worth it for trees and walls: the extra pieces cost more than they saved.
 - `shareSkeletons` moves each part's packing into its `bindMatrix`, so a figure's body, eyes, brows and hair use one skeleton.
 
-### 6.18 As built (v1.10.1)
+### 6.18 As built (v1.10.1 and v1.10.2)
 
-- `SmoothPicture` (`src/render/smoothing.ts`) draws to one side with 2 or 0 samples and copies the result to the canvas, because a canvas's own smoothing can't be changed once it's made. `AdaptiveResolution` has a ladder of levels: full size with 2 samples, full size with none, then smaller. If two steps down don't help, something else sets the pace, so it goes back up and waits for quick frames.
+- `SmoothPicture` (`src/render/smoothing.ts`) draws to one side with 2 samples a pixel and copies the result straight to the canvas. Smoothing stays on at every size: leaving it out saves 21% of a frame at Wailupe, but drawing at 86% saves 17% and looks far better (v1.10.2). `AdaptiveResolution` goes down in steps of 10%. If two steps don't help, something else sets the pace, so it goes back up and waits for quick frames.
+- Painted lines (`src/render/lines.ts`) work out how much of each pixel they cover, so they don't break up when they're thinner than one. Use `straight`, `curve` and `paintLines` for any new ones.
 - `stillHands` (`src/render/hands.ts`) fixes the fingers to the hand when a player is built: 26 joints instead of 66. A new clip that moves fingers would need them back.
 - Dan's laptop can hold every program to about 45 fps on battery, a blank page included. Check that first (time `requestAnimationFrame` on an empty page) before reading anything into a frame rate there. To compare versions, run Chrome with `--disable-gpu-vsync --disable-frame-rate-limit`.
 - Keep each material's `side` when merging scenery: the gym's side camera looks in through the backs of the walls.

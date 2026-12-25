@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { paintLines, straight } from './lines';
 import { matte } from './venueKit';
 import { COURT, HALF_LENGTH, HALF_WIDTH, netHeightAt } from '../sim/court';
 
@@ -49,10 +50,9 @@ export function buildCourt(
   group.add(surface);
 
   // Lines (drawn inside the court boundary; lines count as part of the area they bound)
-  const lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const lw = COURT.lineWidth;
   const lines: THREE.BufferGeometry[] = [];
-  const addLine = (...at: Parameters<typeof flat>) => lines.push(flat(...at));
+  const addLine = (...at: Parameters<typeof straight>) => lines.push(straight(...at));
   addLine(lw, COURT.length, -HALF_WIDTH + lw / 2, 0); // sidelines
   addLine(lw, COURT.length, HALF_WIDTH - lw / 2, 0);
   addLine(COURT.width, lw, 0, -HALF_LENGTH + lw / 2); // baselines
@@ -63,10 +63,7 @@ export function buildCourt(
     addLine(lw, centerLen, 0, side * (COURT.kitchenDepth + centerLen / 2)); // centre lines
   }
 
-  const marks = new THREE.Mesh(mergeGeometries(lines), lineMat);
-  marks.name = 'lines';
-  marks.position.y = 0.004;
-  group.add(marks);
+  group.add(paintLines(lines, new THREE.MeshBasicMaterial({ color: 0xffffff }), 0.004));
 
   // Net: a sagging mesh following netHeightAt(x)
   const postX = HALF_WIDTH + COURT.netPostOffset;

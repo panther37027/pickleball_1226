@@ -848,7 +848,6 @@ function draw(frameDt: number, alpha: number): void {
   if (venueBuilt && !warming) {
     venue.cull?.(camera);
     for (const v of playerViews) v.seenFrom?.(camera.position);
-    picture.samples = resolution.level.samples;
     picture.render(scene, camera);
   }
 }
@@ -1206,7 +1205,6 @@ declare global {
         triangles: number;
         shaders: number;
         resolution: number;
-        samples: number;
       };
       /** Ring colours under each player (null for CPUs). */
       rings: () => (number | null)[];
@@ -1269,7 +1267,6 @@ window.__pickleball = {
     triangles: renderer.info.render.triangles,
     shaders: renderer.info.programs?.length ?? 0,
     resolution: resolution.ratio,
-    samples: picture.samples,
   }),
   rings: () =>
     rings.map((r) => (r ? (r.material as THREE.MeshBasicMaterial).color.getHex() : null)),
