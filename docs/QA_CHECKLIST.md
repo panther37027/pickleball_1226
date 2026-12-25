@@ -183,8 +183,8 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `CHR-10` Computer players are fair to tan, each different; people can pick any of six skin tones
 - `CHR-11` No point on a face is missing its shading direction (they drew black) (`tests/unit/model.test.ts`)
 - `CHR-12` The bodies carry the coordinates that place their painted skin, faces included (`tests/unit/model.test.ts`)
-- `CHR-13` Eyes and brows are left out only while the back of the head is to the camera; one skeleton does for a whole figure (`tests/unit/model.test.ts`)
-- `CHR-14` Fingers fixed to the hand look the same, with 26 joints a player instead of 66 (`tests/unit/model.test.ts`)
+- `CHR-13` All the players are one thing to draw, with every point just where their own parts put it, glasses and dropped paddles included (`tests/unit/model.test.ts`)
+- `CHR-14` Fingers fixed to the hand look the same, with 26 joints a player instead of 66, whatever the hair (`tests/unit/model.test.ts`)
 - `AGE-01` Children and older people are the right size, stand on the ground, and children have bigger heads and narrower shoulders (`tests/unit/model.test.ts`)
 - `CHR-08` Serving: the free hand holds the ball, then lets go; every pose is finite
 - `CHR-07` Each person in a match gets their own ring colour, unlike any team shirt
@@ -219,6 +219,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `VEN-19` Nothing pokes out of the front of a basketball backboard
 - `VEN-20` Each location's still scenery is only a few pieces to draw, and none of it beyond the reach of shadows looks for any
 - `VEN-21` Wailupe leaves out only the hills behind the camera, from every camera
+- `VEN-22` Only scenery out of reach of shadows is lit at its corners; a location left behind gives back its shadow picture
 - `STA-01` Match stats agree with what happened on court (`tests/unit/finale.test.ts`)
 - `STA-02` Shots are counted by kind and team; the longest rally starts again each point
 - `END-01` Winners dance and losers cry, each on their own side of the net and apart from each other

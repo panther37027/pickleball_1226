@@ -198,6 +198,33 @@ describe('venues', () => {
         expect(Math.abs(pos.getY(i))).toBeLessThan(0.6);
   });
 
+  it('VEN-22 only scenery out of reach of shadows is lit at its corners, and a location left behind gives back its shadow picture', () => {
+    const scene = new THREE.Scene();
+    let previous: ReturnType<typeof loadVenue> | null = null;
+    for (const id of IDS) {
+      let returned = 0;
+      const lights = previous ? 1 : 0;
+      previous?.group.traverse((o) => {
+        const { isDirectionalLight, shadow } = o as THREE.DirectionalLight;
+        if (!isDirectionalLight) return;
+        shadow.map = new THREE.WebGLRenderTarget(4, 4);
+        shadow.map.addEventListener('dispose', () => returned++);
+      });
+      previous = loadVenue(scene, id, previous, fakeNatureAssets());
+      expect(returned, id).toBeGreaterThanOrEqual(lights);
+      let far = 0;
+      previous.group.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || Array.isArray(m.material)) return;
+        if (m.material.customProgramCacheKey() !== 'light-at-corners') return;
+        far++;
+        expect(m.receiveShadow || m.castShadow, id).toBe(false);
+        expect(m.geometry.attributes.color, id).toBeDefined();
+      });
+      expect(far, id).toBeGreaterThan(0);
+    }
+  });
+
   it('VEN-21 Wailupe leaves out only the hills behind the camera', () => {
     const scene = new THREE.Scene();
     const v = loadVenue(scene, 'wailupe', null);

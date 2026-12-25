@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## v1.11.0 — 2026-12-25
+
+Smoother rallies. Everything looks the same.
+
+### Changed
+
+- All the players, with their hair, eyes, glasses and paddles, are drawn as one piece instead of up to 40. Every location has about half as many pieces to draw (Wailupe 74 to 37, the gym 53 to 30), and the game's side of drawing takes about half as long.
+- Hills, trees and houses out of reach of shadows are lit at the corners of each triangle instead of at every pixel: 8% less work for the graphics chip at Wailupe.
+- Working out a shot takes less than half the time, and a few seconds of play nobody sees are run while loading, so the first shots of a match don't hold up a frame (4.9 to 0.5 ms).
+- Together, at Wailupe: about 111 to 132 frames a second with the screen's limit lifted, and 62 to 69 with the processor slowed to a battery's pace, where the slowest half second went from 51 to 64.
+
+### Fixed
+
+- Since v1.10.1 most adults' fingers were left stretched out: their hair has a skeleton of its own, and that stopped the fingers from being set.
+- Glasses were five separate things to draw, for each player wearing them.
+- Changing location left the last one's shadow picture in the graphics chip's memory, 16 MB or more each time.
+- Tests: CHR-13..14 rewritten, VEN-22.
+
 ## v1.10.2 — 2026-12-25
 
 Smooth edges all the time, on battery too.

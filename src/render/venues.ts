@@ -12,6 +12,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { COURT, HALF_LENGTH } from '../sim/court';
 import type { AmbienceKind, Surface } from '../audio/sfx';
 import type { GameAssets } from './assets';
+import { lightAtCorners } from './farLight';
 import { buildCourt } from './court';
 import { sliceCuller } from './slices';
 import {
@@ -688,14 +689,14 @@ const isDull = (m: PlainMaterial) =>
     : Boolean(m.userData.shadowed);
 
 /** One material for everything painted that shares a paintKey. Facets are in the shapes themselves. */
-function paintedLike(m: PlainMaterial): PlainMaterial {
+function paintedLike(m: PlainMaterial, near: boolean): PlainMaterial {
   const look = {
     color: 0xffffff,
     vertexColors: true,
     side: m.side,
     fog: (m as THREE.MeshLambertMaterial).fog,
   };
-  if (isDull(m)) return matte(look);
+  if (isDull(m)) return near ? matte(look) : lightAtCorners(new THREE.MeshLambertMaterial(look));
   const plain = m.clone();
   plain.setValues(look);
   (plain as THREE.MeshStandardMaterial).flatShading = false;
@@ -796,14 +797,14 @@ export function mergeStatic(group: THREE.Group): void {
     if (kind) {
       if ((material as THREE.MeshStandardMaterial).flatShading) g = facets(g);
       paint(g, material.color, vc);
-      let plain = painted.get(kind);
+      let plain = painted.get(`${kind}|${near}`);
       if (!plain) {
-        plain = paintedLike(material);
-        painted.set(kind, plain);
+        plain = paintedLike(material, near);
+        painted.set(`${kind}|${near}`, plain);
       }
       material = plain;
     } else if (!vc && g.attributes.color) g.deleteAttribute('color');
-    const key = `${material.uuid}|${near}|${m.renderOrder}`;
+    const key = `${kind ?? material.uuid}|${near}|${m.renderOrder}`;
     const b = buckets.get(key) ?? {
       material,
       near,
@@ -864,6 +865,8 @@ export function loadVenue(
   if (previous) {
     scene.remove(previous.group);
     previous.group.traverse((o) => {
+      const light = o as THREE.DirectionalLight;
+      if (light.isDirectionalLight) light.dispose(); // its shadow picture is a big one
       const m = o as THREE.Mesh;
       m.geometry?.dispose();
       const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];

@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import type { GameAssets } from './assets';
 import { buildCourt } from './court';
 import { LEAF, shrub, tree } from './foliage';
+import { lightAtCorners } from './farLight';
 import { fairDay } from './island';
 import { hibiscus, plantationHouse } from './plantationHouse';
 import { CROSS_LEGGED } from './modelCharacter';
@@ -171,7 +172,9 @@ function buildValley(): THREE.Group {
   g.setIndex(idx);
   g.computeVertexNormals();
   g.setIndex(visibleLand(pos, idx, A, R));
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const material = lightAtCorners(
+    new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
+  );
   const valley = new THREE.Group();
   valley.name = 'valley';
   valley.userData.dynamic = true; // keep it apart: it's the horizon
