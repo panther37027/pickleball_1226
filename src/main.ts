@@ -45,6 +45,7 @@ import {
 } from './render/playerMarks';
 import { createScene } from './render/scene';
 import { AdaptiveResolution, sharpest } from './render/resolution';
+import { SmoothPicture } from './render/smoothing';
 import { CPU_SKINS, SKINS } from './render/skin';
 import { type VenueHandle, emptyVenue, loadVenue } from './render/venues';
 import { HALF_WIDTH, type Side, sideSign as facing } from './sim/court';
@@ -78,6 +79,7 @@ const promptEl = $('prompt');
 const { renderer, scene, camera } = createScene($('app'));
 const sharpestNow = () => sharpest(window.devicePixelRatio, window.innerWidth, window.innerHeight);
 const resolution = new AdaptiveResolution(sharpestNow());
+const picture = new SmoothPicture(renderer);
 renderer.setPixelRatio(resolution.ratio);
 const perf = new PerfOverlay(document.body);
 
@@ -846,7 +848,8 @@ function draw(frameDt: number, alpha: number): void {
   if (venueBuilt && !warming) {
     venue.cull?.(camera);
     for (const v of playerViews) v.seenFrom?.(camera.position);
-    renderer.render(scene, camera);
+    picture.samples = resolution.level.samples;
+    picture.render(scene, camera);
   }
 }
 
@@ -1198,7 +1201,13 @@ declare global {
       /** Each player's feet on the court (metres). */
       positions: () => { x: number; z: number }[];
       /** Draw calls and triangles in the last frame (performance checks). */
-      renderInfo: () => { calls: number; triangles: number; shaders: number; resolution: number };
+      renderInfo: () => {
+        calls: number;
+        triangles: number;
+        shaders: number;
+        resolution: number;
+        samples: number;
+      };
       /** Ring colours under each player (null for CPUs). */
       rings: () => (number | null)[];
       /** Who each player is in this match: man, woman, boy, girl… */
@@ -1260,6 +1269,7 @@ window.__pickleball = {
     triangles: renderer.info.render.triangles,
     shaders: renderer.info.programs?.length ?? 0,
     resolution: resolution.ratio,
+    samples: picture.samples,
   }),
   rings: () =>
     rings.map((r) => (r ? (r.material as THREE.MeshBasicMaterial).color.getHex() : null)),

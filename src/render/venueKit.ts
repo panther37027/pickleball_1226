@@ -18,7 +18,7 @@ const canDraw = () =>
 export type SceneryMaterial = THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
 
 /** Rougher than this looks the same without highlights, which are most of the cost of a pixel. */
-const MATTE = 0.75;
+export const MATTE = 0.75;
 
 /** Materials are shared by colour and settings, which keeps the number of draw state changes down. */
 const materialCache = new Map<string, SceneryMaterial>();

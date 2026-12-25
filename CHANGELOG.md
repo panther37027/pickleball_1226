@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## v1.10.1 — 2026-12-25
+
+Smoother on battery, in every location.
+
+### Changed
+
+- When play slows, the edges stop being smoothed first, and the picture is only made softer if that isn't enough. On a laptop's graphics chip smoothing was a third of every frame: on battery Wailupe goes from about 63 to 75-80 frames a second with the screen's limit lifted, still at full sharpness.
+- It reacts in about half a second instead of two, undoes a better picture at once if it turns out too much, and waits longer before trying it.
+- Edges are smoothed with two samples instead of four, which can hardly be told apart.
+- About a quarter less work for the processor each frame. Players' fingers never moved, but were worked out every frame; now they're part of the hand. Dull scenery, clouds, the court's surface and paddles share materials, so there's less to draw.
+
+### Fixed
+
+- On a computer that limits the frame rate itself, as some laptops do on battery, the picture could get softer for nothing and then stop adapting for good.
+- Tests: CHR-14, RES-08..09.
+
 ## v1.10.0 — 2026-12-25
 
 Wailupe runs as fast as the beach, and every location is lighter, mostly for a laptop on battery.

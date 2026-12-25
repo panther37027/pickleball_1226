@@ -11,6 +11,7 @@ import {
   bakeFigure,
   buildFigure,
 } from '../../src/render/modelCharacter';
+import { stillHands, withoutFingers } from '../../src/render/hands';
 import { loadVenue } from '../../src/render/venues';
 import { vec } from '../../src/sim/vec';
 
@@ -206,6 +207,46 @@ describe('character models', () => {
         expect(at(x, z).every(Boolean), `${x},${z}`).toBe(true);
       expect(new Set(fig.meshes.map((m) => m.skeleton)).size).toBe(1);
       c.dispose();
+    }
+  });
+
+  it('CHR-14 fingers fixed to the hand look the same, with 26 joints a player instead of 66', () => {
+    const idle = assets.clips.get('Idle_Loop')!;
+    for (const [body, build] of [
+      ['male', undefined],
+      ['female', 'older-woman'],
+    ] as const) {
+      /** Every point of the body, with one hand turned, as the graphics card would place it. */
+      const points = (still: boolean) => {
+        const fig = buildFigure(assets, { ...look, body, build })!;
+        if (still) stillHands(fig, idle);
+        const mixer = new THREE.AnimationMixer(fig.model);
+        mixer.clipAction(still ? withoutFingers(idle) : idle).play();
+        mixer.setTime(0.7);
+        fig.bones.get('hand_r')!.rotateX(0.6);
+        fig.model.updateMatrixWorld(true);
+        const v = new THREE.Vector3();
+        const at = fig.meshes.flatMap((m) =>
+          Array.from({ length: m.geometry.attributes.position!.count }, (_, i) =>
+            m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld).toArray(),
+          ),
+        );
+        return { at, joints: fig.meshes[0]!.skeleton.bones.length };
+      };
+      const [before, after] = [points(false), points(true)];
+      expect(before.joints).toBeGreaterThan(60);
+      expect(after.joints).toBeLessThan(28);
+      let worst = 0;
+      let off = 0;
+      before.at.forEach((p, i) => {
+        const q = after.at[i]!;
+        const d = Math.hypot(p[0]! - q[0]!, p[1]! - q[1]!, p[2]! - q[2]!);
+        worst = Math.max(worst, d);
+        if (d > 0.001) off++;
+      });
+      // Metres: only a few points where the wrist bends differ at all.
+      expect(off).toBeLessThan(before.at.length * 0.01);
+      expect(worst).toBeLessThan(0.008);
     }
   });
 

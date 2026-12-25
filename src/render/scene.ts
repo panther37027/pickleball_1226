@@ -8,7 +8,8 @@ export interface SceneParts {
 
 /** Renderer and camera. The venue (see venues.ts) supplies sky, lights, ground and the court. */
 export function createScene(container: HTMLElement): SceneParts {
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  // Edges are smoothed by SmoothPicture instead, which can change how much.
+  const renderer = new THREE.WebGLRenderer({ antialias: false });
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;

@@ -269,15 +269,18 @@ function buildSand(): THREE.Mesh {
 
 // ------------------------------------------------------------------ clouds
 
+/** Three different clouds, one above another in a single picture. */
+const CLOUDS = 3;
 function cloudTexture(rand: () => number): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
   c.width = 256;
-  c.height = 128;
+  c.height = 128 * CLOUDS;
   const ctx = c.getContext('2d');
   if (!ctx) return null;
   // Puffs piled along a flat base.
-  for (let i = 0; i < 46; i++) {
+  for (let i = 0; i < 46 * CLOUDS; i++) {
+    if (i > 0 && i % 46 === 0) ctx.translate(0, 128);
     const x = 128 + (rand() + rand() - 1) * 92;
     const lift = 1 - Math.abs(x - 128) / 110;
     const r = 10 + rand() * 24 * lift;
@@ -309,22 +312,19 @@ export function buildClouds(
   const group = new THREE.Group();
   group.name = 'clouds';
   group.userData.dynamic = true;
-  const mats = [0, 1, 2].map(() => {
-    const map = cloudTexture(rand);
-    return new THREE.MeshBasicMaterial({
-      map,
-      transparent: true,
-      opacity: map ? 0.95 : 0.4,
-      depthWrite: false,
-      fog: false,
-      toneMapped: false,
-      side: THREE.DoubleSide,
-      forceSinglePass: true, // flat, so there's no far side to draw first
-    });
+  const map = cloudTexture(rand);
+  const material = new THREE.MeshBasicMaterial({
+    map,
+    transparent: true,
+    opacity: map ? 0.95 : 0.4,
+    depthWrite: false,
+    fog: false,
+    toneMapped: false,
+    side: THREE.DoubleSide,
+    forceSinglePass: true, // flat, so there's no far side to draw first
   });
   const k = radius / 300;
-  // Clouds with the same picture are drawn together.
-  const puffs: THREE.PlaneGeometry[][] = mats.map(() => []);
+  const puffs: THREE.PlaneGeometry[] = [];
   const m = new THREE.Object3D();
   for (let i = 0; i < count; i++) {
     const a = ((i + rand() * 0.7) / count) * Math.PI * 2;
@@ -334,16 +334,17 @@ export function buildClouds(
     m.lookAt(0, y * 0.4, 0);
     m.scale.x = rand() < 0.5 ? -1 : 1;
     m.updateMatrix();
-    puffs[i % 3]!.push(new THREE.PlaneGeometry(w, w * 0.34).applyMatrix4(m.matrix));
+    const g = new THREE.PlaneGeometry(w, w * 0.34).applyMatrix4(m.matrix);
+    const uv = g.attributes.uv!;
+    for (let j = 0; j < uv.count; j++) uv.setY(j, (uv.getY(j) + (i % CLOUDS)) / CLOUDS);
+    puffs.push(g);
   }
-  puffs.forEach((list, i) => {
-    if (!list.length) return;
-    const mesh = new THREE.Mesh(mergeGeometries(list), mats[i]);
-    mesh.renderOrder = -1;
-    group.add(mesh);
-    for (const g of list) g.dispose();
-  });
-  return { group, tint: (c) => mats.forEach((m) => m.color.copy(c)) };
+  // All drawn together.
+  const mesh = new THREE.Mesh(mergeGeometries(puffs), material);
+  mesh.renderOrder = -1;
+  group.add(mesh);
+  for (const g of puffs) g.dispose();
+  return { group, tint: (c) => material.color.copy(c) };
 }
 
 // ------------------------------------------------------------------ whales

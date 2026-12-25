@@ -184,6 +184,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `CHR-11` No point on a face is missing its shading direction (they drew black) (`tests/unit/model.test.ts`)
 - `CHR-12` The bodies carry the coordinates that place their painted skin, faces included (`tests/unit/model.test.ts`)
 - `CHR-13` Eyes and brows are left out only while the back of the head is to the camera; one skeleton does for a whole figure (`tests/unit/model.test.ts`)
+- `CHR-14` Fingers fixed to the hand look the same, with 26 joints a player instead of 66 (`tests/unit/model.test.ts`)
 - `AGE-01` Children and older people are the right size, stand on the ground, and children have bigger heads and narrower shoulders (`tests/unit/model.test.ts`)
 - `CHR-08` Serving: the free hand holds the ball, then lets go; every pose is finite
 - `CHR-07` Each person in a match gets their own ring colour, unlike any team shirt
@@ -196,6 +197,8 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `RES-05` Pauses and long gaps aren't slow frames; huge screens start below full size
 - `RES-06` A late frame now and then doesn't soften the picture
 - `RES-07` A busy processor doesn't soften the picture, and it never goes below 70%
+- `RES-08` Smooth edges go before sharpness, within about half a second of a bad slowdown; a better picture that's too much is undone at once
+- `RES-09` With a limit on the frame rate it soon goes back to the best picture
 - `VEN-05` Every location has a scoreboard at each end, on the centre line (to the right of the hoop at Wailupe)
 - `VEN-06` The beach sun rises from the sea on the left, crosses, sets on the right and comes round again with no jumps
 - `VEN-07` The beach has sea, drifting clouds, yuccas and no blob bushes; whales are rare (every three to seven minutes), both kinds; four umbrellas; faint shadows; a pause doesn't move the sky
