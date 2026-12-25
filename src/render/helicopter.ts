@@ -55,6 +55,7 @@ function build(): { group: THREE.Group; rotor: THREE.Group; tail: THREE.Group } 
     transparent: true,
     opacity: 0.16,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
     depthWrite: false,
   });
   const rotor = new THREE.Group();

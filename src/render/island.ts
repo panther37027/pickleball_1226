@@ -5,6 +5,7 @@
  * Everything here moves on the venue's own clock, which only runs while the game is drawing.
  */
 import * as THREE from 'three';
+import { matte } from './venueKit';
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const smooth = (a: number, b: number, v: number) => {
@@ -258,10 +259,7 @@ function buildSand(): THREE.Mesh {
   }
   g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   g.computeVertexNormals();
-  const sand = new THREE.Mesh(
-    g,
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
-  );
+  const sand = new THREE.Mesh(g, matte({ vertexColors: true }));
   sand.receiveShadow = true;
   return sand;
 }
@@ -559,11 +557,9 @@ let yuccaMaterials: { leaf: THREE.Material[]; stem: THREE.Material; bloom: THREE
  */
 export function yucca(rand: () => number, size = 1): THREE.Group {
   yuccaMaterials ??= {
-    leaf: [0x6f9a55, 0x557f45, 0x88a868].map(
-      (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.75, side: THREE.DoubleSide }),
-    ),
-    stem: new THREE.MeshStandardMaterial({ color: 0x8a7350, roughness: 1 }),
-    bloom: new THREE.MeshStandardMaterial({ color: 0xf6f0d8, roughness: 0.8 }),
+    leaf: [0x6f9a55, 0x557f45, 0x88a868].map((color) => matte({ color, side: THREE.DoubleSide })),
+    stem: matte({ color: 0x8a7350 }),
+    bloom: matte({ color: 0xf6f0d8 }),
   };
   const { leaf, stem, bloom } = yuccaMaterials;
   const plant = new THREE.Group();

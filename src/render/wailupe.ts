@@ -24,6 +24,7 @@ import {
   castShadows,
   fence,
   hoop,
+  matte,
   palm,
   scoreboard,
   scoreboardFace,
@@ -175,10 +176,9 @@ export function buildWailupe(
   }
   const lawn = new THREE.Mesh(
     new THREE.CircleGeometry(56, 64),
-    new THREE.MeshStandardMaterial({
+    matte({
       color: lawnMap ? 0xffffff : 0x6d8c44,
       map: lawnMap,
-      roughness: 1,
     }),
   );
   lawn.rotation.x = -Math.PI / 2;

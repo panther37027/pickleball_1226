@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { matte } from './venueKit';
 import { COURT, HALF_LENGTH, HALF_WIDTH, netHeightAt } from '../sim/court';
 
 export interface CourtColors {
@@ -18,7 +19,7 @@ export function buildCourt(
   if (colors.apron !== null) {
     const apron = new THREE.Mesh(
       new THREE.PlaneGeometry(COURT.width + 6, COURT.length + 8),
-      new THREE.MeshStandardMaterial({ color: colors.apron, roughness: 0.9 }),
+      matte({ color: colors.apron }),
     );
     apron.rotation.x = -Math.PI / 2;
     apron.position.y = 0.001;
@@ -30,7 +31,7 @@ export function buildCourt(
   // Playing surface
   const surface = new THREE.Mesh(
     new THREE.PlaneGeometry(COURT.width, COURT.length),
-    new THREE.MeshStandardMaterial({ color: colors.surface, roughness: 0.9 }),
+    matte({ color: colors.surface }),
   );
   surface.userData.ground = true;
   surface.rotation.x = -Math.PI / 2;
@@ -39,7 +40,7 @@ export function buildCourt(
   group.add(surface);
 
   // Kitchen (non-volley zone) tint on both sides
-  const kitchenMat = new THREE.MeshStandardMaterial({ color: colors.kitchen, roughness: 0.9 });
+  const kitchenMat = matte({ color: colors.kitchen });
   for (const side of [1, -1]) {
     const kitchen = new THREE.Mesh(
       new THREE.PlaneGeometry(COURT.width, COURT.kitchenDepth),
@@ -94,6 +95,7 @@ export function buildCourt(
       transparent: true,
       opacity: 0.55,
       side: THREE.DoubleSide,
+      forceSinglePass: true, // or three re-prepares it twice every frame
     }),
   );
   net.name = 'net';

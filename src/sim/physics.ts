@@ -251,6 +251,10 @@ export interface FlightSummary {
 /**
  * Fast free-flight trace that ignores the net (used by the shot solver).
  * stopAt 'net' ends the trace at the net plane; 'apex' ends it once the ball starts falling.
+ *
+ * The solver flies hundreds of these for one shot, inside one frame, so this is `rk4` written out
+ * in plain numbers: the same sums in the same order (BAL-11 checks every bit), without making a
+ * dozen little objects per step.
  */
 export function traceFlight(
   ball: BallState,
@@ -260,30 +264,69 @@ export function traceFlight(
   maxTime = 8,
 ): FlightSummary {
   const r = params.ballRadius;
-  let cur = ball;
+  const { dragK, magnusK, gravity } = params;
+  const half = dt / 2;
+  const sixth = dt / 6;
+  const { x: wx, y: wy, z: wz } = ball.w;
+  let { x: px, y: py, z: pz } = ball.p;
+  let { x: vx, y: vy, z: vz } = ball.v;
   let t = 0;
   let netY: number | null = null;
   let netX: number | null = null;
-  let apexY = ball.p.y;
+  let apexY = py;
   while (t < maxTime) {
-    const next = rk4(cur, dt, params);
-    if (next.p.y > apexY) apexY = next.p.y;
-    if (stopAt === 'apex' && next.v.y < 0) {
-      return { landing: next.p, tLand: t, netY, netX, apexY };
+    let k = -dragK * Math.hypot(vx, vy, vz);
+    const a1x = k * vx + magnusK * (wy * vz - wz * vy);
+    const a1y = k * vy + magnusK * (wz * vx - wx * vz) - gravity;
+    const a1z = k * vz + magnusK * (wx * vy - wy * vx);
+    const v2x = vx + a1x * half;
+    const v2y = vy + a1y * half;
+    const v2z = vz + a1z * half;
+    k = -dragK * Math.hypot(v2x, v2y, v2z);
+    const a2x = k * v2x + magnusK * (wy * v2z - wz * v2y);
+    const a2y = k * v2y + magnusK * (wz * v2x - wx * v2z) - gravity;
+    const a2z = k * v2z + magnusK * (wx * v2y - wy * v2x);
+    const v3x = vx + a2x * half;
+    const v3y = vy + a2y * half;
+    const v3z = vz + a2z * half;
+    k = -dragK * Math.hypot(v3x, v3y, v3z);
+    const a3x = k * v3x + magnusK * (wy * v3z - wz * v3y);
+    const a3y = k * v3y + magnusK * (wz * v3x - wx * v3z) - gravity;
+    const a3z = k * v3z + magnusK * (wx * v3y - wy * v3x);
+    const v4x = vx + a3x * dt;
+    const v4y = vy + a3y * dt;
+    const v4z = vz + a3z * dt;
+    k = -dragK * Math.hypot(v4x, v4y, v4z);
+    const a4x = k * v4x + magnusK * (wy * v4z - wz * v4y);
+    const a4y = k * v4y + magnusK * (wz * v4x - wx * v4z) - gravity;
+    const a4z = k * v4z + magnusK * (wx * v4y - wy * v4x);
+    const nx = px + (vx + (v2x + v3x) * 2 + v4x) * sixth;
+    const ny = py + (vy + (v2y + v3y) * 2 + v4y) * sixth;
+    const nz = pz + (vz + (v2z + v3z) * 2 + v4z) * sixth;
+    const nvy = vy + (a1y + (a2y + a3y) * 2 + a4y) * sixth;
+
+    if (ny > apexY) apexY = ny;
+    if (stopAt === 'apex' && nvy < 0)
+      return { landing: { x: nx, y: ny, z: nz }, tLand: t, netY, netX, apexY };
+    if (netY === null && pz !== 0 && Math.sign(pz) !== Math.sign(nz)) {
+      const f = pz / (pz - nz);
+      netY = py + (ny - py) * f;
+      netX = px + (nx - px) * f;
+      if (stopAt === 'net')
+        return { landing: { x: nx, y: ny, z: nz }, tLand: t, netY, netX, apexY };
     }
-    if (netY === null && cur.p.z !== 0 && Math.sign(cur.p.z) !== Math.sign(next.p.z)) {
-      const f = cur.p.z / (cur.p.z - next.p.z);
-      netY = cur.p.y + (next.p.y - cur.p.y) * f;
-      netX = cur.p.x + (next.p.x - cur.p.x) * f;
-      if (stopAt === 'net') return { landing: next.p, tLand: t, netY, netX, apexY };
+    if (ny < r) {
+      const f = (py - r) / (py - ny);
+      const landing = { x: px + (nx - px) * f, y: 0, z: pz + (nz - pz) * f };
+      return { landing, tLand: t + f * dt, netY, netX, apexY };
     }
-    if (next.p.y < r) {
-      const f = (cur.p.y - r) / (cur.p.y - next.p.y);
-      const landing = lerp(cur.p, next.p, f);
-      return { landing: { ...landing, y: 0 }, tLand: t + f * dt, netY, netX, apexY };
-    }
-    cur = next;
+    vx += (a1x + (a2x + a3x) * 2 + a4x) * sixth;
+    vy = nvy;
+    vz += (a1z + (a2z + a3z) * 2 + a4z) * sixth;
+    px = nx;
+    py = ny;
+    pz = nz;
     t += dt;
   }
-  return { landing: cur.p, tLand: t, netY, netX, apexY };
+  return { landing: { x: px, y: py, z: pz }, tLand: t, netY, netX, apexY };
 }

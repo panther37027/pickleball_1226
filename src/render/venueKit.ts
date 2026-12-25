@@ -15,21 +15,40 @@ export interface ScoreboardTeam {
 const canDraw = () =>
   typeof document !== 'undefined' && typeof document.createElement === 'function';
 
+export type SceneryMaterial = THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
+
+/** Rougher than this looks the same without highlights, which are most of the cost of a pixel. */
+const MATTE = 0.75;
+
 /** Materials are shared by colour and settings, which keeps the number of draw state changes down. */
-const materialCache = new Map<string, THREE.MeshStandardMaterial>();
-export function std(color: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) {
+const materialCache = new Map<string, SceneryMaterial>();
+export function std(
+  color: number,
+  extra: Partial<THREE.MeshStandardMaterialParameters> = {},
+): SceneryMaterial {
   const key = `${color}|${JSON.stringify(extra)}`;
   let m = materialCache.get(key);
   if (!m) {
-    m = new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true, ...extra });
+    const { roughness = 0.8, ...rest } = extra;
+    m =
+      roughness >= MATTE && !rest.metalness
+        ? matte({ color, flatShading: true, ...rest })
+        : new THREE.MeshStandardMaterial({ color, roughness, flatShading: true, ...rest });
     materialCache.set(key, m);
   }
   return m;
 }
 
+/** A dull surface that takes shadows: grass, sand, painted courts, wood, rock. */
+export function matte(p: THREE.MeshLambertMaterialParameters): THREE.MeshLambertMaterial {
+  const m = new THREE.MeshLambertMaterial(p);
+  m.userData.shadowed = true; // see mergeStatic
+  return m;
+}
+
 /** True for materials from `std`: shared by every venue, so kept when one is unloaded. */
 export const isSharedMaterial = (m: THREE.Material): boolean =>
-  [...materialCache.values()].includes(m as THREE.MeshStandardMaterial);
+  [...materialCache.values()].includes(m as SceneryMaterial);
 
 export function box(
   w: number,
@@ -348,9 +367,9 @@ export function hoop(
   return g;
 }
 
-let linkMaterial: THREE.MeshStandardMaterial | null = null;
+let linkMaterial: SceneryMaterial | null = null;
 /** Chain-link: a see-through diamond weave (plain and faint where there's no canvas). */
-function chainLink(): THREE.MeshStandardMaterial {
+function chainLink(): SceneryMaterial {
   if (linkMaterial) return linkMaterial;
   const map = canvasTexture(64, 64, (c) => {
     c.clearRect(0, 0, 64, 64);
@@ -373,6 +392,7 @@ function chainLink(): THREE.MeshStandardMaterial {
     opacity: map ? 0.55 : 0.15,
     depthWrite: false,
     flatShading: false,
+    forceSinglePass: true, // or three re-prepares it twice every frame
   });
   linkMaterial.map = map;
   return linkMaterial;

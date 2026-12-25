@@ -70,8 +70,15 @@ export class PerfCounter {
 }
 
 /** One line of text for a snapshot, plus draw calls and triangles from the renderer. */
-export function perfText(s: PerfSnapshot | null, calls: number, triangles: number): string {
-  const r = `${calls} draws · ${(triangles / 1000).toFixed(0)}k tris`;
+export function perfText(
+  s: PerfSnapshot | null,
+  calls: number,
+  triangles: number,
+  resolution?: number,
+): string {
+  const r =
+    `${calls} draws · ${(triangles / 1000).toFixed(0)}k tris` +
+    (resolution === undefined ? '' : ` · ${Math.round(resolution * 100)}% resolution`);
   if (!s) return `-- fps\n${r}`;
   return (
     `${Math.round(s.fps)} fps · ${s.frameMs.toFixed(1)} ms (worst ${s.worstMs.toFixed(0)})\n` +
@@ -104,10 +111,16 @@ export class PerfOverlay {
   }
 
   /** Call once per rendered frame. */
-  frame(startMs: number, workMs: number, calls: number, triangles: number): void {
+  frame(
+    startMs: number,
+    workMs: number,
+    calls: number,
+    triangles: number,
+    resolution?: number,
+  ): void {
     if (!this.shown) return;
     if (this.counter.frame(startMs, workMs) || !this.el.textContent)
-      this.el.textContent = perfText(this.counter.latest, calls, triangles);
+      this.el.textContent = perfText(this.counter.latest, calls, triangles, resolution);
   }
 
   /** Rendering stopped (pause, menu, hidden tab): say so rather than show a stale rate. */

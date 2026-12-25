@@ -274,6 +274,17 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 
 ---
 
+## v1.8 — Smooth play
+
+- [x] Performance audit of all four locations: frame time, graphics time by part, loading, hitches, memory
+- [x] Automatic resolution, cheaper matte surfaces, background material preparation, one build per location, quicker shot solver
+- [x] Bounce marks were never removed, so matches got slower as they went on: fixed
+- [x] Tests: BAL-11, RND-08, RES-01..06
+- [ ] Hands-on: a phone, a Mac and a 4K screen
+- [ ] Ideas: a picture quality setting; lighter far-off scenery at Wailupe; fewer short-lived objects per frame in the players' animation
+
+---
+
 ## Ongoing (every change)
 
 Standing rules for every change.

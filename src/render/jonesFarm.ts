@@ -24,6 +24,7 @@ import {
   canvasTexture,
   castShadows,
   hoop,
+  matte,
   scoreboard,
   scoreboardFace,
   std,
@@ -85,10 +86,9 @@ export function buildJonesFarm(
   flat(
     400,
     400,
-    new THREE.MeshStandardMaterial({
+    matte({
       color: lawnMap ? 0xffffff : 0x5f8440,
       map: lawnMap,
-      roughness: 1,
     }),
     0,
     -0.03,
