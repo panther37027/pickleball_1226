@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { type Page, expect, test } from '@playwright/test';
+import { WAILUPE_PEOPLE } from '../../src/ui/names';
 
 /** After Start match: close the controls screen (shown when people play), then play. */
 async function letsPlay(page: Page) {
@@ -244,7 +245,14 @@ test('E2E-10 players can be renamed: the name shows by them before the first poi
     await expect(name).toHaveValue(/^[A-Z][a-z]+$/); // a random one to start with
     await expect(page.getByLabel('Name of position 2')).toHaveValue('Bob'); // the gym's suggestion
     await page.getByLabel('Venue').selectOption('wailupe');
-    await expect(page.getByLabel('Name of position 2')).not.toHaveValue('Bob');
+    // One of Wailupe's own instead. They have a Bob too, but he isn't an older man.
+    const regulars = WAILUPE_PEOPLE.map((p) => `${p.name}, ${p.kind}`);
+    await expect
+      .poll(async () => {
+        const who = await page.getByLabel('Name of position 2').inputValue();
+        return `${who}, ${await page.getByLabel('Gender of position 2').inputValue()}`;
+      })
+      .toMatch(new RegExp(`^(${regulars.join('|')})$`));
     await page.getByLabel('Venue').selectOption('gym');
     await expect(page.getByLabel('Gender of position 2')).toHaveValue('older-man');
     await name.fill('Dan [1]'); // the brackets don't change the location
