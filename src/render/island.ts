@@ -5,7 +5,7 @@
  * Everything here moves on the venue's own clock, which only runs while the game is drawing.
  */
 import * as THREE from 'three';
-import { matte } from './venueKit';
+import { ORDER, matte } from './venueKit';
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const smooth = (a: number, b: number, v: number) => {
@@ -140,7 +140,7 @@ export function buildSky(u: SkyUniforms): THREE.Mesh {
     }),
   );
   sky.name = 'sky';
-  sky.renderOrder = -2;
+  sky.renderOrder = ORDER.sky; // last: only where nothing else is
   sky.frustumCulled = false;
   sky.userData.dynamic = true;
   return sky;
@@ -230,6 +230,7 @@ function buildSea(u: SkyUniforms): THREE.Mesh {
     }),
   );
   sea.name = 'sea';
+  sea.renderOrder = ORDER.land;
   sea.position.y = -0.55;
   sea.frustumCulled = false;
   sea.userData.dynamic = true;
@@ -261,6 +262,7 @@ function buildSand(): THREE.Mesh {
   g.computeVertexNormals();
   const sand = new THREE.Mesh(g, matte({ vertexColors: true }));
   sand.receiveShadow = true;
+  sand.renderOrder = ORDER.ground;
   return sand;
 }
 
@@ -315,6 +317,7 @@ export function buildClouds(
       depthWrite: false,
       fog: false,
       toneMapped: false,
+      forceSinglePass: true, // flat, so there's no far side to draw first
     });
   });
   const k = radius / 300;

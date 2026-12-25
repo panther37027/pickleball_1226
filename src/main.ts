@@ -871,14 +871,9 @@ function frame(timeMs: number): void {
   draw(frameDt || 1 / 60, acc / SIM_DT);
   checkPhase();
   const info = renderer.info.render;
-  perf.frame(
-    timeMs,
-    performance.now() - workStart,
-    info.calls,
-    info.triangles,
-    resolution.ratio / window.devicePixelRatio,
-  );
-  resolution.frame(gap);
+  const work = performance.now() - workStart;
+  perf.frame(timeMs, work, info.calls, info.triangles, resolution.ratio / window.devicePixelRatio);
+  resolution.frame(gap, work);
 }
 
 // ---------- Play / pause (paused = not rendering, to save power) ----------

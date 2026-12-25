@@ -59,6 +59,8 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `SHT-07` Early timing biases the shot cross-court; late biases it down the line
 - `SHT-08` Context: Dink from mid/back court produces the drop profile; Drive on a ball above 1.8 m near the net produces a smash
 - `SHT-09` Held direction shifts the target in the expected direction for both court ends (mirroring correct)
+- `SHT-10` Working out any shot takes at most 200 simulated flights (it happens within one frame)
+- `SHT-11` A soft shot at a high ball by the net is hit down, onto its target
 
 ### 2.4 Rules and faults — `tests/unit/rules.test.ts`
 
@@ -191,6 +193,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `RES-04` It goes back to sharp and stays there when fewer pixels don't help (a 30 fps limit)
 - `RES-05` Pauses and long gaps aren't slow frames; huge screens start below full size
 - `RES-06` A late frame now and then doesn't soften the picture
+- `RES-07` A busy processor doesn't soften the picture, and it never goes below 70%
 - `VEN-05` Every location has a scoreboard at each end, on the centre line (to the right of the hoop at Wailupe)
 - `VEN-06` The beach sun rises from the sea on the left, crosses, sets on the right and comes round again with no jumps
 - `VEN-07` The beach has sea, drifting clouds, yuccas and no blob bushes; whales are rare (every three to seven minutes), both kinds; four umbrellas; faint shadows; a pause doesn't move the sky
@@ -209,6 +212,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `VEN-17` The janitor keeps off the court; the helicopter comes in low but clears people, trees and roofs
 - `VEN-18` At Wailupe neighbours in Hawaiian shirts sit cross-legged on the grass, off the court (`tests/unit/model.test.ts`)
 - `VEN-19` Nothing pokes out of the front of a basketball backboard
+- `VEN-20` Each location's still scenery is only a few pieces to draw, and none of it beyond the reach of shadows looks for any
 - `STA-01` Match stats agree with what happened on court (`tests/unit/finale.test.ts`)
 - `STA-02` Shots are counted by kind and team; the longest rally starts again each point
 - `END-01` Winners dance and losers cry, each on their own side of the net and apart from each other

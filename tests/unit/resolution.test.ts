@@ -77,4 +77,18 @@ describe('drawing resolution', () => {
     expect(sharpest(1, 3840, 2160)).toBeLessThan(0.7);
     expect(sharpest(1, 9000, 9000)).toBe(0.6);
   });
+
+  it('RES-07 a busy processor is no reason to blur the picture, and it never gets very soft', () => {
+    const r = new AdaptiveResolution(1);
+    for (let i = 0; i < 3000; i++) expect(r.frame(28, 22)).toBeNull();
+    expect(r.ratio).toBe(1);
+    // A graphics chip far too slow, always a little better for fewer pixels.
+    const slow = new AdaptiveResolution(1);
+    let least = 1;
+    for (let i = 0; i < 3000; i++) {
+      slow.frame(8 + 80 * slow.ratio ** 2, 5);
+      least = Math.min(least, slow.ratio);
+    }
+    expect(least).toBe(0.7);
+  });
 });

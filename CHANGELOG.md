@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## v1.9.0 — 2026-12-24
+
+Lighter scenery, and smoother play on a busy or slower computer.
+
+### Changed
+
+- All four locations take less work to draw, and look nearly the same: on an Intel UHD 620, 13 to 42% less graphics time a frame and 28 to 43% fewer things to draw. Things that differ only in colour are drawn together, ground and scenery beyond the reach of shadows no longer look for any, and hidden parts are skipped.
+- Wailupe: mountainsides that can't be seen from the court are left out, and the trees and shrubs have fewer, larger leaves. Jones Farm's far trees too.
+- The picture stays sharp when the processor is what's slow, since softening it doesn't help then, and it never gets as soft as before (70% at the least, was 60%).
+
+### Fixed
+
+- A dropped frame when the ball was hit: working out a shot now takes a fifth to a third of the time.
+- A soft shot at a high ball right by the net could go almost straight up. It's now hit down.
+- Shaders were chosen again up to 20 times a frame, for players' shadows and for clouds.
+- Tests: SHT-10..11, RES-07, VEN-20.
+
 ## v1.8.0 — 2026-12-24
 
 Smoother play, measured on a laptop with Intel UHD 620 graphics.

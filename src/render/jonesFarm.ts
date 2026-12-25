@@ -25,6 +25,7 @@ import {
   castShadows,
   hoop,
   matte,
+  wideGround,
   scoreboard,
   scoreboardFace,
   std,
@@ -79,20 +80,19 @@ export function buildJonesFarm(
       ctx.fillRect(rand() * 256, rand() * 256, 1.5, 2 + rand() * 3);
     }
   });
-  if (lawnMap) {
-    lawnMap.wrapS = lawnMap.wrapT = THREE.RepeatWrapping;
-    lawnMap.repeat.set(26, 26);
-  }
-  flat(
-    400,
-    400,
-    matte({
-      color: lawnMap ? 0xffffff : 0x5f8440,
-      map: lawnMap,
-    }),
-    0,
-    -0.03,
-    0,
+  if (lawnMap) lawnMap.wrapS = lawnMap.wrapT = THREE.RepeatWrapping;
+  group.add(
+    ...wideGround(
+      new THREE.Shape([
+        new THREE.Vector2(-200, -200),
+        new THREE.Vector2(200, -200),
+        new THREE.Vector2(200, 200),
+        new THREE.Vector2(-200, 200),
+      ]),
+      matte({ color: lawnMap ? 0xffffff : 0x5f8440, map: lawnMap }),
+      -0.03,
+      400 / 26,
+    ),
   );
   const paved = (color: number) => std(color, { flatShading: false, roughness: 0.95 });
   flat(13, 220, paved(0x77736d), -50, -0.02, 0); // the service road
@@ -260,7 +260,7 @@ export function buildJonesFarm(
   for (let i = 0; i < 9; i++) put(shrub(rand, 1.3 + rand(), LEAF.scrub, 120), -12 + i * 3.3, 20);
   for (let i = 0; i < 7; i++)
     put(
-      tree(rand, 8 + rand() * 3, 8, LEAF.maple, 0.5),
+      tree(rand, 8 + rand() * 3, 8, LEAF.maple, 0.3),
       -36 + i * 12 + rand() * 3,
       -60 + rand() * 6,
     );

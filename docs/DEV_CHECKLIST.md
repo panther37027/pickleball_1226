@@ -281,7 +281,17 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 - [x] Bounce marks were never removed, so matches got slower as they went on: fixed
 - [x] Tests: BAL-11, RND-08, RES-01..06
 - [ ] Hands-on: a phone, a Mac and a 4K screen
-- [ ] Ideas: a picture quality setting; lighter far-off scenery at Wailupe; fewer short-lived objects per frame in the players' animation
+- [ ] Ideas: a picture quality setting; fewer short-lived objects per frame in the players' animation
+
+---
+
+## v1.9 — Lighter scenery, smoother under load
+
+- [x] Scenery at all four locations: plain colours drawn together, shadows only near the court, hidden land left out, fewer leaves far off
+- [x] Second audit, with a slowed processor and with other programs busy: shot solver, shader re-checks, bone matrices, when to soften the picture
+- [x] Tried and dropped: drawing only the background at a lower resolution. The extra pass cost more than it saved
+- [x] Tests: SHT-10..11, RES-07, VEN-20
+- [ ] Hands-on: play while something heavy is running
 
 ---
 

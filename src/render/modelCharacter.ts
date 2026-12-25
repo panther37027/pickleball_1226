@@ -241,6 +241,12 @@ export interface Figure {
   build: Build | null;
 }
 
+/**
+ * For the shadows of anything with bones. Sharing three's own with things that have none makes it
+ * check which shader to use again at every change from one to the other, many times a frame.
+ */
+const FIGURE_SHADOW = new THREE.MeshDepthMaterial();
+
 /** A posable copy of a body with clothes, skin tone and hair. */
 export function buildFigure(assets: GameAssets, look: ModelLook, lod = false): Figure | null {
   const src = assets.bodies?.[look.body];
@@ -254,7 +260,8 @@ export function buildFigure(assets: GameAssets, look: ModelLook, lod = false): F
     const m = o as THREE.SkinnedMesh;
     if (!m.isSkinnedMesh) return;
     meshes.push(m);
-    m.castShadow = true;
+    m.castShadow = !/brow|eye/i.test(m.name); // too small to see in a shadow
+    m.customDepthMaterial = FIGURE_SHADOW;
     m.frustumCulled = false; // animated: the bind-pose bounds don't follow the pose
   });
   for (const m of meshes) {
@@ -295,6 +302,7 @@ export function buildFigure(assets: GameAssets, look: ModelLook, lod = false): F
         mat.color.set(look.hairColor);
         h.material = mat;
         h.castShadow = true;
+        h.customDepthMaterial = FIGURE_SHADOW;
         h.frustumCulled = false;
         owned.push(mat);
         model.add(h);
@@ -338,6 +346,9 @@ const _pq = new THREE.Quaternion();
 const _bq = new THREE.Quaternion();
 const _target = new THREE.Quaternion();
 
+// These, and getWorldPosition, bring a bone's own chain up to date before reading it, so nothing else
+// needs working out until the figure is drawn.
+
 /** Turn a bone (in world space) so it points from itself toward `dir`, blended by `w`. */
 export function aimBone(bone: THREE.Bone, child: THREE.Bone, dir: THREE.Vector3, w: number): void {
   if (w <= 0 || !bone.parent) return;
@@ -349,7 +360,6 @@ export function aimBone(bone: THREE.Bone, child: THREE.Bone, dir: THREE.Vector3,
   bone.getWorldQuaternion(_bq);
   _target.copy(_pq).invert().multiply(_q).multiply(_bq);
   bone.quaternion.slerp(_target, w);
-  bone.updateMatrixWorld(true);
 }
 
 /** Rotate a bone about a world axis by `angle`. */
@@ -359,7 +369,6 @@ function turnBone(bone: THREE.Bone | undefined, axis: THREE.Vector3, angle: numb
   bone.parent.getWorldQuaternion(_pq);
   bone.getWorldQuaternion(_bq);
   bone.quaternion.copy(_pq.clone().invert().multiply(_q).multiply(_bq));
-  bone.updateMatrixWorld(true);
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -767,7 +776,6 @@ export class ModelCharacter implements PlayerView {
     for (const [b, q] of this.clipPose) b.quaternion.copy(q);
     this.mixer.update(dt);
     for (const [b, q] of this.clipPose) q.copy(b.quaternion);
-    this.fig.model.updateMatrixWorld(true);
     if (end && grief > 0) {
       this.grieve(end, grief);
       return;
@@ -1106,7 +1114,19 @@ export function bakeFigure(
               paintFor(look),
             ),
         )
-      : crowdMaterial(`${own.name}:${own.color.getHexString()}`, () => own.clone());
+      : crowdMaterial(own.name, () => {
+          const shared = own.clone();
+          shared.color.set(0xffffff);
+          shared.vertexColors = true;
+          return shared;
+        });
+    // Hair and eyes: the colour goes on the shape, so everyone's are drawn together.
+    if (!isBody(m)) {
+      const n = pos.length / 3;
+      const c = new Float32Array(n * 4);
+      for (let i = 0; i < n; i++) c.set([own.color.r, own.color.g, own.color.b, 1], i * 4);
+      g.setAttribute('color', new THREE.BufferAttribute(c, 4));
+    }
     const mesh = new THREE.Mesh(g, mat);
     mesh.castShadow = false;
     out.push(mesh);

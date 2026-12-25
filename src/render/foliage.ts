@@ -140,7 +140,7 @@ export function shrub(rand: Rand, size: number, colors: LeafColors, n = 260): TH
       (rand() - 0.5) * size,
       size * (0.34 + rand() * 0.14),
     ]);
-  return leaves(rand, clumps, n, size * 0.13, colors);
+  return leaves(rand, clumps, n, size * 0.13 * Math.sqrt(260 / n), colors);
 }
 
 /** A tall conifer (Douglas fir), layered from top to bottom. */
@@ -152,5 +152,5 @@ export function fir(rand: Rand, height: number, n = 420): THREE.Mesh {
     const r = height * (0.15 * (1 - k) + 0.02);
     clumps.push([(rand() - 0.5) * r * 0.4, height * (0.18 + 0.8 * k), (rand() - 0.5) * r * 0.4, r]);
   }
-  return leaves(rand, clumps, n, height * 0.045, LEAF.fir);
+  return leaves(rand, clumps, n, height * 0.045 * Math.sqrt(420 / n), LEAF.fir);
 }

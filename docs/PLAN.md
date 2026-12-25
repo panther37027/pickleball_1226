@@ -235,9 +235,10 @@ Score bug (score + server number + whose serve), call text ("Fault – Kitchen")
 - Each location's people are in `src/ui/names.ts`. Everyone gets a fresh line-up whenever a location is picked before a match.
 - Hawaiian shirts are a print worked out in the shader, laid over the body in metres.
 
-### 6.16 As built (v1.8.0)
+### 6.16 As built (v1.9.0)
 
-- The graphics chip is the limit, not the processor: on an Intel UHD 620 a 1080p frame takes 9 to 14 ms of it, and nearly all of that goes with the number of pixels. `src/render/resolution.ts` changes the renderer's pixel ratio (0.6 to 2, and never more than 3.7 million pixels) after two slow looks of 45 frames each. If going coarser doesn't help, something else is the limit, so it goes back and leaves it.
+- The graphics chip is the limit, not the processor: on an Intel UHD 620 a 1080p frame takes 9 to 14 ms of it, and nearly all of that goes with the number of pixels. `src/render/resolution.ts` changes the renderer's pixel ratio (0.7 to 2, less only on huge windows, and never more than 3.7 million pixels) after two slow looks of 45 frames each. If going coarser doesn't help, something else is the limit, so it goes back and leaves it. When the processor alone needs more than 14 ms a frame it doesn't try.
+- `mergeStatic` (`src/render/venues.ts`) paints plain colours onto the shapes, so they share one material, and splits scenery at `SHADOW_REACH`: only the near part looks for shadows. New scenery should use `std()` or `matte()` with a plain colour to get this for free.
 - `std()` in `venueKit.ts` gives a Lambert material for anything rougher than 0.75. Highlights are most of the cost of a pixel and don't show on those.
 - `warmUp()` in `main.ts` uses `compileAsync` after a location or players are added, and holds the last picture until the driver has finished. The location waits for the models (up to 4 s), so it's built once.
 - Transparent two-sided materials need `forceSinglePass`, or three.js sets them up again twice every frame.

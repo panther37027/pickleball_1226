@@ -454,4 +454,23 @@ describe('venues', () => {
       }
     }
   });
+
+  it('VEN-20 still scenery is a few pieces to draw, and only what is near the court looks for shadows', () => {
+    for (const id of IDS) {
+      const v = loadVenue(new THREE.Scene(), id, null, fakeNatureAssets());
+      let still = 0;
+      let far = 0;
+      for (const o of v.group.children) {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || m.userData.dynamic) continue;
+        still++;
+        const b = new THREE.Box3().setFromObject(m);
+        const reach = b.min.x < 16 && b.max.x > -16 && b.min.z < 16 && b.max.z > -16;
+        if (!reach) far++;
+        if (!reach) expect(m.receiveShadow || m.castShadow, id).toBe(false);
+      }
+      expect(still, id).toBeLessThanOrEqual(45);
+      expect(far + still, id).toBeGreaterThan(3);
+    }
+  });
 });

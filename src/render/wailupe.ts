@@ -25,6 +25,8 @@ import {
   fence,
   hoop,
   matte,
+  ORDER,
+  wideGround,
   palm,
   scoreboard,
   scoreboardFace,
@@ -64,6 +66,46 @@ function noise(x: number, z: number): number {
 }
 const patches = (x: number, z: number) =>
   noise(x, z) * 0.5 + noise(x * 2.1 + 9, z * 2.1) * 0.3 + noise(x * 4.3, z * 4.3 + 5) * 0.2;
+
+/** The cameras are never higher than this, nor further out from the court, metres (with room to spare). */
+const EYE = { height: 14, out: 32 };
+
+/**
+ * Leave out land that can't be seen from the court: the far sides of the ridges, and what lies
+ * behind them. Works outward, keeping track of the skyline so far along each bearing.
+ */
+function visibleLand(
+  pos: readonly number[],
+  idx: readonly number[],
+  A: number,
+  R: number,
+): number[] {
+  /** The steepest a point could look from anywhere a camera goes, and the least steep. */
+  const steepness = (n: number, best: boolean) => {
+    const r = Math.hypot(pos[n * 3]!, pos[n * 3 + 2]!);
+    const up = pos[n * 3 + 1]! - (best ? 0 : EYE.height);
+    return up / Math.max(1, up > 0 === best ? r - EYE.out : r + EYE.out);
+  };
+  const seen = new Uint8Array((A + 1) * R).fill(1);
+  const skyline = new Float64Array(A).fill(-Infinity);
+  // Moving about the court shifts far ridges sideways by a few degrees: allow for it.
+  const SHIFT = 8;
+  for (let i = 0; i < R; i++) {
+    const ring = i * (A + 1);
+    if (Math.hypot(pos[ring * 3]!, pos[ring * 3 + 2]!) < 230) continue;
+    for (let j = 0; j <= A; j++) {
+      let lowest = Infinity;
+      for (let d = -SHIFT; d <= SHIFT; d++) lowest = Math.min(lowest, skyline[(j + d + A) % A]!);
+      if (steepness(ring + j, true) < lowest) seen[ring + j] = 0;
+    }
+    for (let j = 0; j < A; j++) skyline[j] = Math.max(skyline[j]!, steepness(ring + j, false));
+  }
+  const out: number[] = [];
+  for (let t = 0; t < idx.length; t += 3)
+    if (seen[idx[t]!] || seen[idx[t + 1]!] || seen[idx[t + 2]!])
+      out.push(idx[t]!, idx[t + 1]!, idx[t + 2]!);
+  return out;
+}
 
 /** The valley: rings of real ground heights, coloured by slope, hollows and scrub. */
 function buildValley(): THREE.Mesh {
@@ -127,11 +169,13 @@ function buildValley(): THREE.Mesh {
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
+  g.setIndex(visibleLand(pos, idx, A, R));
   const m = new THREE.Mesh(
     g,
     new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
   );
   m.name = 'valley';
+  m.renderOrder = ORDER.land;
   m.userData.dynamic = true; // keep it whole: it's the horizon
   return m;
 }
@@ -172,19 +216,15 @@ export function buildWailupe(
   });
   if (lawnMap) {
     lawnMap.wrapS = lawnMap.wrapT = THREE.RepeatWrapping;
-    lawnMap.repeat.set(18, 18);
   }
-  const lawn = new THREE.Mesh(
-    new THREE.CircleGeometry(56, 64),
-    matte({
-      color: lawnMap ? 0xffffff : 0x6d8c44,
-      map: lawnMap,
-    }),
+  group.add(
+    ...wideGround(
+      new THREE.Shape().absarc(0, 0, 56, 0, Math.PI * 2, false) as THREE.Shape,
+      matte({ color: lawnMap ? 0xffffff : 0x6d8c44, map: lawnMap }),
+      -0.03,
+      112 / 18,
+    ),
   );
-  lawn.rotation.x = -Math.PI / 2;
-  lawn.position.y = -0.03;
-  lawn.receiveShadow = true;
-  group.add(lawn);
 
   // The basketball court: weathered dark asphalt, a pickleball court painted in the middle.
   const HW = 9.4;
@@ -343,7 +383,7 @@ export function buildWailupe(
     if (gap(a)) continue;
     const r = 36 + rand() * 8;
     put(
-      tree(rand, 5 + rand() * 2.5, 6.5 + rand() * 3, LEAF.tropical, 0.45),
+      tree(rand, 5 + rand() * 2.5, 6.5 + rand() * 3, LEAF.tropical, 0.3),
       Math.sin(a) * r,
       -Math.cos(a) * r,
     );
@@ -353,7 +393,7 @@ export function buildWailupe(
     const r = 28 + rand() * 20;
     const colors = rand() < 0.5 ? LEAF.tropical : LEAF.scrub;
     const size = gap(a) ? 1.1 + rand() * 0.8 : 2.4 + rand() * 2.4;
-    put(shrub(rand, size, colors), Math.sin(a) * r, -Math.cos(a) * r);
+    put(shrub(rand, size, colors, 170), Math.sin(a) * r, -Math.cos(a) * r);
   }
 
   // Hibiscus along the near bank.
