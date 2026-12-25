@@ -14,5 +14,5 @@ export const SKINS: readonly { label: string; color: number }[] = [
 /** The computer players use the first few: fair to tan, a different one each. */
 export const CPU_SKINS = 4;
 
-/** The painted skin's own average colour. */
-export const PAINTED_SKIN = 0xac7652;
+/** The painted faces' own average colour. */
+export const PAINTED_SKIN = 0xb17e58;
