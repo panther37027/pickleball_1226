@@ -611,6 +611,17 @@ function buildTropical(scene: THREE.Scene, assets: GameAssets | null): VenueHand
   };
 }
 
+/** Stands in for a location until it's built. */
+export const emptyVenue = (id: VenueId): VenueHandle => ({
+  id,
+  name: '',
+  group: new THREE.Group(),
+  surface: 'court',
+  ambience: id === 'jones-farm' ? 'campus' : id,
+  update: () => {},
+  setScore: () => {},
+});
+
 export const VENUES: Readonly<
   Record<VenueId, (scene: THREE.Scene, assets: GameAssets | null) => VenueHandle>
 > = {
@@ -696,7 +707,8 @@ export function mergeStatic(group: THREE.Group): void {
     if (!merged) continue;
     const mesh = new THREE.Mesh(merged, material);
     mesh.castShadow = cast;
-    mesh.receiveShadow = material instanceof THREE.MeshStandardMaterial;
+    mesh.receiveShadow =
+      material instanceof THREE.MeshStandardMaterial || Boolean(material.userData.shadowed);
     group.add(mesh);
   }
 }

@@ -46,6 +46,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `BAL-08` Same seed + same inputs → bit-identical trajectory (determinism)
 - `BAL-09` Trajectory predictor's landing point matches the actual landing within 5 cm
 - `BAL-10` No NaN/Infinity across a randomized sweep of 10,000 launches
+- `BAL-11` The quick flight trace used by the shot solver gives exactly the same flight as stepping the ball, to the last digit
 
 ### 2.3 Shot solver — `tests/unit/shots.test.ts`
 
@@ -125,6 +126,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `RND-04` Every camera mode gives a finite pose
 - `RND-06` Changing ends: the camera goes smoothly right round the court, back to where it started
 - `RND-07` Every camera shows the whole court, wherever the players are and whatever the window's shape
+- `RND-08` Bounce marks fade within half a second and never pile up (`tests/unit/ballView.test.ts`)
 
 ### 2.7c Game loop — `tests/unit/game.test.ts`, `tests/unit/input.test.ts`
 
@@ -183,6 +185,12 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `CHR-08` Serving: the free hand holds the ball, then lets go; every pose is finite
 - `CHR-07` Each person in a match gets their own ring colour, unlike any team shirt
 - `PRF-01` Frame-rate overlay: fps, frame time, worst frame and own work per window; a pause is not counted as a slow frame (`tests/unit/perf.test.ts`)
+- `RES-01` Drawing resolution stays at the sharpest when frames are quick, on 60, 75 and 144 Hz screens (`tests/unit/resolution.test.ts`)
+- `RES-02` On a slow chip it goes coarser until play is smooth, then settles
+- `RES-03` It gets sharp again when the computer is free
+- `RES-04` It goes back to sharp and stays there when fewer pixels don't help (a 30 fps limit)
+- `RES-05` Pauses and long gaps aren't slow frames; huge screens start below full size
+- `RES-06` A late frame now and then doesn't soften the picture
 - `VEN-05` Every location has a scoreboard at each end, on the centre line (to the right of the hoop at Wailupe)
 - `VEN-06` The beach sun rises from the sea on the left, crosses, sets on the right and comes round again with no jumps
 - `VEN-07` The beach has sea, drifting clouds, yuccas and no blob bushes; whales are rare (every three to seven minutes), both kinds; four umbrellas; faint shadows; a pause doesn't move the sky

@@ -44,8 +44,9 @@ import {
   ringCss,
 } from './render/playerMarks';
 import { createScene } from './render/scene';
+import { AdaptiveResolution, sharpest } from './render/resolution';
 import { CPU_SKINS, SKINS } from './render/skin';
-import { type VenueHandle, loadVenue } from './render/venues';
+import { type VenueHandle, emptyVenue, loadVenue } from './render/venues';
 import { HALF_WIDTH, type Side, sideSign as facing } from './sim/court';
 import { type Actions, Game, SERVE_HOLD } from './sim/game';
 import { DEFAULT_PHYSICS, SIM_DT } from './sim/physics';
@@ -75,6 +76,9 @@ const $ = (id: string) => {
 const hud = $('hud');
 const promptEl = $('prompt');
 const { renderer, scene, camera } = createScene($('app'));
+const sharpestNow = () => sharpest(window.devicePixelRatio, window.innerWidth, window.innerHeight);
+const resolution = new AdaptiveResolution(sharpestNow());
+renderer.setPixelRatio(resolution.ratio);
 const perf = new PerfOverlay(document.body);
 
 // ---------- Settings, input, sound ----------
@@ -135,10 +139,33 @@ takePeople();
 /** Ids of the people (not CPUs) in this match, in player order. */
 const humanIds = () => Object.keys(setup.humanDevices).map(Number);
 
-let venue: VenueHandle = loadVenue(scene, setup.venue, null, getAssets());
+/** Nothing at first: the location is built once, when the models have loaded (or can't be). */
+let venue: VenueHandle = emptyVenue(setup.venue);
+let venueBuilt = false;
+/** The graphics driver is still preparing new materials: hold the last picture until it's done. */
+let warming = false;
+let warmUps = 0;
+/**
+ * Prepare whatever has just been added to the scene without freezing the page: drawing it straight
+ * away would wait for every shader, seconds on some computers.
+ */
+function warmUp(): void {
+  const mine = ++warmUps;
+  warming = true;
+  const done = () => {
+    if (mine !== warmUps || !warming) return;
+    warming = false;
+    lastMs = null;
+    resolution.pause();
+    if (!looping) draw(0, 0);
+  };
+  renderer.compileAsync(scene, camera).then(done, done);
+  window.setTimeout(done, 5000); // whatever happens, don't leave a frozen picture
+}
 /** Put a location on screen, in place of the one that's there. */
 function showVenue(id: VenueHandle['id']): void {
   venue = loadVenue(scene, id, venue, getAssets());
+  venueBuilt = true;
   connectVenue();
 }
 /** Sounds that go with something passing by. */
@@ -271,7 +298,7 @@ const focusId = () => humanIds()[0] ?? 0;
 function startMatch(next: SetupChoices): void {
   choices = next;
   setup = buildGameSetup(choices);
-  if (setup.venue !== venue.id) showVenue(setup.venue);
+  if (!venueBuilt || setup.venue !== venue.id) showVenue(setup.venue);
   seed++;
   attract = false;
   endFinale();
@@ -280,6 +307,11 @@ function startMatch(next: SetupChoices): void {
   takePeople();
   cameraEnd = game.sideOf(focusId());
   buildPlayers();
+  tears?.dispose();
+  tears = new Tears(game.players.length / 2);
+  tears.group.visible = false;
+  scene.add(tears.group);
+  warmUp();
   prev = capture();
   curr = prev;
   resultsShown = false;
@@ -369,6 +401,8 @@ let attract = true;
 let orbitT = 0;
 /** The end of a match: everyone's part in it, the tears, and seconds since it began. */
 let finale: { t: number; parts: FinalePart[]; tears: Tears; from: number } | null = null;
+/** The tears for this match, hidden till the end: making them then would hold up the picture. */
+let tears: Tears | null = null;
 /** The end the camera sits at: where the first person started. It stays there when ends change. */
 let cameraEnd: Side = 'near';
 const camInputs = (f: Frame) => ({
@@ -651,17 +685,20 @@ function startFinale(): void {
     })),
     seed,
   );
+  tears ??= new Tears(parts.filter((p) => p.mood !== 'dance').length);
+  tears.group.visible = true;
   finale = {
     t: 0,
     parts,
-    tears: new Tears(parts.filter((p) => p.mood !== 'dance').length),
+    tears,
     from: Math.atan2(pose.pos.x, pose.pos.z),
   };
-  scene.add(finale.tears.group);
+  scene.add(tears.group);
 }
 function endFinale(): void {
   if (!finale) return;
   finale.tears.dispose();
+  tears = null;
   finale = null;
   camera.clearViewOffset();
 }
@@ -727,6 +764,7 @@ function draw(frameDt: number, alpha: number): void {
     ballPos,
     settings.landingMarker ? game.predictedLanding() : null,
     live || game.phase === 'dead',
+    performance.now() / 1000,
   );
   // On the title screen the players stand ready, breathing, on the title's own clock.
   const simT = attract ? orbitT : game.t + (finale?.t ?? 0) + alpha * SIM_DT;
@@ -805,12 +843,16 @@ function draw(frameDt: number, alpha: number): void {
   camera.updateMatrixWorld();
   updateNames(feet);
   updateSwitch();
-  renderer.render(scene, camera);
-  frames++;
+  if (venueBuilt && !warming) renderer.render(scene, camera);
 }
 
 function frame(timeMs: number): void {
+  if (warming) return; // the match waits too
   const workStart = performance.now();
+  frames++;
+  // Changing size blanks the canvas, so do it just before drawing.
+  if (renderer.getPixelRatio() !== resolution.ratio) renderer.setPixelRatio(resolution.ratio);
+  const gap = lastMs === null ? 0 : timeMs - lastMs;
   const frameDt = lastMs === null ? 0 : Math.min((timeMs - lastMs) / 1000, 0.25);
   lastMs = timeMs;
   devices.pollPads();
@@ -829,7 +871,14 @@ function frame(timeMs: number): void {
   draw(frameDt || 1 / 60, acc / SIM_DT);
   checkPhase();
   const info = renderer.info.render;
-  perf.frame(timeMs, performance.now() - workStart, info.calls, info.triangles);
+  perf.frame(
+    timeMs,
+    performance.now() - workStart,
+    info.calls,
+    info.triangles,
+    resolution.ratio / window.devicePixelRatio,
+  );
+  resolution.frame(gap);
 }
 
 // ---------- Play / pause (paused = not rendering, to save power) ----------
@@ -864,13 +913,15 @@ function syncLoop(): void {
   loop = want;
   looping = want !== null;
   lastMs = null;
+  resolution.pause();
   if (want !== 'match') perf.paused();
   animate(want === 'match' ? frame : want === 'scene' ? sceneFrame : null);
 }
 
 /** Behind the title and the results: a slow circuit, at half the usual frame rate to save power. */
 function sceneFrame(timeMs: number): void {
-  if (lastMs !== null && timeMs - lastMs < 30) return;
+  if (warming || (lastMs !== null && timeMs - lastMs < 30)) return;
+  frames++;
   const dt = lastMs === null ? 0 : Math.min((timeMs - lastMs) / 1000, 0.1);
   lastMs = timeMs;
   if (finale) finale.t += dt;
@@ -991,6 +1042,7 @@ function switchLocation(step: 1 | -1): void {
     takePeople();
     buildPlayers();
   }
+  warmUp();
   if (!sim.paused) sfx.setAmbience(venue.ambience);
   finaleSound();
   lastMs = null; // building the scenery takes a moment: don't let the ball jump
@@ -1033,6 +1085,8 @@ document.addEventListener('visibilitychange', () => {
   finaleSound();
 });
 window.addEventListener('resize', () => {
+  resolution.reset(sharpestNow());
+  renderer.setPixelRatio(resolution.ratio);
   if (!looping) draw(0, 0);
 });
 
@@ -1083,12 +1137,22 @@ menus.show('title');
 // Character models, scenery and recorded sounds load in the background. Until they arrive (or if
 // any fail) the built-in figures, props and generated sounds are used.
 let assetState: 'loading' | 'loaded' | 'none' = 'loading';
-void loadAssets().then((a) => {
-  assetState = a ? 'loaded' : 'none';
-  if (!a) return;
+const FIRST_LOOK_MS = 4000;
+const firstLook = window.setTimeout(() => {
+  // A slow connection: show the built-in version for now.
+  if (venueBuilt) return;
   showVenue(venue.id);
-  buildPlayers();
-  sfx.loadSamples(assetBase(), a.manifest);
+  warmUp();
+}, FIRST_LOOK_MS);
+void loadAssets().then((a) => {
+  window.clearTimeout(firstLook);
+  assetState = a ? 'loaded' : 'none';
+  if (a || !venueBuilt) showVenue(venue.id);
+  if (a) {
+    buildPlayers();
+    sfx.loadSamples(assetBase(), a.manifest);
+  }
+  warmUp();
   if (!looping) draw(0, 0);
 });
 
@@ -1135,7 +1199,7 @@ declare global {
       /** Each player's feet on the court (metres). */
       positions: () => { x: number; z: number }[];
       /** Draw calls and triangles in the last frame (performance checks). */
-      renderInfo: () => { calls: number; triangles: number };
+      renderInfo: () => { calls: number; triangles: number; shaders: number; resolution: number };
       /** Ring colours under each player (null for CPUs). */
       rings: () => (number | null)[];
       /** Who each player is in this match: man, woman, boy, girl… */
@@ -1195,6 +1259,8 @@ window.__pickleball = {
   renderInfo: () => ({
     calls: renderer.info.render.calls,
     triangles: renderer.info.render.triangles,
+    shaders: renderer.info.programs?.length ?? 0,
+    resolution: resolution.ratio,
   }),
   rings: () =>
     rings.map((r) => (r ? (r.material as THREE.MeshBasicMaterial).color.getHex() : null)),

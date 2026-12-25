@@ -9,12 +9,13 @@ export interface SceneParts {
 /** Renderer and camera. The venue (see venues.ts) supplies sky, lights, ground and the court. */
 export function createScene(container: HTMLElement): SceneParts {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  // Asking after each shader makes the page wait for the graphics driver: only while developing.
+  renderer.debug.checkShaderErrors = import.meta.env.DEV;
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();

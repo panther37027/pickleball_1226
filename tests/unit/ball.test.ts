@@ -7,7 +7,9 @@ import {
   type PhysicsParams,
   makeBall,
   predictFirstBounce,
+  rk4,
   stepBall,
+  traceFlight,
 } from '../../src/sim/physics';
 import { netHeightAt } from '../../src/sim/court';
 import { createRng } from '../../src/sim/rng';
@@ -126,6 +128,38 @@ describe('ball physics', () => {
       for (let s = 0; s < 120; s++) b = stepBall(b, SIM_DT).ball;
       expect(isFiniteVec(b.p) && isFiniteVec(b.v)).toBe(true);
       expect(b.p.y).toBeGreaterThanOrEqual(R - 1e-6);
+    }
+  });
+
+  it('BAL-11 the quick flight trace gives exactly the same flight as stepping the ball', () => {
+    const rng = createRng(11);
+    const r = (a: number, b: number) => a + rng.next() * (b - a);
+    for (let i = 0; i < 300; i++) {
+      const ball = makeBall(
+        vec(r(-3, 3), r(0.2, 2.2), r(-7, 7)),
+        vec(r(-10, 10), r(-6, 14), r(-20, 20)),
+        vec(r(-100, 100), r(-20, 20), r(-100, 100)),
+      );
+      const dt = i % 2 ? 1 / 120 : 1 / 240;
+      const quick = traceFlight(ball, DEFAULT_PHYSICS, 'ground', dt);
+      let cur = ball;
+      let t = 0;
+      let apex = ball.p.y;
+      for (;;) {
+        const next = rk4(cur, dt, DEFAULT_PHYSICS);
+        apex = Math.max(apex, next.p.y);
+        if (next.p.y < DEFAULT_PHYSICS.ballRadius) {
+          const f = (cur.p.y - DEFAULT_PHYSICS.ballRadius) / (cur.p.y - next.p.y);
+          // toBe, not toBeCloseTo: a match must play out the same.
+          expect(quick.landing.x).toBe(cur.p.x + (next.p.x - cur.p.x) * f);
+          expect(quick.landing.z).toBe(cur.p.z + (next.p.z - cur.p.z) * f);
+          expect(quick.tLand).toBe(t + f * dt);
+          expect(quick.apexY).toBe(apex);
+          break;
+        }
+        cur = next;
+        t += dt;
+      }
     }
   });
 });

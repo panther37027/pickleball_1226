@@ -7,6 +7,7 @@
  * face's flat sides face ±z. Used by both the character models and the built-in figure.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const PADDLE = {
   length: 0.405,
@@ -54,41 +55,36 @@ export interface PaddleParts {
   owned: { dispose(): void }[];
 }
 
+/** One mesh with its colours in the points, so a paddle is a single thing to draw. */
 export function buildPaddle(faceColor = 0xf2f2f2, edgeColor = 0x1e1e1e): PaddleParts {
-  const group = new THREE.Group();
-  group.name = 'paddle';
-  const edgeMat = new THREE.MeshStandardMaterial({ color: edgeColor, roughness: 0.55 });
-  const faceMat = new THREE.MeshStandardMaterial({ color: faceColor, roughness: 0.45 });
-  const gripMat = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.9 });
-
-  // Edge guard: the full outline, a touch thicker than the face so it shows as a rim.
-  const edge = new THREE.Mesh(slab(faceShape(0), PADDLE.thickness), edgeMat);
-  // Face: inset from the edge, a hair proud of it on both sides so it reads clearly.
-  const face = new THREE.Mesh(slab(faceShape(0.006), PADDLE.thickness + 0.0012), faceMat);
-  // Neck (throat) between face and handle.
-  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.03, PADDLE.thickness), edgeMat);
-  neck.position.y = PADDLE.handleLength - 0.01;
-  // Handle: octagonal grip with a butt cap.
-  const grip = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.0165, 0.0165, PADDLE.handleLength - 0.01, 8),
-    gripMat,
-  );
-  grip.position.y = (PADDLE.handleLength - 0.01) / 2;
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.008, 8), edgeMat);
-  cap.position.y = 0.004;
-  for (const m of [edge, face, neck, grip, cap]) m.castShadow = true;
-  group.add(edge, face, neck, grip, cap);
-  return {
-    group,
-    owned: [
-      edge.geometry,
-      face.geometry,
-      neck.geometry,
-      grip.geometry,
-      cap.geometry,
-      edgeMat,
-      faceMat,
-      gripMat,
-    ],
+  const parts: THREE.BufferGeometry[] = [];
+  const add = (g: THREE.BufferGeometry, color: number, y = 0) => {
+    const flat = g.index ? g.toNonIndexed() : g;
+    flat.translate(0, y, 0);
+    const c = new THREE.Color(color);
+    const n = flat.attributes.position!.count;
+    const colors = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) colors.set([c.r, c.g, c.b], i * 3);
+    flat.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    parts.push(flat);
+    if (flat !== g) g.dispose();
   };
+  // Edge guard: the full outline, a touch thicker than the face so it shows as a rim.
+  add(slab(faceShape(0), PADDLE.thickness), edgeColor);
+  // Face: inset from the edge, a hair proud of it on both sides so it reads clearly.
+  add(slab(faceShape(0.006), PADDLE.thickness + 0.0012), faceColor);
+  // Neck (throat) between face and handle.
+  add(new THREE.BoxGeometry(0.036, 0.03, PADDLE.thickness), edgeColor, PADDLE.handleLength - 0.01);
+  // Handle: octagonal grip with a butt cap.
+  const grip = PADDLE.handleLength - 0.01;
+  add(new THREE.CylinderGeometry(0.0165, 0.0165, grip, 8), 0x2a2a2a, grip / 2);
+  add(new THREE.CylinderGeometry(0.019, 0.019, 0.008, 8), edgeColor, 0.004);
+  const geometry = mergeGeometries(parts)!;
+  for (const p of parts) p.dispose();
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });
+  const paddle = new THREE.Mesh(geometry, material);
+  paddle.castShadow = true;
+  const group = new THREE.Group().add(paddle);
+  group.name = 'paddle';
+  return { group, owned: [geometry, material] };
 }

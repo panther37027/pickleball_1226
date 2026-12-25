@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## v1.8.0 — 2026-12-24
+
+Smoother play, measured on a laptop with Intel UHD 620 graphics.
+
+### Added
+
+- Automatic resolution: when the graphics chip can't keep up, the picture is drawn with fewer pixels until play is smooth, and sharpens again when there's room. Text and menus stay sharp. The frame rate box (F) shows the current resolution.
+
+### Changed
+
+- Loading holds the page up for about half as long: a location is built once instead of twice, and its materials are prepared in the background. Changing location in a match waits for them too, instead of freezing.
+- Grass, sand, courts and other dull surfaces use a cheaper material that looks the same.
+- Fewer things to draw: each paddle is one piece instead of five.
+
+### Fixed
+
+- The game slowed down the longer you played: the ring drawn where the ball bounces was never removed, one more thing to draw for every bounce of the match. They now fade in half a second, as intended.
+- A small stutter on dinks, drops, lobs and serves: working out the ball's flight is about four times quicker, with exactly the same result.
+- A pause as the end-of-match scene began.
+- The net and the fences were prepared again twice in every frame.
+- Tests: BAL-11, RND-08, RES-01..06.
+
 ## v1.7.4 — 2026-12-24
 
 ### Fixed

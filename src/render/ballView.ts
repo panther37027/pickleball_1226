@@ -6,6 +6,9 @@ export const BALL_VISUAL_SCALE = 1.8;
 const TRAIL_LENGTH = 14;
 
 /** The ball, its ground shadow, a short fading trail, and the landing marker. */
+/** How long a bounce mark lasts, seconds. */
+const RING_TIME = 0.45;
+
 export class BallView {
   readonly root = new THREE.Group();
   private readonly drawRadius: number;
@@ -14,7 +17,10 @@ export class BallView {
   private marker: THREE.Mesh;
   private trail: THREE.InstancedMesh;
   private history: THREE.Vector3[] = [];
-  private rings: { mesh: THREE.Mesh; born: number }[] = [];
+  private rings: {
+    mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+    born: number;
+  }[] = [];
   private tmp = new THREE.Object3D();
 
   constructor(private physicsRadius: number) {
@@ -64,42 +70,40 @@ export class BallView {
     this.trail.frustumCulled = false;
 
     this.root.add(this.ball, this.blob, this.marker, this.trail);
+    const shape = new THREE.RingGeometry(0.06, 0.1, 24).rotateX(-Math.PI / 2);
+    for (let i = 0; i < 4; i++) {
+      const mesh = new THREE.Mesh(
+        shape,
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false }),
+      );
+      mesh.name = 'bounce-mark';
+      mesh.visible = false;
+      this.rings.push({ mesh, born: -Infinity });
+      this.root.add(mesh);
+    }
   }
 
-  /** A quick expanding ring where the ball touched the court. */
+  /** A quick expanding ring where the ball touched the court. `now`: seconds, as in update. */
   bounceMark(x: number, z: number, now: number): void {
-    const mesh = new THREE.Mesh(
-      new THREE.RingGeometry(0.06, 0.1, 24),
-      new THREE.MeshBasicMaterial({
-        color: 0xffffff,
-        transparent: true,
-        opacity: 0.7,
-        depthWrite: false,
-      }),
-    );
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(x, 0.007, z);
-    this.root.add(mesh);
-    this.rings.push({ mesh, born: now });
+    // Reuse the oldest: a few are plenty, each lasts under half a second.
+    const ring = this.rings.reduce((a, b) => (b.born < a.born ? b : a));
+    ring.born = now;
+    ring.mesh.position.set(x, 0.007, z);
+    ring.mesh.visible = true;
   }
 
   private updateRings(now: number): void {
-    this.rings = this.rings.filter(({ mesh, born }) => {
-      const age = (now - born) / 0.45;
-      if (age >= 1) {
-        this.root.remove(mesh);
-        mesh.geometry.dispose();
-        (mesh.material as THREE.Material).dispose();
-        return false;
-      }
+    for (const { mesh, born } of this.rings) {
+      if (!mesh.visible) continue;
+      const age = (now - born) / RING_TIME;
+      mesh.visible = age >= 0 && age < 1;
       mesh.scale.setScalar(1 + age * 3);
-      (mesh.material as THREE.MeshBasicMaterial).opacity = 0.7 * (1 - age);
-      return true;
-    });
+      mesh.material.opacity = 0.7 * (1 - age);
+    }
   }
 
   /** `p` is the interpolated physics position of the ball centre. */
-  update(p: Vec3, landing: Vec3 | null, live: boolean, now = 0): void {
+  update(p: Vec3, landing: Vec3 | null, live: boolean, now: number): void {
     this.updateRings(now);
     // Keep the enlarged ball sitting on the court rather than sinking into it.
     this.ball.position.set(p.x, p.y + this.drawRadius - this.physicsRadius, p.z);
