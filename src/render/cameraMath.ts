@@ -5,7 +5,7 @@
  * - broadcast: from the side of the court, like TV, so both ends read the same (head-to-head view)
  * - overview: fixed, high behind the near baseline
  */
-import { HALF_LENGTH } from '../sim/court';
+import { HALF_LENGTH, HALF_WIDTH } from '../sim/court';
 import type { Vec3 } from '../sim/vec';
 
 export type CameraMode = 'chase' | 'broadcast' | 'overview';
@@ -35,6 +35,9 @@ const mirror = (v: Vec3): Vec3 => ({ x: -v.x, y: v.y, z: -v.z });
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
+/** The chase camera's closest, metres behind the near baseline. */
+const CHASE_BACK = 6.3;
+
 /** Where the camera wants to be this frame (before smoothing). */
 export function cameraTarget(mode: CameraMode, inputs: CameraInputs): CameraPose {
   if (inputs.side === 'far' && mode !== 'broadcast') {
@@ -45,9 +48,10 @@ export function cameraTarget(mode: CameraMode, inputs: CameraInputs): CameraPose
   const { focus, ball } = inputs;
   switch (mode) {
     case 'chase': {
-      // Follow the player's x loosely, never closer to the net than just behind the baseline.
+      // Follow the player's x loosely, and always from far enough back to see the near baseline,
+      // even when they're at the net or have changed ends.
       const x = clamp(focus.x * 0.5 + ball.x * 0.15, -2.5, 2.5);
-      const z = Math.max(focus.z, HALF_LENGTH - 1.5) + 6;
+      const z = Math.max(focus.z + 6, HALF_LENGTH + CHASE_BACK);
       return { pos: { x, y: 4.6, z }, look: { x: x * 0.4, y: 0.2, z: -3.5 }, fov: 50 };
     }
     case 'broadcast': {
@@ -75,6 +79,44 @@ export function orbitPose(t: number): CameraPose {
   };
 }
 
+/** The widest view fitCourt will go to, degrees: past this, a tall window looks like a fisheye. */
+const WIDEST = 95;
+
+/**
+ * The same view, widened if any corner of the court would be cut off. `aspect` = width / height of
+ * the window: the views are composed for wide ones, and narrower ones need more.
+ */
+export function fitCourt(pose: CameraPose, aspect: number): CameraPose {
+  const { pos, look } = pose;
+  const unit = (v: Vec3): Vec3 => {
+    const n = Math.hypot(v.x, v.y, v.z);
+    return { x: v.x / n, y: v.y / n, z: v.z / n };
+  };
+  const dot = (a: Vec3, b: Vec3) => a.x * b.x + a.y * b.y + a.z * b.z;
+  const ahead = unit({ x: look.x - pos.x, y: look.y - pos.y, z: look.z - pos.z });
+  const right = unit({ x: -ahead.z, y: 0, z: ahead.x });
+  const up = {
+    x: right.y * ahead.z - right.z * ahead.y,
+    y: right.z * ahead.x - right.x * ahead.z,
+    z: right.x * ahead.y - right.y * ahead.x,
+  };
+  let need = 0;
+  for (const x of [-HALF_WIDTH, HALF_WIDTH])
+    for (const z of [-HALF_LENGTH, HALF_LENGTH]) {
+      const to = { x: x - pos.x, y: -pos.y, z: z - pos.z };
+      const depth = dot(to, ahead);
+      if (depth <= 0) continue;
+      need = Math.max(
+        need,
+        Math.abs(dot(to, up)) / depth,
+        Math.abs(dot(to, right)) / depth / aspect,
+      );
+    }
+  // A little air round the lines.
+  const fov = (Math.atan(need * 1.05) * 360) / Math.PI;
+  return { ...pose, fov: Math.max(pose.fov, Math.min(WIDEST, fov)) };
+}
+
 /**
  * Changing ends: the camera goes right round the court and back to where it started, over the
  * players walking round the net. `k` = 0..1 through it, `from` = the angle it starts at
@@ -86,7 +128,7 @@ export function switchCamera(k: number, from = 0): CameraPose {
   const a = from + Math.PI * 2 * s;
   const side = Math.sin(a) ** 2;
   return {
-    pos: { x: Math.sin(a) * 8, y: 4.6 + 1.2 * side, z: Math.cos(a) * 12.7 },
+    pos: { x: Math.sin(a) * 8, y: 4.6 + 1.2 * side, z: Math.cos(a) * (HALF_LENGTH + CHASE_BACK) },
     look: { x: 0, y: 0.4, z: -Math.cos(a) * 3.2 },
     fov: 50,
   };

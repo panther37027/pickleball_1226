@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## v1.7.4 — 2026-12-24
+
+### Fixed
+
+- The chase camera cut off the near end of the court after changing ends, and whenever your player came up to the net. It now stays far enough back.
+- Narrow windows cut off the ends of the court in the side view. Every camera now widens its view when the court wouldn't fit.
+- The hoops' metal arms showed through the front of the backboards at Wailupe and Jones Farm.
+- Tests: RND-07, VEN-19.
+
 ## v1.7.3 — 2026-12-24
 
 ### Added

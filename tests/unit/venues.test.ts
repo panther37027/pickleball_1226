@@ -8,6 +8,7 @@ import { terrainHeights } from '../../src/render/wailupe';
 import { WAILUPE_TERRAIN } from '../../src/render/wailupeTerrain';
 import type { GameAssets } from '../../src/render/assets';
 import { VENUES, type VenueId, loadVenue } from '../../src/render/venues';
+import { hoop } from '../../src/render/venueKit';
 import { DAY_LENGTH, buildIsland, dayState } from '../../src/render/island';
 import { crowdMotion } from '../../src/render/modelCharacter';
 import { HALF_LENGTH, HALF_WIDTH } from '../../src/sim/court';
@@ -244,6 +245,23 @@ describe('venues', () => {
       }
     expect(lowest).toBeGreaterThan(5); // well clear of people and the net
     expect(lowest).toBeLessThan(8);
+  });
+
+  it('VEN-19 nothing pokes out of the front of a basketball backboard', () => {
+    for (const style of ['square', 'fan'] as const) {
+      const g = hoop(0, 0, 0, style);
+      g.updateMatrixWorld(true);
+      const ray = new THREE.Raycaster();
+      const steel = 0x8d9296;
+      for (let x = -0.55; x <= 0.55; x += 0.05)
+        for (let y = 3; y <= 3.9; y += 0.05) {
+          ray.set(new THREE.Vector3(x, y, 2), new THREE.Vector3(0, 0, -1));
+          const hit = ray.intersectObject(g, true)[0];
+          if (!hit || hit.point.z < -0.1) continue; // past the edge of the board
+          const { color } = (hit.object as THREE.Mesh).material as THREE.MeshStandardMaterial;
+          expect(color.getHex(), `${style} at ${x.toFixed(2)}, ${y.toFixed(2)}`).not.toBe(steel);
+        }
+    }
   });
 
   it('VEN-14 Jones Farm: the volleyball net runs across its court, and people on the benches have laptops', () => {

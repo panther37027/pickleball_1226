@@ -1,7 +1,9 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   CAMERA_MODES,
   cameraTarget,
+  fitCourt,
   smoothPose,
   smoothToward,
   ORBIT_TIME,
@@ -95,5 +97,30 @@ describe('camera', () => {
       }
       expect(turned).toBeCloseTo(Math.PI * 2, 5); // once, always the same way
     }
+  });
+
+  it('RND-07 every camera shows the whole court, wherever the players are and whatever the window', () => {
+    const corners = [-1, 1].flatMap((x) =>
+      [-1, 1].map((z) => new THREE.Vector3(x * HALF_WIDTH, 0, z * HALF_LENGTH)),
+    );
+    for (const aspect of [1, 4 / 3, 16 / 10, 16 / 9, 21 / 9])
+      for (const mode of CAMERA_MODES)
+        for (const side of ['near', 'far'] as const)
+          for (const x of [-HALF_WIDTH - 2, 0, HALF_WIDTH + 2])
+            // At the net, back at the baseline, and at the other end after changing.
+            for (const z of [-HALF_LENGTH - 3, -1, 1, HALF_LENGTH, HALF_LENGTH + 3]) {
+              const plain = cameraTarget(mode, { focus: vec(x, 0, z), ball: vec(-x, 1, z), side });
+              const p = fitCourt(plain, aspect);
+              if (aspect > 1.7) expect(p.fov, mode).toBe(plain.fov); // composed for these
+              const camera = new THREE.PerspectiveCamera(p.fov, aspect, 0.1, 100);
+              camera.position.set(p.pos.x, p.pos.y, p.pos.z);
+              camera.lookAt(p.look.x, p.look.y, p.look.z);
+              camera.updateMatrixWorld();
+              for (const c of corners) {
+                const seen = c.clone().project(camera);
+                const label = `${mode} ${side} at ${x}, ${z}, window ${aspect.toFixed(2)}`;
+                expect(Math.max(Math.abs(seen.x), Math.abs(seen.y)), label).toBeLessThan(1);
+              }
+            }
   });
 });
