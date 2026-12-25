@@ -230,7 +230,7 @@ Score bug (score + server number + whose serve), call text ("Fault – Kitchen")
 
 ### 6.15 As built (v1.7.0)
 
-- Children and older people are the adult models with a different resting shape (`src/render/age.ts`): joints moved closer together, limbs slimmed, the torso eased toward a plain outline and smoothed, a bigger head, and for children a smaller jaw and nose and bigger eyes. The skeleton moves to match, so every clip, swing and pose still works. Reach and speed are the same for all.
+- Children and older people are the adult models with a different resting shape (`src/render/age.ts`): joints moved closer together, limbs slimmed, the torso eased toward a plain outline and smoothed, and a head that's a little large for the body. The skeleton moves to match, so every clip, swing and pose still works. Reach and speed are the same for all.
 - The rules switch ends as soon as a team gets halfway, but the players stay put until the point is over. Then a `switching` phase walks each team round its own net post at 2.2 m/s, and the chase and overview cameras go round the +x side of the court with them.
 - Each location's people are in `src/ui/names.ts`. Someone who types a name at Wailupe starts as an adult rather than as the regular they replaced.
 - Hawaiian shirts are a print worked out in the shader, laid over the body in metres.

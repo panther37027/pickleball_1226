@@ -220,8 +220,9 @@ export function bodyMaterial(
   return m;
 }
 
+const isChild = (look: ModelLook) => look.build === 'boy' || look.build === 'girl';
 /** The faces are painted as adults, so children get a fainter version. */
-const paintFor = (look: ModelLook) => (look.build === 'boy' || look.build === 'girl' ? 0.35 : 0.75);
+const paintFor = (look: ModelLook) => (isChild(look) ? 0.35 : 0.75);
 
 const BODY_MATERIAL = 'pickleball-body';
 /** The body mesh (skin and clothes), as loaded or after buildFigure has repainted it. */
@@ -314,7 +315,7 @@ export function buildFigure(assets: GameAssets, look: ModelLook, lod = false): F
     const mat = (m.material as THREE.MeshStandardMaterial).clone();
     mat.color.set(look.hairColor);
     // Children's are fainter: closer to their skin.
-    if (fig.build?.young) mat.color.lerp(new THREE.Color(look.skin), 0.45);
+    if (isChild(look)) mat.color.lerp(new THREE.Color(look.skin), 0.45);
     else mat.color.multiplyScalar(0.8);
     m.material = mat;
     owned.push(mat);

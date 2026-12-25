@@ -177,6 +177,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `CHR-09` The chest stays toward the net while the server or receiver steps side to side (real models; it used to spin right round) (`tests/unit/model.test.ts`)
 - `CHR-10` Computer players are fair to tan, each different; people can pick any of six skin tones
 - `CHR-11` No point on a face is missing its shading direction (they drew black) (`tests/unit/model.test.ts`)
+- `CHR-12` The bodies carry the coordinates that place their painted skin, faces included (`tests/unit/model.test.ts`)
 - `AGE-01` Children and older people are the right size, stand on the ground, and children have bigger heads and narrower shoulders (`tests/unit/model.test.ts`)
 - `CHR-08` Serving: the free hand holds the ball, then lets go; every pose is finite
 - `CHR-07` Each person in a match gets their own ring colour, unlike any team shirt

@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## v1.7.1 — 2026-12-24
+
+### Added
+
+- The model pack's painted faces: lips, cheeks and shading, in every skin tone (fainter on children).
+- `npm run assets -- bodies` rebuilds only the character bodies.
+- Tests: CHR-12.
+
+### Changed
+
+- The boy's and girl's heads are plain scaled-down adult heads, without the enlarged eyes and small jaw.
+
 ## v1.7.0 — 2026-12-24
 
 ### Added

@@ -267,7 +267,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 - [x] Wailupe spectators: cross-legged on the grass, in Hawaiian shirts
 - [x] Black patches on faces fixed (missing normals in the model files)
 - [x] Tests: SCR-11, GAME-13, RND-06, NAM-06..07, AGE-01, CHR-11, VEN-18, E2E-33..34
-- [ ] The painted faces in the model pack don't show: `npm run assets` drops the bodies' texture coordinates (needs the raw downloads)
+- [x] v1.7.1: the model pack's painted faces show (`npm run assets` used to drop the bodies' texture coordinates); children have plain scaled-down heads
 
 ---
 
