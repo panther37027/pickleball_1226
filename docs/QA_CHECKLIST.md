@@ -192,6 +192,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `VEN-10` A few people sit under the beach umbrellas, feet on the sand (`tests/unit/model.test.ts`)
 - `VEN-04` Every file in `public/` has an `ASSETS.md` row (`tests/unit/assets.test.ts`)
 - `CRD-01` Everyone in `ASSETS.md` is on the Credits screen, with a licence link and changes for CC BY
+- `CRD-02` The version shown in Credits matches the newest one in the changelog and the README
 - `VEN-13` Jets cross the sky over Jones Farm now and then, and say when they start
 - `VEN-14` Jones Farm: the volleyball net runs across its court; six people have laptops, four on the court benches
 - `VEN-15` Wailupe has a flowing stream between the court and the road, and four plantation houses
@@ -220,13 +221,13 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `SET-09` Frame rate, body variety and the controls screen settings: saved values kept, broken ones fall back
 - `SET-11` Every location takes singles and doubles (`tests/unit/location.test.ts`)
 - `SET-12` Keys are fixed: ones saved by older versions are ignored
-- `NAM-01` Random players are adults with names to suit, never repeated in a match, and different each visit (`tests/unit/names.test.ts`)
+- `NAM-01` Random players are adults (but for Bob at the gym) with names to suit, never repeated in a match, and different each visit (`tests/unit/names.test.ts`)
 - `NAM-02` Choosing man, woman, boy, girl, older man or older woman changes a random name to match, and leaves a typed one alone
-- `NAM-03` Names and genders are tidied and saved; broken ones fall back to random
-- `NAM-04` Bob is the suggestion for one computer player at the gym, and can be changed
+- `NAM-03` Typed names are tidied; names and genders saved by older versions are never used
+- `NAM-04` Bob, an older man, is the suggestion for one computer player at the gym, and can be changed
 - `NAM-05` People take player 1's or 2's look from Options; computer players have their own
 - `NAM-06` At Jones Farm the four are always Brian, Dan, Prathamesh and Joe, in any order; typing one of their names swaps places
-- `NAM-07` At Wailupe a random four of the sixteen regulars turn up, each the right age; a new line-up changes nobody else
+- `NAM-07` At Wailupe a random four of the sixteen regulars turn up, each the right age
 - `LOC-01` A link opens the game at its location: `/gym`, `?location=gym` or `#gym` (`tests/unit/location.test.ts`)
 - `LOC-02` Without a link the location is random, each as likely as the others
 - `LOC-03` Stepping through the locations goes round them all, either way
@@ -242,7 +243,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `E2E-06` Two players on one keyboard: P1 + CPU vs P2 + CPU doubles, side camera, P1 serves
 - `E2E-07` Picking the same device twice shows a warning and disables Start
 - `E2E-08` A CPU-only match (fast-forwarded) ends with the celebration: winner dancing, loser down, camera circling, stats matching the score; other menus hold still; Rematch starts another
-- `E2E-10` Players can be renamed: the name shows by them before the first point, and is remembered; the gym suggests Bob
+- `E2E-10` Players can be renamed: the name shows by them before the first point, and is never filled in again; the gym suggests Bob, an older man
 - `E2E-11` Audio starts after the first key press
 - `E2E-12` The key test screen shows held keys and the most held at once
 - `E2E-13` Each venue loads, renders and plays without errors
@@ -260,13 +261,13 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `E2E-25` Without a link the title is at one of the locations, and setup starts with it
 - `E2E-26` Doubles can be played at the beach, Wailupe and Jones Farm
 - `E2E-28` The location can change in the middle of a match, which carries on
-- `E2E-27` The title has a Credits screen with everyone on it
+- `E2E-27` The title has a Credits screen with everyone and the version on it
 - `E2E-29` Keys can't be changed; Player 2 can still pick the numpad
 - `E2E-30` The janitor, the parakeets and the helicopter come by, without errors
-- `E2E-31` A player's gender can be chosen: the name and figure follow, and it is remembered
+- `E2E-31` A player's gender can be chosen: the name and figure follow
 - `E2E-32` The next point can end the match, from the pause menu, with a person playing; the ending's camera moves even with Reduce motion
 - `E2E-33` Halfway through a game everyone changes ends, with a window that says so; the names show again and the camera ends where it began
-- `E2E-34` Each location suggests its own people; choices made at the gym don't reach Wailupe or Jones Farm, and theirs start fresh
+- `E2E-34` Each location suggests its own people, and picking one always brings new people
 
 ---
 

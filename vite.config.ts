@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import { readFileSync } from 'node:fs';
 import { type Plugin, defineConfig } from 'vite';
 import { LOCATION_LINKS } from './src/ui/location';
 
@@ -25,9 +26,16 @@ function locationPages(): Plugin {
   };
 }
 
+const { version } = JSON.parse(
+  readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
+) as {
+  version: string;
+};
+
 // GitHub Pages serves the site from /pickleball_1226/ (build and preview); the dev server uses /.
 export default defineConfig(({ command, isPreview }) => ({
   base: command === 'build' || isPreview ? '/pickleball_1226/' : '/',
+  define: { __APP_VERSION__: JSON.stringify(version) }, // shown on the Credits screen
   plugins: [locationPages()],
   build: { target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 1000 },
   test: {

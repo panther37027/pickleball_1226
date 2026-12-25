@@ -223,7 +223,7 @@ Score bug (score + server number + whose serve), call text ("Fault – Kitchen")
 - The camera circles once every 26 s at 30 fps, shifted sideways so the players aren't behind the results. With Reduce motion the camera goes at about a third of the speed and the numbers don't roll.
 - Stats (`src/sim/stats.ts`) are counted from the game's events.
 - Skin tones (`src/render/skin.ts`): the models come with one painted skin, so the shader moves it to one of six colours and keeps its shading.
-- Names and genders (`src/ui/names.ts`): each visit sets aside a random gender and a male and female name for each position. What someone chooses is saved by position.
+- Names and genders (`src/ui/names.ts`): each visit sets aside a random gender and a male and female name for each position. What someone changes lasts until a location is picked or it's back to the title; nothing is saved.
 - Rare sights share one timer (`src/render/rareEvent.ts`): the first 1.5 to 5 minutes after arriving, then every 5 to 10. The beach keeps its whales.
 - The janitor walks between the bleachers and the court, and the helicopter flies over the volleyball sand, so neither crosses in front of play.
 - The parakeets are rose-ringed parakeets, which live wild on Oʻahu.
@@ -232,7 +232,7 @@ Score bug (score + server number + whose serve), call text ("Fault – Kitchen")
 
 - Children and older people are the adult models with a different resting shape (`src/render/age.ts`): joints moved closer together, limbs slimmed, the torso eased toward a plain outline and smoothed, and a head that's a little large for the body. The skeleton moves to match, so every clip, swing and pose still works. Reach and speed are the same for all.
 - The rules switch ends as soon as a team gets halfway, but the players stay put until the point is over. Then a `switching` phase walks each team round its own net post at 2.1 m/s and holds them there 2.5 s while their names show. The camera goes once round the court meanwhile and stays at the end it started at for the whole match, so a player who has changed ends is seen from the front.
-- Each location's people are in `src/ui/names.ts`. Names and genders are saved for the gym and the beach only; Wailupe and Jones Farm get a fresh line-up whenever they're picked before a match.
+- Each location's people are in `src/ui/names.ts`. Everyone gets a fresh line-up whenever a location is picked before a match.
 - Hawaiian shirts are a print worked out in the shader, laid over the body in metres.
 
 ## 7. Controls

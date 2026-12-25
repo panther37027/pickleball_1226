@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { type Page, expect, test } from '@playwright/test';
 
 /** After Start match: close the controls screen (shown when people play), then play. */
@@ -233,9 +234,10 @@ test('E2E-32 the next point can end the match, from the pause menu; the ending m
   expect(errors).toEqual([]);
 });
 
-test('E2E-10 players can be renamed: the name shows by them before the first point, and is remembered', async ({
+test('E2E-10 players can be renamed: the name shows by them before the first point, and is never filled in again', async ({
   page,
 }) => {
+  test.setTimeout(75_000); // a match, a trip back to the title and a reload
   const name = page.getByLabel('Name of position 1');
   let other = '';
   await startMatch(page, async () => {
@@ -244,6 +246,7 @@ test('E2E-10 players can be renamed: the name shows by them before the first poi
     await page.getByLabel('Venue').selectOption('wailupe');
     await expect(page.getByLabel('Name of position 2')).not.toHaveValue('Bob');
     await page.getByLabel('Venue').selectOption('gym');
+    await expect(page.getByLabel('Gender of position 2')).toHaveValue('older-man');
     await name.fill('Dan [1]'); // the brackets don't change the location
     other = await page.getByLabel('Name of position 2').inputValue();
   });
@@ -254,22 +257,26 @@ test('E2E-10 players can be renamed: the name shows by them before the first poi
   await page.evaluate(() => window.__pickleball!.speed(5));
   await page.keyboard.press('KeyB');
   await expect(tags.first()).toBeHidden({ timeout: 15_000 });
+  // Back at the title it's random people again, and after a reload.
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Quit to title' }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(name).toHaveValue(/^[A-Z][a-z]+$/);
+  await name.fill('Stitch');
   await page.reload();
   await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
-  await expect(name).toHaveValue('Dan [1]');
-  await name.fill('');
-  await name.blur();
   await expect(name).toHaveValue(/^[A-Z][a-z]+$/);
+  await expect(name).not.toHaveValue('Stitch');
 });
 
-test('E2E-31 a player’s gender can be chosen: the random name and the figure follow, and it is remembered', async ({
+test('E2E-31 a player’s gender can be chosen: the random name and the figure follow', async ({
   page,
 }) => {
   const name = page.getByLabel('Name of position 2');
   const gender = page.getByLabel('Gender of position 2');
   await startMatch(page, async () => {
-    await expect(gender).toHaveValue('male'); // Bob
+    await expect(gender).toHaveValue('older-man'); // Bob
     await gender.selectOption('female');
     await expect(name).not.toHaveValue('Bob');
     await page.getByLabel('Gender of position 1').selectOption('Older man');
@@ -278,10 +285,6 @@ test('E2E-31 a player’s gender can be chosen: the random name and the figure f
     'older-man',
     'female',
   ]);
-  await page.reload();
-  await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
-  await expect(gender).toHaveValue('female');
 });
 
 test('E2E-33 halfway through a game everyone changes ends, with a window that says so', async ({
@@ -335,7 +338,7 @@ test('E2E-34 each location suggests its own people', async ({ page }) => {
   const wailupe = await names();
   expect(wailupe).toHaveLength(4);
   expect(wailupe).not.toContain('Prathamesh');
-  // A name saved at the gym stays there; one typed here goes when you come back.
+  // Picking a location always brings new people: nothing typed before comes back.
   const first = page.getByLabel('Name of position 1');
   await page.getByLabel('Venue').selectOption('gym');
   await first.fill('Pat');
@@ -349,7 +352,8 @@ test('E2E-34 each location suggests its own people', async ({ page }) => {
   await page.getByLabel('Venue').selectOption('jones-farm');
   expect(await names()).toEqual(['Brian', 'Dan', 'Joe', 'Prathamesh']);
   await page.getByLabel('Venue').selectOption('gym');
-  await expect(first).toHaveValue('Pat');
+  expect(await names()).toContain('Bob');
+  await expect(first).not.toHaveValue('Pat');
 });
 
 test('E2E-29 keys can not be changed; player 2 can still pick the numpad', async ({ page }) => {
@@ -722,13 +726,17 @@ test('E2E-30 the janitor, the parakeets and the helicopter come by, without erro
   expect(errors).toEqual([]);
 });
 
-test('E2E-27 the title has a Credits screen with everyone on it', async ({ page }) => {
+test('E2E-27 the title has a Credits screen with everyone and the version on it', async ({
+  page,
+}) => {
   await page.goto('./?location=gym');
   await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
   await page.getByRole('button', { name: 'Credits' }).click();
   const panel = page.locator('.panel');
   for (const name of ['Claude and Dan', 'bmccoy2', 'CC BY 4.0', 'Quaternius', 'Geological Survey'])
     await expect(panel).toContainText(name);
+  const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
+  await expect(panel).toContainText(`Version ${version}`);
   await page.getByRole('button', { name: 'Done' }).click();
   await page.waitForFunction(() => window.__pickleball!.screen() === 'title');
 });

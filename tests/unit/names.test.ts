@@ -11,14 +11,12 @@ import {
   WAILUPE_PEOPLE,
   bobAt,
   cleanName,
-  hasOwnPeople,
   lookIndex,
   personAt,
-  reshufflePeople,
   suggest,
 } from '../../src/ui/names';
-import { parseSettings } from '../../src/ui/settings';
-import { DEFAULT_SETUP, type SetupChoices, type VenueId } from '../../src/ui/setup';
+import { defaultSettings, parseSettings } from '../../src/ui/settings';
+import { DEFAULT_SETUP, type SetupChoices } from '../../src/ui/setup';
 
 const cpu = 'cpu-medium';
 const nothing: Chosen = { names: ['', '', '', ''], genders: ['', '', '', ''] };
@@ -42,7 +40,9 @@ describe('names and genders', () => {
         const people = [0, 1, 2, 3].map((p) => personAt(setup({ venue }), nothing, s, p));
         expect(new Set(people.map((p) => p.name)).size).toBe(NAME_SLOTS);
         for (const { name, kind } of people) {
-          expect(['male', 'female']).toContain(kind); // children and older people by choice
+          // Children and older people by choice, but for Bob at the gym.
+          if (name === BOB) expect([venue, kind]).toEqual(['gym', 'older-man']);
+          else expect(['male', 'female']).toContain(kind);
           if (venue === 'tropical') seen[kind as 'male' | 'female']++;
           if (name !== BOB) expect(RANDOM_NAMES[NAME_LISTS[kind]]).toContain(name);
         }
@@ -103,7 +103,6 @@ describe('names and genders', () => {
       Zach: 'older-man',
     });
     const met = new Set<string>();
-    let shuffled = 0;
     const c = setup({ venue: 'wailupe' });
     for (let i = 0; i < 200; i++) {
       const s = suggest(random);
@@ -116,32 +115,19 @@ describe('names and genders', () => {
       // Renaming someone doesn't change who they are.
       const pat = personAt(c, { ...nothing, names: ['Pat', '', '', ''] }, s, 0);
       expect(pat).toEqual({ name: 'Pat', kind: people[0]!.kind });
-      // A new line-up for them, and nobody else changes.
-      const names = JSON.stringify([s.names, s.kinds]);
-      const before = s.wailupe;
-      reshufflePeople(s, random);
-      if (JSON.stringify(before) !== JSON.stringify(s.wailupe)) shuffled++;
-      expect(JSON.stringify([s.names, s.kinds])).toBe(names);
     }
     expect(met.size).toBe(16);
-    expect(shuffled).toBeGreaterThan(150);
-    expect(
-      ['gym', 'tropical', 'wailupe', 'jones-farm'].map((v) => hasOwnPeople(v as VenueId)),
-    ).toEqual([false, false, true, true]);
     for (const p of [...WAILUPE_PEOPLE, ...JONES_FARM_PEOPLE])
       expect(cleanName(p.name)).toBe(p.name); // they all fit
   });
 
-  it('NAM-03 names and genders are tidied and saved; broken ones fall back to random', () => {
+  it('NAM-03 typed names are tidied; names and genders saved by older versions are never used', () => {
     expect(cleanName('  Dan   S ')).toBe('Dan S');
     expect(cleanName('x'.repeat(50))).toHaveLength(NAME_MAX);
     expect(cleanName('   ')).toBe('');
-    const names = (v: unknown) => parseSettings(JSON.stringify({ names: v })).names;
-    expect(names(['Dan', '', ' Mo ', 7])).toEqual(['Dan', '', 'Mo', '']);
-    expect(names('Dan')).toEqual(['', '', '', '']);
-    const genders = (v: unknown) => parseSettings(JSON.stringify({ genders: v })).genders;
-    expect(genders(['older-man', 'robot', 3, 'male'])).toEqual(['older-man', '', '', 'male']);
-    expect(genders(null)).toEqual(['', '', '', '']);
+    const old = parseSettings(JSON.stringify({ names: ['Stitch'], genders: ['girl'] }));
+    expect(old).toEqual(defaultSettings());
+    expect(JSON.stringify(old)).not.toMatch(/Stitch|girl/);
   });
 
   it('NAM-04 Bob is the suggestion for one computer player at the gym, and can be changed', () => {
@@ -162,8 +148,8 @@ describe('names and genders', () => {
       const p = personAt(gym, { ...nothing, ...over }, s, 1);
       return [p.name, p.kind];
     };
-    expect(who({})).toEqual([BOB, 'male']);
-    expect(who({ names: ['', 'Al', '', ''] })).toEqual(['Al', 'male']);
+    expect(who({})).toEqual([BOB, 'older-man']);
+    expect(who({ names: ['', 'Al', '', ''] })).toEqual(['Al', 'older-man']);
     expect(who({ genders: ['', 'female', '', ''] })).toEqual([s.names.female[1], 'female']);
     expect([...Object.values(RANDOM_NAMES).flat()]).not.toContain(BOB); // just the one
   });

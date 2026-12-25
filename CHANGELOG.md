@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## v1.7.3 — 2026-12-24
+
+### Added
+
+- The version number on the Credits screen.
+- Tests: CRD-02.
+
+### Changed
+
+- Bob at Hillside Gymnasium is an older man.
+- Picking a location, going back to the title and opening the game always suggest new people. Typed names and chosen genders last for the matches in between, and are no longer saved.
+
 ## v1.7.2 — 2026-12-24
 
 ### Changed

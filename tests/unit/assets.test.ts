@@ -29,6 +29,18 @@ describe('assets', () => {
     expect(missing).toEqual([]);
   });
 
+  it('CRD-02 the version shown in Credits matches the newest one in the changelog and the README', () => {
+    const { version } = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as {
+      version: string;
+    };
+    expect(
+      /^## v([\d.]+)/m.exec(fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8'))?.[1],
+    ).toBe(version);
+    expect(
+      /\*\*v([\d.]+)\*\*/.exec(fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8'))?.[1],
+    ).toBe(version);
+  });
+
   it('CRD-01 everyone in ASSETS.md is on the Credits screen, with the licence and a link for CC BY', () => {
     expect(MADE_BY).toBe('Claude and Dan');
     const md = fs.readFileSync(path.join(ROOT, 'ASSETS.md'), 'utf8');

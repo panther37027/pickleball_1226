@@ -269,6 +269,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 - [x] Tests: SCR-11, GAME-13, RND-06, NAM-06..07, AGE-01, CHR-11, VEN-18, E2E-33..34
 - [x] v1.7.1: the model pack's painted faces show (`npm run assets` used to drop the bodies' texture coordinates); children have plain scaled-down heads
 - [x] v1.7.2: full-circle camera when ends change, names shown again, and Wailupe and Jones Farm always start with their own people
+- [x] v1.7.3: Bob is an older man; new people every time a location is picked, never a name typed before; version number in Credits
 
 ---
 

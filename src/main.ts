@@ -55,15 +55,7 @@ import { type Vec3, lerp } from './sim/vec';
 import { PerfOverlay } from './ui/perf';
 import { type ReadyInfo, type ResultsInfo, Menus } from './ui/screens';
 import { locationFromUrl, nextLocation, randomLocation } from './ui/location';
-import {
-  type Chosen,
-  type Person,
-  hasOwnPeople,
-  lookIndex,
-  personAt,
-  reshufflePeople,
-  suggest,
-} from './ui/names';
+import { type Chosen, type Person, lookIndex, personAt, suggest } from './ui/names';
 import { loadSettings, p2KeysFor, saveSettings } from './ui/settings';
 import {
   type GameSetup,
@@ -122,22 +114,19 @@ const makeGame = () =>
   });
 let game = makeGame();
 let stats = new MatchStats();
-/** This visit's random people. At the gym and the beach, saved names and genders come first. */
-const suggestions = suggest(Math.random);
-/** Changes made at Wailupe or Jones Farm: for that visit only, never saved. */
-const localChoices: { names: string[]; genders: Chosen['genders'][number][] } = {
+/** The players suggested for the next match, and what's been changed since. Never saved. */
+let suggestions = suggest(Math.random);
+const chosen: { names: string[]; genders: Chosen['genders'][number][] } = {
   names: ['', '', '', ''],
   genders: ['', '', '', ''],
 };
-const chosenAt = (v: SetupChoices['venue']) => (hasOwnPeople(v) ? localChoices : settings);
-/** Arriving at a location with its own people before a match: a fresh line-up of just them. */
-function meetPeople(v: SetupChoices['venue']): void {
-  if (!hasOwnPeople(v)) return;
-  localChoices.names.fill('');
-  localChoices.genders.fill('');
-  reshufflePeople(suggestions, Math.random);
+/** A location was picked, or it's back to the title: new people, and nothing anyone typed before. */
+function meetPeople(): void {
+  chosen.names.fill('');
+  chosen.genders.fill('');
+  suggestions = suggest(Math.random);
 }
-const personFor = (c: SetupChoices, i: number) => personAt(c, chosenAt(c.venue), suggestions, i);
+const personFor = (c: SetupChoices, i: number) => personAt(c, chosen, suggestions, i);
 /** Who's in this match, by player. */
 let people: Person[] = [];
 const takePeople = () => (people = game.players.map((p) => personFor(choices, p.id)));
@@ -930,12 +919,10 @@ const menus: Menus = new Menus(document.body, settings, {
   nameOf: (i) => personFor(menus.setup, i).name,
   genderOf: (i) => personFor(menus.setup, i).kind,
   setName: (i, name) => {
-    chosenAt(menus.setup.venue).names[i] = name;
-    saveSettings(settings);
+    chosen.names[i] = name;
   },
   setGender: (i, kind) => {
-    chosenAt(menus.setup.venue).genders[i] = kind;
-    saveSettings(settings);
+    chosen.genders[i] = kind;
   },
   venueChosen: meetPeople,
   start: (c) => {
@@ -962,6 +949,7 @@ const menus: Menus = new Menus(document.body, settings, {
     endFinale();
     game = makeGame();
     stats = new MatchStats();
+    meetPeople();
     takePeople();
     cameraEnd = game.sideOf(focusId());
     buildPlayers();
@@ -993,7 +981,7 @@ function switchLocation(step: 1 | -1): void {
   setup.venue = to;
   choices.venue = to;
   menus.setup.venue = to;
-  meetPeople(to); // for the next match: one under way keeps its players
+  meetPeople(); // for the next match: one under way keeps its players
   showVenue(to);
   if (attract) {
     takePeople();

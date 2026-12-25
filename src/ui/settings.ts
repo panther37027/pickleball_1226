@@ -3,7 +3,6 @@
  * throw (private mode, sandboxed previews), so everything falls back to defaults.
  */
 import { type Binding, P2_LAPTOP_KEYS, P2_NUMPAD_KEYS } from '../input/bindings';
-import { type Kind, cleanName, isKind } from './names';
 import { SKINS } from '../render/skin';
 import type { CameraMode } from '../render/cameraMath';
 
@@ -31,10 +30,6 @@ export interface Settings {
   reducedMotion: boolean;
   /** Player 1 and player 2. */
   looks: [LookChoice, LookChoice];
-  /** Typed player names by position ('' = a random one). */
-  names: string[];
-  /** Man, woman, boy, girl… chosen by position ('' = the location's suggestion). */
-  genders: (Kind | '')[];
   /** Frame rate and frame time in a corner of the screen. */
   showPerf: boolean;
   /** How much players' heights and builds differ: 0 = all the same, 1 = normal, 2 = a lot. */
@@ -79,8 +74,6 @@ export function defaultSettings(): Settings {
     camera: 'chase',
     reducedMotion: Boolean(prefersReduced),
     looks: [{ ...DEFAULT_LOOKS[0] }, { ...DEFAULT_LOOKS[1] }],
-    names: ['', '', '', ''],
-    genders: ['', '', '', ''],
     showPerf: false,
     bodyVariety: 1,
     controlsPopup: true,
@@ -114,14 +107,6 @@ export function parseSettings(raw: string | null): Settings {
         parseLook(Array.isArray(s.looks) ? s.looks[0] : null, DEFAULT_LOOKS[0]),
         parseLook(Array.isArray(s.looks) ? s.looks[1] : null, DEFAULT_LOOKS[1]),
       ],
-      names: d.names.map((_, i) => {
-        const n: unknown = Array.isArray(s.names) ? s.names[i] : '';
-        return typeof n === 'string' ? cleanName(n) : '';
-      }),
-      genders: d.genders.map((_, i) => {
-        const g: unknown = Array.isArray(s.genders) ? s.genders[i] : '';
-        return isKind(g) ? g : '';
-      }),
       showPerf: typeof s.showPerf === 'boolean' ? s.showPerf : d.showPerf,
       bodyVariety:
         typeof s.bodyVariety === 'number' && Number.isFinite(s.bodyVariety)
