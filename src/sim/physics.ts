@@ -66,8 +66,6 @@ export const makeBall = (p: Vec3, v: Vec3 = vec(), w: Vec3 = vec()): BallState =
   w: clone(w),
 });
 
-export const cloneBall = (b: BallState): BallState => makeBall(b.p, b.v, b.w);
-
 function accel(v: Vec3, w: Vec3, params: PhysicsParams): Vec3 {
   const speed = Math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z); // hypot is several times slower
   const k = -params.dragK * speed;

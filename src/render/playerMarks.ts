@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three';
 import type { Rng } from '../sim/rng';
+import { clamp } from '../sim/num';
 
 /**
  * Ring colours, in order of the people in a match (first person, second, …). Chosen to stand
@@ -63,7 +64,7 @@ export const BODY_RANGE = { height: 0.07, build: 0.12 } as const;
  * 2 = twice as varied. Values cluster around average (triangular spread), like real people.
  */
 export function bodyShape(rng: Rng, variety: number): BodyShape {
-  const v = Math.min(2, Math.max(0, variety));
+  const v = clamp(variety, 0, 2);
   const tri = () => rng.next() + rng.next() - 1; // -1..1, most often near 0
   return {
     height: 1 + tri() * BODY_RANGE.height * v,

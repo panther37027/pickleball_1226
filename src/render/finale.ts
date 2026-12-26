@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { type Vec3, lerp, vec } from '../sim/vec';
 import type { FinaleMood, FinalePose, PlayerView } from './character';
+import { clamp } from '../sim/num';
 
 /** Jogging to their places, m/s, and how long settling into the pose takes, seconds. */
 const PACE = 3.4;
@@ -41,7 +42,7 @@ export function finaleAt(p: FinalePart, t: number): { feet: Vec3; settled: numbe
   const k = arrive > 0 ? Math.min(1, t / arrive) : 1;
   return {
     feet: k < 1 ? lerp(p.from, p.to, k) : { ...p.to },
-    settled: Math.min(1, Math.max(0, (t - arrive) / SETTLE)),
+    settled: clamp((t - arrive) / SETTLE, 0, 1),
   };
 }
 

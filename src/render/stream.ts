@@ -7,7 +7,7 @@ import { std } from './venueKit';
 
 /** Half the width of the water, and how far each bank reaches from the middle, metres. */
 const WATER = 1.3;
-export const STREAM_REACH = 2.6;
+const STREAM_REACH = 2.6;
 
 /** How far the stream's middle strays from a straight line at `z`. */
 const bend = (z: number) => 0.32 * Math.sin(z * 0.16) + 0.13 * Math.sin(z * 0.43 + 1);

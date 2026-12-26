@@ -28,6 +28,7 @@ import {
   wideGround,
   scoreboard,
   scoreboardFace,
+  seededRandom,
   std,
 } from './venueKit';
 
@@ -42,8 +43,7 @@ export function buildJonesFarm(
   jets: Jets;
   rare: RareEvent;
 } {
-  let seed = 2501;
-  const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const rand = seededRandom(2501);
   const day = fairDay(scene, {
     sun: [-0.75, 1.05, 0.75],
     top: 0x3d7cc4,

@@ -13,6 +13,15 @@ export interface ScoreboardTeam {
   color: string;
 }
 
+/**
+ * The same run of random numbers (0..1) on every visit, so scenery and crowds always look the same.
+ * `seed` is a whole number above 0.
+ */
+export function seededRandom(seed: number): () => number {
+  let s = seed;
+  return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
+}
+
 const canDraw = () =>
   typeof document !== 'undefined' && typeof document.createElement === 'function';
 
@@ -115,21 +124,27 @@ export function ground(size: number, material: THREE.Material): THREE.Mesh {
   return g;
 }
 
+/**
+ * The sun, or a gym's lights: from `pos` toward the middle of the court, with shadows `reach` metres
+ * around it. `shade` is how dark they are: 1 = all the way.
+ */
 export function sunLight(
   color: number,
   intensity: number,
-  pos: [number, number, number],
+  pos: THREE.Vector3Tuple,
+  { reach = 14, shade = 1 } = {},
 ): THREE.DirectionalLight {
   const sun = new THREE.DirectionalLight(color, intensity);
   sun.position.set(...pos);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.0005;
+  sun.shadow.intensity = shade;
   Object.assign(sun.shadow.camera, {
-    left: -14,
-    right: 14,
-    top: 14,
-    bottom: -14,
+    left: -reach,
+    right: reach,
+    top: reach,
+    bottom: -reach,
     near: 1,
     far: 120,
   });
@@ -191,8 +206,7 @@ const BOARD_LOOKS: Readonly<
 
 /** Boards side by side with grain and knots, for the wooden scoreboards. */
 function planks(c: CanvasRenderingContext2D, w: number, h: number, strength: number): void {
-  let seed = 7;
-  const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const rand = seededRandom(7);
   const N = 5;
   for (let i = 0; i < N; i++) {
     const y = (i * h) / N;

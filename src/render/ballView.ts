@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Vec3 } from '../sim/vec';
 
 /** Drawn larger than the regulation 74 mm ball so it reads at gameplay distance. Physics is unchanged. */
-export const BALL_VISUAL_SCALE = 1.8;
+const BALL_VISUAL_SCALE = 1.8;
 const TRAIL_LENGTH = 14;
 
 /** The ball, its ground shadow, a short fading trail, and the landing marker. */

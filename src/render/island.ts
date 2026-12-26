@@ -6,16 +6,11 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { ORDER, matte } from './venueKit';
-
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
-const smooth = (a: number, b: number, v: number) => {
-  const t = clamp((v - a) / (b - a), 0, 1);
-  return t * t * (3 - 2 * t);
-};
+import { ORDER, SHADOW_REACH, matte, seededRandom, sunLight } from './venueKit';
+import { clamp, ease, smooth } from '../sim/num';
 
 /** The island is an ellipse of sand: half its width and half its length (metres). */
-export const ISLAND = { x: 31, z: 27 } as const;
+const ISLAND = { x: 31, z: 27 } as const;
 
 // ------------------------------------------------------------------ the day
 
@@ -49,7 +44,7 @@ export function dayState(phase: number): DayState {
     elevation = -0.14 + 0.52 * Math.sin(Math.PI * u);
   } else {
     const u = (p - daytime) / NIGHT;
-    azimuth = 0.55 - 1.1 * (u * u * (3 - 2 * u));
+    azimuth = 0.55 - 1.1 * ease(u);
     elevation = -0.14 - 0.12 * Math.sin(Math.PI * u);
   }
   const c = Math.cos(elevation);
@@ -83,7 +78,7 @@ const blend = (out: THREE.Color, c: THREE.Color[], s: DayState) =>
   out.copy(c[0]!).lerp(c[1]!, s.day).lerp(c[2]!, s.dusk);
 
 /** Uniforms shared by the sky and the sea, so the water always mirrors the sky above it. */
-export interface SkyUniforms {
+interface SkyUniforms {
   [name: string]: THREE.IUniform;
   top: { value: THREE.Color };
   mid: { value: THREE.Color };
@@ -105,7 +100,7 @@ const SKY_GLSL = /* glsl */ `
     return c + sunColor * (0.22 * pow(s, 14.0) + 0.35 * pow(s, 220.0));
   }`;
 
-export function buildSky(u: SkyUniforms): THREE.Mesh {
+function buildSky(u: SkyUniforms): THREE.Mesh {
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(200, 32, 16),
     new THREE.ShaderMaterial({
@@ -305,7 +300,7 @@ export interface CloudOptions {
   heights: readonly [number, number];
 }
 
-export function buildClouds(
+function buildClouds(
   rand: () => number,
   { count, radius, heights }: CloudOptions = { count: 16, radius: 300, heights: [24, 86] },
 ): { group: THREE.Group; tint: (c: THREE.Color) => void } {
@@ -349,7 +344,7 @@ export function buildClouds(
 
 // ------------------------------------------------------------------ whales
 
-export type WhaleShow = 'breach' | 'fluke';
+type WhaleShow = 'breach' | 'fluke';
 const SHOW_TIME: Record<WhaleShow, number> = { breach: 4.2, fluke: 6.5 };
 /** Rare: seconds between whales (three to seven minutes). */
 const WHALE_GAP = [180, 420] as const;
@@ -659,8 +654,7 @@ export interface IslandScene {
 
 /** Sky, light, sea, sand, clouds and whales, all following one slow day. */
 export function buildIsland(scene: THREE.Scene): IslandScene {
-  let seed = 4242;
-  const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const rand = seededRandom(4242);
   const group = new THREE.Group();
   const u: SkyUniforms = {
     top: { value: new THREE.Color() },
@@ -676,19 +670,8 @@ export function buildIsland(scene: THREE.Scene): IslandScene {
   scene.background = null;
 
   const hemi = new THREE.HemisphereLight(0xffffff, 0x888888, 1.4);
-  const sun = new THREE.DirectionalLight(0xffffff, 2);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.bias = -0.0005;
-  sun.shadow.intensity = 0.45; // soft and faint, so the ball and lines stay easy to follow
-  Object.assign(sun.shadow.camera, {
-    left: -14,
-    right: 14,
-    top: 14,
-    bottom: -14,
-    near: 1,
-    far: 120,
-  });
+  // Shadows soft and faint, so the ball and lines stay easy to follow.
+  const sun = sunLight(0xffffff, 2, [0, 1, 0], { shade: 0.45 });
   const clouds = buildClouds(rand);
   const whales = new Whales(rand);
   group.add(hemi, sun, buildSky(u), buildSea(u), buildSand(), clouds.group, whales.group);
@@ -772,8 +755,7 @@ export function fairDay(
     haze: readonly [number, number];
   },
 ): { group: THREE.Group; update: (t: number) => void } {
-  let seed = 977;
-  const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const rand = seededRandom(977);
   const group = new THREE.Group();
   const dir = new THREE.Vector3(...o.sun).normalize();
   scene.background = null;
@@ -787,20 +769,8 @@ export function fairDay(
     night: { value: 0 },
     time: { value: 0 },
   });
-  const sun = new THREE.DirectionalLight(0xfff4e2, 2.2);
-  sun.position.copy(dir).multiplyScalar(45);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.bias = -0.0005;
-  sun.shadow.intensity = 0.5;
-  Object.assign(sun.shadow.camera, {
-    left: -16,
-    right: 16,
-    top: 16,
-    bottom: -16,
-    near: 1,
-    far: 120,
-  });
+  const far = dir.clone().multiplyScalar(45);
+  const sun = sunLight(0xfff4e2, 2.2, far.toArray(), { reach: SHADOW_REACH, shade: 0.5 });
   const clouds = buildClouds(rand, o.clouds);
   group.add(new THREE.HemisphereLight(0xf0f6ff, o.ground, 1.6), sun, sky, clouds.group);
   let last: number | null = null;

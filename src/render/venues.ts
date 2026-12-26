@@ -9,7 +9,6 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { COURT, HALF_LENGTH } from '../sim/court';
 import type { AmbienceKind, Surface } from '../audio/sfx';
 import type { GameAssets } from './assets';
 import { lightAtCorners } from './farLight';
@@ -29,6 +28,7 @@ import {
   palm,
   scoreboard,
   scoreboardFace,
+  seededRandom,
   std,
   sunLight,
 } from './venueKit';
@@ -146,8 +146,7 @@ function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueHandle {
     ctx.fillStyle = '#e4eeea';
     ctx.fillRect(0, 0, 256, 128);
     // Leaves: soft overlapping blobs, thinner toward the sky.
-    let n = 7;
-    const rnd = () => (n = (n * 16807) % 2147483647) / 2147483647;
+    const rnd = seededRandom(7);
     for (let k = 0; k < 900; k++) {
       const y = 128 * Math.sqrt(rnd());
       const g = 95 + rnd() * 110;
@@ -389,8 +388,7 @@ function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueHandle {
   const seat = std(0x9a7a52);
   const riser = std(0x4b4f58);
   // A small fixed-seed random generator: the crowd looks the same every visit.
-  let seed = 1226;
-  const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const rand = seededRandom(1226);
   for (let r = 0; r < 3; r++) {
     const x = -9.7 - r * 1.1;
     const y = 0.45 + r * 0.55;
@@ -450,8 +448,7 @@ function buildTropical(scene: THREE.Scene, assets: GameAssets | null): VenueHand
   const nature = assets?.nature;
   if (nature?.size) {
     // Quaternius palms and plants: clear of every camera's view of the court (tests/unit/venues).
-    let seed = 77;
-    const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+    const rand = seededRandom(77);
     const put = (
       name: string,
       x: number,
@@ -499,8 +496,7 @@ function buildTropical(scene: THREE.Scene, assets: GameAssets | null): VenueHand
   }
 
   // Yucca bushes: by the palms, and dotted about the sand.
-  let yuccaSeed = 311;
-  const pick = () => ((yuccaSeed = (yuccaSeed * 16807) % 2147483647) - 1) / 2147483646;
+  const pick = seededRandom(311);
   const YUCCAS: [number, number][] = [
     ...PALMS.map(([x, z], i): [number, number] => [x + (i % 2 ? 1.5 : -1.4), z + (i % 3) - 1.2]),
     [-7.6, -9.5],
@@ -523,8 +519,7 @@ function buildTropical(scene: THREE.Scene, assets: GameAssets | null): VenueHand
   }
 
   // A few people watching from beach chairs under umbrellas.
-  let guestSeed = 90210;
-  const luck = () => ((guestSeed = (guestSeed * 16807) % 2147483647) - 1) / 2147483646;
+  const luck = seededRandom(90210);
   const frame = std(0xf4efe2);
   const canvas = std(0x2f8f9d);
   let guest = 0;
@@ -883,5 +878,3 @@ export function loadVenue(
   v.cull = sliceCuller(v.group);
   return v;
 }
-
-export const COURT_FOOTPRINT = { halfWidth: COURT.width / 2, halfLength: HALF_LENGTH };

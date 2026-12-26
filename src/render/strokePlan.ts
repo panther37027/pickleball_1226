@@ -16,6 +16,7 @@ import {
 import type { ShotType } from '../sim/shots';
 import type { Vec3 } from '../sim/vec';
 import { FIRST_TAU, LAST_TAU, READY_TAU, type Stroke, type StrokeKind } from './strokes';
+import { clamp } from '../sim/num';
 
 /** Backswing, follow-through and extra height at the finish for each shot. */
 export const STROKE_SIZE: Record<ShotType, readonly [number, number, number]> = {
@@ -33,8 +34,6 @@ export const STROKE_SIZE: Record<ShotType, readonly [number, number, number]> = 
 const OVERHEAD_Y = 1.68;
 /** The furthest a player's body turns from the net to watch the ball, radians. */
 const WATCH = 0.6;
-
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 class PlayerPlan {
   readonly stroke: Stroke = {

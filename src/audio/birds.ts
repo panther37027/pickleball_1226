@@ -2,7 +2,7 @@
  * Bird calls for the Wailupe and Jones Farm courts, as notes to play. They're synthesized
  * imitations, shaped after descriptions of each bird's voice; no recordings are used.
  */
-export interface BirdNote {
+interface BirdNote {
   /** Seconds after the call starts. */
   at: number;
   /** Seconds. */

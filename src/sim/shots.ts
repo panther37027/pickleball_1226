@@ -28,11 +28,10 @@ import {
 } from './physics';
 import type { Rng } from './rng';
 import { type Vec3, vec } from './vec';
+import { clamp } from './num';
 
 export type ShotType =
   'dink' | 'drop' | 'drive' | 'speedup' | 'lob' | 'smash' | 'serveSoft' | 'serveDeep' | 'serveLob';
-
-export const SERVE_TYPES: readonly ShotType[] = ['serveSoft', 'serveDeep', 'serveLob'];
 
 /**
  * How a shot flies.
@@ -77,7 +76,6 @@ export interface Aim {
   forward: number;
 }
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const MARGIN = 0.3;
 
 /**

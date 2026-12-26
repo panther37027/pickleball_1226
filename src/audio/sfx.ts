@@ -4,6 +4,7 @@
  * The browser only allows audio after a user gesture, so call unlock() from a key or click handler.
  */
 import { type Bird, HAWAIIAN_BIRDS, OREGON_BIRDS } from './birds';
+import { clamp } from '../sim/num';
 
 export type Surface = 'court' | 'wood';
 export type AmbienceKind = 'gym' | 'tropical' | 'wailupe' | 'campus';
@@ -138,7 +139,7 @@ export class Sfx {
     const bus = this.sfxBus ?? this.master!;
     if (!ctx.createStereoPanner) return bus;
     const p = ctx.createStereoPanner();
-    p.pan.value = Math.max(-1, Math.min(1, pan));
+    p.pan.value = clamp(pan, -1, 1);
     p.connect(bus);
     return p;
   }
@@ -668,7 +669,7 @@ export class Sfx {
   paddle(strength: number, pan = 0, soft = false): void {
     const ctx = this.ready();
     if (!ctx) return;
-    const s = Math.max(0, Math.min(1, strength));
+    const s = clamp(strength, 0, 1);
     const pitch = 1 + (Math.random() - 0.5) * 0.08;
     const dest = this.out(ctx, pan);
     // Recorded hits: a different take each time (never the same twice running), harder = louder
@@ -703,7 +704,7 @@ export class Sfx {
     const ctx = this.ready();
     if (!ctx) return;
     const dest = this.out(ctx, pan);
-    const g = 0.15 + 0.35 * Math.max(0, Math.min(1, strength));
+    const g = 0.15 + 0.35 * clamp(strength, 0, 1);
     const wood = surface === 'wood';
     this.tone(ctx, dest, {
       freq: wood ? 260 : 210,

@@ -9,7 +9,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 
 export type BodyId = 'male' | 'female';
 
-export interface Manifest {
+interface Manifest {
   players: boolean;
   hair: string[];
   nature: boolean;

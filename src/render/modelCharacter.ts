@@ -28,9 +28,9 @@ import {
   SERVE_READY_POSE,
   type Stroke,
   bodyPose,
-  ease,
   strokePose,
 } from './strokes';
+import { clamp, ease } from '../sim/num';
 
 export interface ModelLook {
   body: BodyId;
@@ -63,8 +63,6 @@ const CELEBRATE_TIME = 1.2;
 const WALK_SPEED = 1.4;
 const JOG_SPEED = 3.2;
 const SPRINT_SPEED = 5.2;
-
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 // ------------------------------------------------------------------ clothes
 

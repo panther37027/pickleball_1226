@@ -27,6 +27,7 @@ import {
 import { SKINS } from '../render/skin';
 import { KINDS, type Kind, NAME_MAX, cleanName, isKind } from './names';
 import { CREDITS, LICENCE_URLS, MADE_BY } from './credits';
+import { clamp } from '../sim/num';
 
 const LOOK_SKINS = SKINS.map((s, value) => ({ value, label: s.label }));
 const LOOK_HAIR = [
@@ -605,7 +606,7 @@ export class Menus {
       start ??= now;
       let busy = false;
       for (const { el, to, at } of items) {
-        const k = Math.min(1, Math.max(0, (now - start - at * STAGGER) / EACH));
+        const k = clamp((now - start - at * STAGGER) / EACH, 0, 1);
         el.textContent = String(Math.round(to * (1 - (1 - k) ** 3)));
         if (k < 1) busy = true;
       }
