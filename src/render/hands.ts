@@ -4,7 +4,7 @@
  * So the fingers are put in that pose once and joined to the hand, and their joints left out.
  */
 import * as THREE from 'three';
-import type { Figure } from './modelCharacter';
+import type { Figure } from './figure';
 
 const FINGER = /^(thumb|index|middle|ring|pinky)_/;
 /** Kept as places to aim by (which way the palm faces), though no longer moving anything. */

@@ -9,7 +9,8 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { type BodyLook, FIGURE_SHADOW, bodyLookOf } from './modelCharacter';
+import { type BodyLook, bodyLookOf } from './clothes';
+import { FIGURE_SHADOW } from './figure';
 import { PAINTED_SKIN } from './skin';
 
 /** What a squad needs from a player. */

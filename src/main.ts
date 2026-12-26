@@ -24,15 +24,9 @@ import {
 } from './render/cameraMath';
 import { assetBase, getAssets, loadAssets } from './render/assets';
 import { Character, HAIR_COLORS, type PlayerView, SKIN_TONES } from './render/character';
-import {
-  CELEBRATE_STYLES,
-  HAIRSTYLES,
-  MODEL_HAIR_COLORS,
-  type ModelLook,
-  ModelCharacter,
-  buildFigure,
-  crowdMotion,
-} from './render/modelCharacter';
+import { crowdMotion } from './render/crowd';
+import { HAIRSTYLES, MODEL_HAIR_COLORS, type ModelLook, buildFigure } from './render/figure';
+import { CELEBRATE_STYLES, ModelCharacter } from './render/modelCharacter';
 import { type FinalePart, Tears, castFinale, finaleAt, finalePose } from './render/finale';
 import {
   RING_COLOR_NAMES,

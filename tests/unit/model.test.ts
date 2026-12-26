@@ -1,13 +1,9 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { type GameAssets, repairNormals } from '../../src/render/assets';
-import {
-  type Figure,
-  type ModelLook,
-  ModelCharacter,
-  bakeFigure,
-  buildFigure,
-} from '../../src/render/modelCharacter';
+import { bakeFigure } from '../../src/render/crowd';
+import { type Figure, type ModelLook, buildFigure } from '../../src/render/figure';
+import { ModelCharacter } from '../../src/render/modelCharacter';
 import { stillHands, withoutFingers } from '../../src/render/hands';
 import { Squad } from '../../src/render/squad';
 import { loadVenue } from '../../src/render/venues';

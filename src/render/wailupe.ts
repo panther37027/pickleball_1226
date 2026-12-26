@@ -12,14 +12,12 @@ import { LEAF, shrub, tree } from './foliage';
 import { lightAtCorners } from './farLight';
 import { fairDay } from './island';
 import { hibiscus, plantationHouse } from './plantationHouse';
-import { CROSS_LEGGED } from './modelCharacter';
+import { CROSS_LEGGED } from './crowd';
 import { buildParakeets } from './parakeets';
-import type { RareEvent } from './rareEvent';
 import { crowdDriver, spectator } from './spectators';
 import { cutIntoSlices, markSlice } from './slices';
 import { buildStream } from './stream';
 import {
-  type ScoreboardTeam,
   basketballLines,
   box,
   canvasTexture,
@@ -37,6 +35,7 @@ import {
 } from './venueKit';
 import { WAILUPE_TERRAIN } from './wailupeTerrain';
 import { clamp, smooth } from '../sim/num';
+import type { VenueScene } from './venues';
 
 /** Heights above the court in metres, ring by ring. */
 export function terrainHeights(): Float32Array {
@@ -184,16 +183,7 @@ function buildValley(): THREE.Group {
   return valley;
 }
 
-export function buildWailupe(
-  scene: THREE.Scene,
-  assets: GameAssets | null,
-): {
-  group: THREE.Group;
-  update: (t: number, heading?: number) => void;
-  cheer: () => void;
-  rare: RareEvent;
-  setScore: (teams: readonly ScoreboardTeam[]) => void;
-} {
+export function buildWailupe(scene: THREE.Scene, assets: GameAssets | null): VenueScene {
   const rand = seededRandom(5239);
   const day = fairDay(scene, {
     sun: [0.55, 1.15, 0.7],

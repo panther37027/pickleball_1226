@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { Character, holdWeight } from '../../src/render/character';
-import { CELEBRATE_STYLES, bodyMaterial, clothingColors } from '../../src/render/modelCharacter';
+import { bodyMaterial, clothingColors } from '../../src/render/clothes';
+import { CELEBRATE_STYLES } from '../../src/render/modelCharacter';
 import {
   BODY_RANGE,
   RING_COLORS,

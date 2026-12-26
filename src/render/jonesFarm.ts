@@ -13,12 +13,10 @@ import { LEAF, fir, shrub, tree } from './foliage';
 import { fairDay } from './island';
 import { buildHelicopter } from './helicopter';
 import { Jets } from './jets';
-import { TYPING } from './modelCharacter';
+import { TYPING } from './crowd';
 import { buildPaddle } from './paddle';
-import type { RareEvent } from './rareEvent';
 import { crowdDriver, spectator } from './spectators';
 import {
-  type ScoreboardTeam,
   basketballLines,
   box,
   canvasTexture,
@@ -31,18 +29,9 @@ import {
   seededRandom,
   std,
 } from './venueKit';
+import type { VenueScene } from './venues';
 
-export function buildJonesFarm(
-  scene: THREE.Scene,
-  assets: GameAssets | null,
-): {
-  group: THREE.Group;
-  update: (t: number, heading?: number) => void;
-  cheer: () => void;
-  setScore: (teams: readonly ScoreboardTeam[]) => void;
-  jets: Jets;
-  rare: RareEvent;
-} {
+export function buildJonesFarm(scene: THREE.Scene, assets: GameAssets | null): VenueScene {
   const rand = seededRandom(2501);
   const day = fairDay(scene, {
     sun: [-0.75, 1.05, 0.75],
