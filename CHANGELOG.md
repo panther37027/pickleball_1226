@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Tidied
+
+- A code quality audit; the game looks and plays exactly as before. `main.ts` and the character models were each a file doing many jobs, and are now several, as are the locations. Copies of small helpers became one, and unused code is gone.
+- More tests, for code they couldn't reach before: TXT-01..04, CHR-15..16, INP-15, SND-07.
+
 ### Tests
 
 - New tests for keys and controllers, every sound, loading models, running and missed swings, and how the computer players react and move up (PLY-01, PLY-03, INP-03..04, INP-10..14, AI-02..03, SND-02..06, AST-02..04), and in the browser for menus by controller, Options and resizing (E2E-35..37).

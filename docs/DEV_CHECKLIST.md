@@ -320,6 +320,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 - [ ] Hands-on look: each shot, both ends, and a match on battery
 - [x] v1.12.1: computer players and the movement help take some balls on the backhand (AI-07), tuned to be about as strong as before
 - [x] v1.12.2: every match starts in the chase camera
+- [x] Test audit: gaps filled, blind checks fixed, soak on every push, browser tests on four machines
+- [x] Code quality audit: big files split, copies and dead code removed, checked to look and play exactly the same
 
 ---
 

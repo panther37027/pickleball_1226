@@ -60,10 +60,12 @@ Up to four gamepads, including Nintendo Switch controllers over Bluetooth (use C
 
 ```
 src/sim/      pure game logic (no three.js, no DOM) — unit-tested
-src/render/   three.js scene
-src/ui/       menus, HUD, settings, frame-rate overlay
-src/main.ts   entry point
-tests/        unit/ (Vitest) · soak/ (long CPU games) · e2e/ (Playwright)
+src/render/   three.js scene: a file for each location, the players, the crowd, the cameras
+src/input/    keyboard and controllers
+src/audio/    sounds, bird calls, the called score
+src/ui/       menus, on-screen text, names and looks, settings, frame-rate overlay
+src/main.ts   entry point: runs the match and joins the rest together
+tests/        unit/ (Vitest) · soak/ (whole CPU games) · e2e/ (Playwright)
 public/       files served as they are, including the built models and sounds
 scripts/      asset and preview-page builds
 docs/         plan, checklists, release steps

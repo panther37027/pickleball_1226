@@ -117,6 +117,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `INP-12` Game keys never scroll the page, but belong to the menu while one is open
 - `INP-13` Each controller button press counts once, for its own player; pause works from any controller
 - `INP-14` Connected controllers are listed by name, in their own places
+- `INP-15` In the menus each push of the stick or press of a button is one move, however long it's held
 
 ### 2.7 AI — `tests/soak/`, `tests/unit/players.test.ts`, `tests/unit/game.test.ts`
 
@@ -198,6 +199,12 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `CHR-12` The bodies carry the coordinates that place their painted skin, faces included (`tests/unit/model.test.ts`)
 - `CHR-13` All the players are one thing to draw, with every point just where their own parts put it, glasses and dropped paddles included (`tests/unit/model.test.ts`)
 - `CHR-14` Fingers fixed to the hand look the same, with 26 joints a player instead of 66, whatever the hair (`tests/unit/model.test.ts`)
+- `CHR-15` People look as picked in Options, whoever they are; bald if they like (`tests/unit/looks.test.ts`)
+- `CHR-16` Computers each get a skin tone of their own, hair to suit, and older ones go grey (`tests/unit/looks.test.ts`)
+- `TXT-01` The score line: "You" for one person, each device for more, and games in a longer match (`tests/unit/matchText.test.ts`)
+- `TXT-02` The prompt: how to serve, get ready to receive, or let it bounce; nothing for CPUs
+- `TXT-03` The controls screen has a card for each person with their own keys or buttons
+- `TXT-04` The results: who won, by how much, in words that fit who was playing
 - `AGE-01` Children and older people are the right size, stand on the ground, and children have bigger heads and narrower shoulders (`tests/unit/model.test.ts`)
 - `CHR-08` Serving: the free hand holds the ball, then lets go; every pose is finite
 - `CHR-07` Each person in a match gets their own ring colour, unlike any team shirt
@@ -245,6 +252,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `SND-04` Recorded hits are used once they load, never the same one twice running; a missing one is skipped
 - `SND-05` A jet, helicopter, janitor or flock is only heard at its own location, and passes
 - `SND-06` The volume and mute settings change what is already playing
+- `SND-07` The score is called in words (`tests/unit/matchText.test.ts`)
 - `AST-01` The asset manifest only names files that exist; `public/assets` stays under 3 MB
 - `AST-02` With no manifest, or a broken one, the game goes on with its built-in shapes (`tests/unit/assetLoading.test.ts`)
 - `AST-03` A model file that is missing or broken only leaves out what was in it

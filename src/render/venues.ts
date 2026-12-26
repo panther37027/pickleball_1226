@@ -112,6 +112,7 @@ export function loadVenue(
       if (light.isDirectionalLight) light.dispose(); // its shadow picture is a big one
       const m = o as THREE.Mesh;
       m.geometry?.dispose();
+      (o as THREE.SkinnedMesh).skeleton?.dispose(); // the janitor's joints
       const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
       for (const mat of mats) {
         if (isSharedMaterial(mat)) continue; // shared, reused
