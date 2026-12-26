@@ -16,7 +16,7 @@ import {
   usualContact,
 } from '../../src/render/strokes';
 import { sideSign } from '../../src/sim/court';
-import { Game } from '../../src/sim/game';
+import { Game, IDEAL_CONTACT } from '../../src/sim/game';
 import { SIM_DT } from '../../src/sim/physics';
 
 const KINDS = ['forehand', 'backhand', 'overhead', 'serve'] as const;
@@ -140,6 +140,44 @@ describe('which stroke', () => {
   });
 });
 
+describe('footwork', () => {
+  it('AI-07 computers, and a person with movement help, take the shorter way: some balls on the backhand', () => {
+    for (const person of [false, true]) {
+      let hits = 0;
+      let backhands = 0;
+      for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+        const cpu = { kind: 'cpu', difficulty: 'medium' } as const;
+        const game = new Game({
+          slots: [person ? { kind: 'human' } : cpu, cpu],
+          seed,
+          movementAssist: true,
+        });
+        for (let i = 0; i < 60 / SIM_DT && game.phase !== 'over'; i++) {
+          // The person only presses the button; the help does the walking.
+          const next = person ? game.expectedContact(0) : null;
+          const press =
+            game.waitingServer() === 0 || (next !== null && next.t - game.t < IDEAL_CONTACT);
+          game.step(
+            person ? [{ move: { x: 0, z: 0 }, dink: false, drive: press, lob: false }] : undefined,
+          );
+          for (const e of game.events) {
+            if (e.type !== 'paddle' || e.player !== 0 || e.shot.startsWith('serve')) continue;
+            const { at: b } = game.lastHit!;
+            const p = game.players[0]!;
+            const right = (b.x - p.pos.x) * sideSign(game.sideOf(0));
+            hits++;
+            if (right < 0) backhands++;
+            if (!person && b.y > 1.8) expect(right).toBeGreaterThan(-0.5); // overheads stay overhead
+          }
+        }
+      }
+      expect(hits, String(person)).toBeGreaterThan(20);
+      expect(backhands / hits, String(person)).toBeGreaterThan(0.08);
+      expect(backhands / hits, String(person)).toBeLessThan(0.6);
+    }
+  });
+});
+
 describe('strokes in play', () => {
   let assets: GameAssets;
   beforeAll(async () => {
@@ -242,7 +280,7 @@ describe('strokes in play', () => {
       if (h.kind === 'backhand') expect(h.right).toBeLessThan(0.3);
     }
     const share = hits.filter((h) => h.kind === 'backhand').length / hits.length;
-    expect(share).toBeGreaterThan(0.02); // computers run round to their forehand when they can
+    expect(share).toBeGreaterThan(0.08);
     // Metres in a frame. Only a swing started far too late is quicker than this.
     expect(part(moves, 0.999)).toBeLessThan(0.35);
   });

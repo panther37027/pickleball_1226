@@ -117,6 +117,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `AI-03` Reaction delay per difficulty matches config ±1 tick _(not automated yet)_
 - `AI-04` Doubles partners never both commit to the same ball (ownership exclusive) — partly covered by `GAME-06` (partners never both hit it)
 - `AI-05` Hard beats Easy in at least 8 of 10 seeded games (soak)
+- `AI-07` Computers, and a person with movement help, take the shorter way to the ball: some hits are backhands, high balls stay overhead (`tests/unit/strokes.test.ts`)
 - `AI-06` Between points CPUs do different things (stay, wander, meet their partner, step toward the ball, go back to position) on their own side, the same for a seed; this never changes how rallies play out (own random numbers)
 
 ### 2.7b Rendering — `tests/unit/camera.test.ts`

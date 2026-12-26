@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## v1.12.1 — 2026-12-25
+
+Backhands.
+
+### Changed
+
+- Computer players, and the movement help, take a ball on the backhand when that saves about a metre of running. They used to run round to the forehand every time. About 1 hit in 5 between two computers is now a backhand (it was 1 in 25), fewer in doubles, where partners cover each side.
+- Computers' backhands are a little less accurate, so they're about as strong as before. Playing ones that only hit forehands they won 48 to 52% of points, over 545 points or more each, except Medium in singles (45%). Medium rallies are as long as they were; Hard ones run longer in singles.
+- Tests: AI-07.
+
 ## v1.12.0 — 2026-12-25
 
 Real swings.

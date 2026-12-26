@@ -318,7 +318,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 - [x] Joints worked out once a change, not once a question (`src/render/rig.ts`)
 - [x] Tests: CHR-03, STR-01..04
 - [ ] Hands-on look: each shot, both ends, and a match on battery
-- [ ] Idea: computer players, and the movement help, take some balls on the backhand (they always run round to the forehand)
+- [x] v1.12.1: computer players and the movement help take some balls on the backhand (AI-07), tuned to be about as strong as before
 
 ---
 
