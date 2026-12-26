@@ -41,6 +41,18 @@ const UP = new THREE.Vector3(0, 1, 0);
 /** How many reactions there are to a point, won or lost (picked at random each point). */
 export const CELEBRATE_STYLES = 3;
 
+/** How a player is moving, in their own frame (m/s): forward is toward the ball. */
+interface Gait {
+  fwd: number;
+  side: number;
+  speed: number;
+  /** Mostly away from the ball. */
+  backwards: boolean;
+  /** 0..1: standing to moving, and jogging to sprinting. */
+  moving: number;
+  sprint: number;
+}
+
 /** A direction in the player's own frame: x = right, y = up, z = forward. */
 type Dir = [number, number, number];
 
@@ -333,6 +345,66 @@ export class ModelCharacter implements PlayerView, SquadMember {
   }
 
   update(feet: Vec3, faceToward: Vec3, simT: number, reducedMotion = false): void {
+    const dt = this.stepTo(feet, simT);
+    const dx = faceToward.x - feet.x;
+    const dz = faceToward.z - feet.z;
+    if (dx * dx + dz * dz > 1e-4) this.root.rotation.y = Math.atan2(-dx, -dz);
+    const end = this.finale;
+    const settled = end ? ease(clamp(end.settled, 0, 1)) : 0;
+    const grief = end && end.mood !== 'dance' ? settled : 0;
+    // Dancers turn this way and that.
+    if (end?.mood === 'dance') this.root.rotation.y += Math.sin(end.t * 0.9) * settled;
+    this.tilt.position.set(0, 0, 0);
+    this.tilt.rotation.set(0, 0, 0);
+    if (this.paddle) this.paddle.visible = grief < 0.4;
+    if (this.dropped) this.dropped.visible = grief >= 0.4;
+
+    const gait = this.gait();
+    // How far through its reaction to the last point (outside 0..1: not reacting).
+    const c = (simT - this.celebrateStart) / CELEBRATE_TIME;
+    const reacting = c >= 0 && c <= 1;
+    const cheering = this.celebrateWin && reacting && gait.speed < 1;
+    let dance = end?.mood === 'dance' ? settled : 0;
+    if (!end && cheering && this.celebrateStyle === 0 && !reducedMotion)
+      dance = Math.sin(Math.min(1, c * 4) * Math.PI * 0.5) * (c > 0.8 ? (1 - c) / 0.2 : 1);
+    const armsUp = !end && cheering && this.celebrateStyle !== 0 ? Math.sin(c * Math.PI) : 0;
+
+    this.playClips(dt, gait, dance, grief);
+    if (end && grief > 0) {
+      this.grieve(end, grief);
+      return;
+    }
+    this.shuffle(dt, gait);
+    this.stoop();
+    if (!end && !this.celebrateWin && reacting) this.sulk(c, reducedMotion);
+    // Both arms up; for a fist pump only the paddle arm, below.
+    if (armsUp > 0 && this.celebrateStyle === 2)
+      this.raiseArm('l', [-0.35, 1, 0.1], [-0.2, 1, 0], armsUp);
+    if (end && dance > 0) this.pumpArms(end.t, dance);
+
+    // Serving: the free hand holds the ball out over the paddle, then lets go.
+    const hold = holdWeight(this.serve);
+    if (hold > 0) {
+      this.rig.turn(this.bone('spine_03'), UP, -0.3 * hold); // bring the left shoulder forward
+      this.reachLeft(this.serve!.hold, hold);
+    }
+
+    // The paddle: ready in front, or a stroke.
+    this.easePose(simT, feet, reducedMotion);
+    if (dance > 0.5) return;
+    const busy = this.stroke ? 1 : 0;
+    this.poseBody(hold);
+    const free = Math.max(busy, 1 - gait.moving) * (1 - armsUp) * (1 - hold);
+    this.poseArms(Math.max(busy, 1 - 0.5 * gait.sprint), free);
+    if (armsUp > 0) {
+      // Twice, unless motion is reduced.
+      const pump = reducedMotion ? 1 : 0.75 + 0.25 * Math.abs(Math.cos(c * Math.PI * 3));
+      this.raiseArm('r', [0.3, 1, 0.1], [0.15, pump, 0.1], armsUp);
+    }
+  }
+
+  /** Move to where the feet are now, keeping track of the speed. Returns the seconds gone by. */
+  private stepTo(feet: Vec3, simT: number): number {
     let dt = simT - this.lastT;
     if (dt < 0 || dt > 0.5) dt = 0; // a new match, or a long pause
     if (this.lastFeet && dt > 1e-4) {
@@ -345,43 +417,31 @@ export class ModelCharacter implements PlayerView, SquadMember {
     }
     this.lastFeet = { ...feet };
     this.lastT = simT;
-
     this.root.position.set(feet.x, 0, feet.z);
-    const dx = faceToward.x - feet.x;
-    const dz = faceToward.z - feet.z;
-    if (dx * dx + dz * dz > 1e-4) this.root.rotation.y = Math.atan2(-dx, -dz);
-    const end = this.finale;
-    const endW = end ? ease(clamp(end.settled, 0, 1)) : 0;
-    const party = end?.mood === 'dance' ? endW : 0;
-    const grief = end && end.mood !== 'dance' ? endW : 0;
-    // Dancers turn this way and that.
-    if (end && party > 0) this.root.rotation.y += Math.sin(end.t * 0.9) * party;
-    this.tilt.position.set(0, 0, 0);
-    this.tilt.rotation.set(0, 0, 0);
-    if (this.paddle) this.paddle.visible = grief < 0.4;
-    if (this.dropped) this.dropped.visible = grief >= 0.4;
-    // Movement in the player's own frame: forward is toward the ball.
+    return dt;
+  }
+
+  /** How they're moving, in their own frame: forward is toward the ball. */
+  private gait(): Gait {
     const inv = this.root.quaternion.clone().invert();
     const local = this.vel.clone().applyQuaternion(inv);
     const fwd = -local.z;
     const side = local.x;
     const speed = Math.hypot(fwd, side);
+    return {
+      fwd,
+      side,
+      speed,
+      backwards: fwd < -0.3 * speed,
+      moving: clamp((speed - 0.2) / 0.4, 0, 1),
+      sprint: clamp((speed - JOG_SPEED) / (SPRINT_SPEED - JOG_SPEED), 0, 1),
+    };
+  }
 
-    // --- Clip weights: idle (with a little crouch), walk, jog, sprint; after winning a point,
-    // a dance, a fist pump or both arms up (see CELEBRATE_STYLES) ---
-    const c = (simT - this.celebrateStart) / CELEBRATE_TIME;
-    const celebrating = this.celebrateWin && c >= 0 && c <= 1 && speed < 1;
-    const dancing = celebrating && this.celebrateStyle === 0 && !reducedMotion;
-    const dance = end
-      ? party
-      : dancing
-        ? Math.sin(Math.min(1, c * 4) * Math.PI * 0.5) * (c > 0.8 ? (1 - c) / 0.2 : 1)
-        : 0;
-    const armsUp = !end && celebrating && this.celebrateStyle !== 0 ? Math.sin(c * Math.PI) : 0;
-    const run = clamp((speed - 0.25) / (JOG_SPEED - 0.25), 0, 1);
-    const moving = clamp((speed - 0.2) / 0.4, 0, 1);
+  /** The clips under everything else: idle (with a little crouch), walk, jog, sprint and dance. */
+  private playClips(dt: number, gait: Gait, dance: number, grief: number): void {
+    const { speed, moving, sprint, backwards } = gait;
     const jogMix = clamp((speed - 1.3) / 1.0, 0, 1);
-    const sprint = clamp((speed - JOG_SPEED) / (SPRINT_SPEED - JOG_SPEED), 0, 1);
     const set = (n: string, w: number) => this.actions.get(n)?.setEffectiveWeight(w);
     const still = (1 - moving) * (1 - dance);
     const walking = this.actions.has('Walk_Loop') ? 1 - jogMix : 0;
@@ -392,25 +452,25 @@ export class ModelCharacter implements PlayerView, SquadMember {
     set('Sprint_Loop', moving * (1 - walking) * sprint * (1 - dance));
     set('Dance_Loop', dance);
     // Backpedal: the walk and jog run backwards when moving away from the ball.
-    const backwards = fwd < -0.3 * speed;
-    const walk = this.actions.get('Walk_Loop');
-    if (walk) walk.timeScale = (backwards ? -1 : 1) * clamp(speed / WALK_SPEED, 0.5, 1.4);
-    const jog = this.actions.get('Jog_Fwd_Loop');
-    if (jog) jog.timeScale = (backwards ? -1 : 1) * clamp(speed / JOG_SPEED, 0.55, 1.4);
-    const spr = this.actions.get('Sprint_Loop');
-    if (spr) spr.timeScale = clamp(speed / SPRINT_SPEED, 0.7, 1.3);
+    const way = backwards ? -1 : 1;
+    const pace = (n: string, rate: number) => {
+      const action = this.actions.get(n);
+      if (action) action.timeScale = rate;
+    };
+    pace('Walk_Loop', way * clamp(speed / WALK_SPEED, 0.5, 1.4));
+    pace('Jog_Fwd_Loop', way * clamp(speed / JOG_SPEED, 0.55, 1.4));
+    pace('Sprint_Loop', clamp(speed / SPRINT_SPEED, 0.7, 1.3));
     // Undo last frame's turns first: the mixer only writes a bone when its clip value changes, so
     // on a bone the clip holds still the turns below would pile up (a slowly spinning torso).
     for (const [b, q] of this.clipPose) b.quaternion.copy(q);
     this.mixer.update(dt);
     for (const [b, q] of this.clipPose) q.copy(b.quaternion);
     this.rig.reset();
-    if (end && grief > 0) {
-      this.grieve(end, grief);
-      return;
-    }
+  }
 
-    // --- Shuffle: hips turn toward the direction of travel, chest stays on the ball ---
+  /** Moving sideways: the hips turn toward the direction of travel, the chest stays on the ball. */
+  private shuffle(dt: number, { fwd, side, speed, backwards, moving }: Gait): void {
+    const run = clamp((speed - 0.25) / (JOG_SPEED - 0.25), 0, 1);
     const along = backwards ? -fwd : fwd;
     const wantYaw =
       speed > 0.4 ? clamp(Math.atan2(-side, Math.max(along, 0.15)), -1.1, 1.1) * run : 0;
@@ -422,89 +482,58 @@ export class ModelCharacter implements PlayerView, SquadMember {
     // more so with a ball held out to serve.
     const steady = moving * (this.serve ? 0.85 : speed > 0.1 ? 0.6 * Math.abs(side / speed) : 0);
     if (steady > 0) this.rig.turn(this.bone('spine_03'), UP, -this.chestYaw() * steady);
+  }
 
-    // --- An older player's stoop, with the head still up ---
+  /** An older player's bent back, with the head still up. */
+  private stoop(): void {
     const stoop = this.fig.build?.stoop ?? 0;
-    if (stoop) {
-      const across = this.dirWorld([1, 0, 0]);
-      this.rig.turn(this.bone('spine_01'), across, -0.3 * stoop);
-      this.rig.turn(this.bone('spine_02'), across, -0.3 * stoop);
-      this.rig.turn(this.bone('spine_03'), across, -0.35 * stoop);
-      this.rig.turn(this.bone('Head'), across, 0.75 * stoop);
-    }
+    if (!stoop) return;
+    const across = this.dirWorld([1, 0, 0]);
+    this.rig.turn(this.bone('spine_01'), across, -0.3 * stoop);
+    this.rig.turn(this.bone('spine_02'), across, -0.3 * stoop);
+    this.rig.turn(this.bone('spine_03'), across, -0.35 * stoop);
+    this.rig.turn(this.bone('Head'), across, 0.75 * stoop);
+  }
 
-    // --- Losing a point: a slump, a shake of the head, or a look up at the sky ---
-    if (!end && !this.celebrateWin && c >= 0 && c <= 1) {
-      const k = Math.sin(c * Math.PI);
-      const right = this.dirWorld([1, 0, 0]);
-      if (this.celebrateStyle === 0) {
-        this.rig.turn(this.bone('spine_02'), right, -0.35 * k);
-        this.rig.turn(this.bone('Head'), right, -0.45 * k);
-      } else if (this.celebrateStyle === 1) {
-        this.rig.turn(this.bone('spine_02'), right, -0.15 * k);
-        const shake = reducedMotion ? 0 : Math.sin(c * Math.PI * 6) * 0.4 * k;
-        this.rig.turn(this.bone('Head'), UP, shake);
-      } else {
-        this.rig.turn(this.bone('spine_02'), right, 0.12 * k);
-        this.rig.turn(this.bone('Head'), right, 0.4 * k);
-      }
+  /** After losing a point: a slump, a shake of the head, or a look up at the sky. */
+  private sulk(c: number, reducedMotion: boolean): void {
+    const k = Math.sin(c * Math.PI);
+    const right = this.dirWorld([1, 0, 0]);
+    if (this.celebrateStyle === 0) {
+      this.rig.turn(this.bone('spine_02'), right, -0.35 * k);
+      this.rig.turn(this.bone('Head'), right, -0.45 * k);
+    } else if (this.celebrateStyle === 1) {
+      this.rig.turn(this.bone('spine_02'), right, -0.15 * k);
+      const shake = reducedMotion ? 0 : Math.sin(c * Math.PI * 6) * 0.4 * k;
+      this.rig.turn(this.bone('Head'), UP, shake);
+    } else {
+      this.rig.turn(this.bone('spine_02'), right, 0.12 * k);
+      this.rig.turn(this.bone('Head'), right, 0.4 * k);
     }
+  }
 
-    // --- Winning a point (not dancing): left arm up too for "both arms up" ---
-    if (armsUp > 0 && this.celebrateStyle === 2) {
-      const ul = this.bone('upperarm_l');
-      const fl = this.bone('lowerarm_l');
-      const hl = this.bone('hand_l');
-      if (ul && fl && hl) {
-        this.rig.aim(ul, fl, this.dirWorld([-0.35, 1, 0.1]), armsUp);
-        this.rig.aim(fl, hl, this.dirWorld([-0.2, 1, 0]), armsUp);
-      }
-    }
+  /** Winning the match: every few seconds the dance breaks into both arms pumping overhead. */
+  private pumpArms(t: number, dance: number): void {
+    const wave = Math.sin(t * 0.8 + 0.6);
+    const up = dance * ease(clamp((wave - 0.15) / 0.35, 0, 1));
+    const beat = Math.abs(Math.sin(t * 6.5));
+    if (up > 0)
+      for (const [s, x] of [
+        ['l', -1],
+        ['r', 1],
+      ] as const)
+        this.raiseArm(s, [x * 0.45, 0.7 + 0.5 * beat, 0.15], [x * (0.5 - 0.45 * beat), 1, 0.1], up);
+    this.tilt.position.y = 0.09 * up * beat;
+  }
 
-    // --- Winning the match: every few seconds the dance breaks into both arms pumping overhead ---
-    if (end && dance > 0) {
-      const wave = Math.sin(end.t * 0.8 + 0.6);
-      const up = dance * ease(clamp((wave - 0.15) / 0.35, 0, 1));
-      const beat = Math.abs(Math.sin(end.t * 6.5));
-      if (up > 0)
-        for (const [s, x] of [
-          ['l', -1],
-          ['r', 1],
-        ] as const) {
-          const ul = this.bone(`upperarm_${s}`);
-          const fl = this.bone(`lowerarm_${s}`);
-          const hl = this.bone(`hand_${s}`);
-          if (!ul || !fl || !hl) continue;
-          this.rig.aim(ul, fl, this.dirWorld([x * 0.45, 0.7 + 0.5 * beat, 0.15]), up);
-          this.rig.aim(fl, hl, this.dirWorld([x * (0.5 - 0.45 * beat), 1, 0.1]), up);
-        }
-      this.tilt.position.y = 0.09 * up * beat;
-    }
-
-    // --- Serving: the free hand holds the ball out over the paddle, then lets go ---
-    const hold = holdWeight(this.serve);
-    if (hold > 0) {
-      this.rig.turn(this.bone('spine_03'), UP, -0.3 * hold); // bring the left shoulder forward
-      this.reachLeft(this.serve!.hold, hold);
-    }
-
-    // --- The paddle: ready in front, or a stroke ---
-    this.easePose(simT, feet, reducedMotion);
-    if (dance > 0.5) return;
-    const busy = this.stroke ? 1 : 0;
-    this.poseBody(hold);
-    const free = Math.max(busy, 1 - moving) * (1 - armsUp) * (1 - hold);
-    this.poseArms(Math.max(busy, 1 - 0.5 * sprint), free);
-    if (armsUp > 0) {
-      // A fist pump: the paddle arm goes up (twice, unless motion is reduced).
-      const pump = reducedMotion ? 1 : 0.75 + 0.25 * Math.abs(Math.cos(c * Math.PI * 3));
-      const upper = this.bone('upperarm_r');
-      const fore = this.bone('lowerarm_r');
-      const hand = this.bone('hand_r');
-      if (!upper || !fore || !hand) return;
-      this.rig.aim(upper, fore, this.dirWorld([0.3, 1, 0.1]), armsUp);
-      this.rig.aim(fore, hand, this.dirWorld([0.15, pump, 0.1]), armsUp);
-    }
+  /** Point the upper arm and forearm these ways, in the player's own frame. */
+  private raiseArm(side: 'l' | 'r', upperTo: Dir, foreTo: Dir, w: number): void {
+    const upper = this.bone(`upperarm_${side}`);
+    const fore = this.bone(`lowerarm_${side}`);
+    const hand = this.bone(`hand_${side}`);
+    if (!upper || !fore || !hand) return;
+    this.rig.aim(upper, fore, this.dirWorld(upperTo), w);
+    this.rig.aim(fore, hand, this.dirWorld(foreTo), w);
   }
 
   /** Work out the pose for now, easing over from the last one whenever something new starts. */
