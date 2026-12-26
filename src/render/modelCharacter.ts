@@ -5,8 +5,8 @@
  * done in code on top of them, because the free pack doesn't have them:
  *  - sideways shuffles and backpedals: the hips turn toward the direction of travel while the
  *    chest keeps facing the ball, and the jog plays backwards when moving away;
- *  - paddle swings: the right arm is aimed frame by frame, so the paddle meets the ball where the
- *    game says it does.
+ *  - paddle swings: the whole body is posed frame by frame (strokes.ts), so the paddle meets the
+ *    ball where and when the game says it does.
  * Clothes are painted per vertex from the skeleton (shirt, shorts, socks, shoes), so team
  * colours need no extra textures.
  */
@@ -17,9 +17,20 @@ import { type BuildId, type Build, BUILDS, addGlasses, legDrop, reshape } from '
 import type { BodyId, GameAssets } from './assets';
 import { type FinalePose, type PlayerView, type ServePose, holdWeight } from './character';
 import { stillHands, withoutFingers } from './hands';
-import { buildPaddle } from './paddle';
+import { PADDLE, buildPaddle } from './paddle';
 import { PAINTED_SKIN } from './skin';
+import { Rig } from './rig';
 import type { SquadMember } from './squad';
+import {
+  P,
+  READY_POSE,
+  READY_TAU,
+  SERVE_READY_POSE,
+  type Stroke,
+  bodyPose,
+  ease,
+  strokePose,
+} from './strokes';
 
 export interface ModelLook {
   body: BodyId;
@@ -47,14 +58,12 @@ export const MODEL_HAIR_COLORS = [0x2b1b0e, 0x6b4423, 0xc9a050, 0x141414, 0x8a3a
 
 /** The models face +z; our players face -z (see Character). */
 const FACE_FIX = Math.PI;
-const SWING_TIME = 0.32;
 const CELEBRATE_TIME = 1.2;
 /** Speeds at which the walk and jog clips' feet don't slide (m/s). */
 const WALK_SPEED = 1.4;
 const JOG_SPEED = 3.2;
 const SPRINT_SPEED = 5.2;
 
-const ease = (t: number) => t * t * (3 - 2 * t);
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 // ------------------------------------------------------------------ clothes
@@ -380,8 +389,7 @@ const _pq = new THREE.Quaternion();
 const _bq = new THREE.Quaternion();
 const _target = new THREE.Quaternion();
 
-// These, and getWorldPosition, bring a bone's own chain up to date before reading it, so nothing else
-// needs working out until the figure is drawn.
+// For figures posed once (the crowd). Players, posed every frame, use a Rig.
 
 /** Turn a bone (in world space) so it points from itself toward `dir`, blended by `w`. */
 export function aimBone(bone: THREE.Bone, child: THREE.Bone, dir: THREE.Vector3, w: number): void {
@@ -398,11 +406,11 @@ export function aimBone(bone: THREE.Bone, child: THREE.Bone, dir: THREE.Vector3,
 
 /** Rotate a bone about a world axis by `angle`. */
 function turnBone(bone: THREE.Bone | undefined, axis: THREE.Vector3, angle: number): void {
-  if (!bone?.parent || Math.abs(angle) < 1e-5) return;
+  if (!bone?.parent) return;
   _q.setFromAxisAngle(axis, angle);
   bone.parent.getWorldQuaternion(_pq);
   bone.getWorldQuaternion(_bq);
-  bone.quaternion.copy(_pq.clone().invert().multiply(_q).multiply(_bq));
+  bone.quaternion.copy(_pq.invert().multiply(_q).multiply(_bq));
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -412,86 +420,17 @@ const UP = new THREE.Vector3(0, 1, 0);
 /** How many reactions there are to a point, won or lost (picked at random each point). */
 export const CELEBRATE_STYLES = 3;
 
-type SwingKind = 'forehand' | 'backhand' | 'overhead' | 'serve';
-/** Arm directions in the player's own frame: x = right, y = up, z = forward. [upper arm, forearm]. */
+/** A direction in the player's own frame: x = right, y = up, z = forward. */
 type Dir = [number, number, number];
-type ArmPose = { upper: Dir; fore: Dir; yaw: number };
-const READY: ArmPose = { upper: [0.4, -0.85, 0.3], fore: [-0.3, 0.2, 0.9], yaw: 0 };
-/** Waiting to serve: the paddle low and flat, under the ball in the other hand. */
-const SERVE_READY: ArmPose = { upper: [0.3, -0.9, -0.25], fore: [-0.2, -0.45, 0.85], yaw: 0 };
-/** Each swing: back-swing, contact (at CONTACT of the way through), follow-through. */
-const CONTACT = 0.44;
-const SWINGS: Record<SwingKind, [ArmPose, ArmPose, ArmPose]> = {
-  forehand: [
-    { upper: [0.8, -0.35, -0.5], fore: [0.6, 0.05, -0.8], yaw: -0.6 },
-    { upper: [0.7, -0.4, 0.55], fore: [0.45, 0.1, 0.9], yaw: 0 },
-    { upper: [-0.4, 0.05, 0.9], fore: [-0.75, 0.4, 0.5], yaw: 0.55 },
-  ],
-  backhand: [
-    { upper: [-0.6, -0.35, 0.2], fore: [-0.9, 0.05, 0.1], yaw: 0.7 },
-    { upper: [-0.35, -0.35, 0.85], fore: [-0.4, 0.05, 0.9], yaw: 0.1 },
-    { upper: [0.6, 0.15, 0.75], fore: [0.75, 0.3, 0.6], yaw: -0.4 },
-  ],
-  serve: [
-    { upper: [0.35, -0.85, -0.55], fore: [0.2, -0.7, -0.4], yaw: -0.3 },
-    { upper: [0.2, -0.9, 0.35], fore: [-0.15, -0.5, 0.85], yaw: 0 },
-    { upper: [-0.1, 0, 1], fore: [-0.3, 0.7, 0.7], yaw: 0.3 },
-  ],
-  overhead: [
-    { upper: [0.3, 1, -0.25], fore: [0, 0.2, -1], yaw: -0.35 },
-    { upper: [0.2, 0.95, 0.3], fore: [0.1, 1, 0.25], yaw: 0 },
-    { upper: [0.15, -0.4, 0.9], fore: [0, -0.5, 0.85], yaw: 0.3 },
-  ],
-};
 
-const _u = new THREE.Vector3();
-const _v = new THREE.Vector3();
-/** Spherical blend of two directions (a straight blend can pass through zero length). */
-function slerpDir(a: Dir, b: Dir, t: number): Dir {
-  _u.set(...a).normalize();
-  _v.set(...b).normalize();
-  const q = new THREE.Quaternion().setFromUnitVectors(_u, _v);
-  const r = _u.clone().applyQuaternion(new THREE.Quaternion().slerp(q, t));
-  return [r.x, r.y, r.z];
-}
-function blendPose(a: ArmPose, b: ArmPose, t: number): ArmPose {
-  return {
-    upper: slerpDir(a.upper, b.upper, t),
-    fore: slerpDir(a.fore, b.fore, t),
-    yaw: a.yaw + (b.yaw - a.yaw) * t,
-  };
-}
-/** Pose `p` (0..1) of the way through a swing. */
-export function swingPose(kind: SwingKind, p: number): ArmPose {
-  const [back, hit, follow] = SWINGS[kind];
-  return p < CONTACT
-    ? blendPose(back, hit, ease(p / CONTACT))
-    : blendPose(hit, follow, ease((p - CONTACT) / (1 - CONTACT)));
-}
-
-/**
- * Twist the hand about the forearm so the palm (and so the paddle face) faces `normal`, or
- * directly away from it, whichever is the smaller turn.
- */
-function facePalm(
-  hand: THREE.Bone,
-  mid: THREE.Bone,
-  thumb: THREE.Bone,
-  normal: THREE.Vector3,
-): void {
-  hand.getWorldPosition(_a);
-  const fingers = mid.getWorldPosition(_b).sub(_a).normalize();
-  const toThumb = thumb.getWorldPosition(new THREE.Vector3()).sub(_a).normalize();
-  const palm = new THREE.Vector3().crossVectors(fingers, toThumb).normalize();
-  const want = normal.clone().addScaledVector(fingers, -normal.dot(fingers));
-  if (want.lengthSq() < 1e-4) return;
-  want.normalize();
-  palm.addScaledVector(fingers, -palm.dot(fingers)).normalize();
-  if (palm.dot(want) < 0) want.negate();
-  let angle = Math.acos(clamp(palm.dot(want), -1, 1));
-  if (new THREE.Vector3().crossVectors(palm, want).dot(fingers) < 0) angle = -angle;
-  turnBone(hand, fingers, angle);
-}
+const _axis = new THREE.Vector3();
+const _side = new THREE.Vector3();
+const _m = new THREE.Matrix4();
+const _hq = new THREE.Quaternion();
+const _hw = new THREE.Quaternion();
+const _foot = new THREE.Vector3();
+const _wrist = new THREE.Vector3();
+const BACK = ['spine_01', 'spine_02', 'spine_03'] as const;
 
 /** The first mesh in a group. */
 function meshIn(o: THREE.Object3D): THREE.Mesh | null {
@@ -505,6 +444,7 @@ function meshIn(o: THREE.Object3D): THREE.Mesh | null {
 export class ModelCharacter implements PlayerView, SquadMember {
   readonly root = new THREE.Group();
   private fig: Figure;
+  private rig = new Rig(this.root);
   private mixer: THREE.AnimationMixer;
   private actions = new Map<string, THREE.AnimationAction>();
   private bone: (n: string) => THREE.Bone | undefined;
@@ -512,9 +452,23 @@ export class ModelCharacter implements PlayerView, SquadMember {
   private lastFeet: Vec3 | null = null;
   private lastT = 0;
   private vel = new THREE.Vector3();
-  private lastSwingStart = -Infinity;
-  private swingStart = -Infinity;
-  private swingKind: SwingKind = 'forehand';
+  private stroke: Stroke | null = null;
+  /** The pose being shown, the one it's easing from, and what it's easing to. */
+  private pose = bodyPose();
+  private poseFrom = bodyPose();
+  private poseTo = bodyPose();
+  private showing: number | null = null;
+  private easeStart = -Infinity;
+  private easeTime = 0.3;
+  /** How the paddle sits in the hand: its turn, and the middle of its face. */
+  private grip = new THREE.Quaternion();
+  private gripFace = new THREE.Vector3();
+  /** Where the feet were before the body moved over them. */
+  private stance = (['l', 'r'] as const).map((side) => ({
+    side,
+    at: new THREE.Vector3(),
+    turn: new THREE.Quaternion(),
+  }));
   private celebrateStart = -Infinity;
   private celebrateWin = true;
   /** Which reaction: see CelebrateStyle. */
@@ -559,6 +513,7 @@ export class ModelCharacter implements PlayerView, SquadMember {
       a.setEffectiveWeight(name === 'Idle_Loop' ? 1 : 0);
       this.actions.set(name, a);
     }
+    this.pose.set(READY_POSE);
     this.addPaddle(fig);
     this.findFace();
   }
@@ -592,6 +547,9 @@ export class ModelCharacter implements PlayerView, SquadMember {
     paddle.matrix.copy(hand.matrixWorld.clone().invert().multiply(world));
     hand.add(paddle);
     this.paddle = paddle;
+    paddle.matrix.decompose(_a, this.grip, _b);
+    this.gripFace.set(0, -0.065 + PADDLE.handleLength / 2 + PADDLE.length / 2, 0);
+    this.gripFace.applyMatrix4(paddle.matrix);
     const floor = group.clone();
     floor.rotation.set(-Math.PI / 2, 0, 0.7);
     floor.position.set(0.62, 0.02, -0.15);
@@ -643,22 +601,28 @@ export class ModelCharacter implements PlayerView, SquadMember {
     return head.localToWorld(this.face.eyes.clone());
   }
 
+  /** The middle of the paddle's face, in the world. */
+  paddleFace(out: THREE.Vector3): THREE.Vector3 {
+    const hand = this.bone('hand_r');
+    return hand ? hand.localToWorld(out.copy(this.gripFace)) : out.copy(this.root.position);
+  }
+
   /** Losing the match: down on the ground, knees up, hands over the face, shoulders heaving. */
   private grieve(f: FinalePose, k: number): void {
     const lying = f.mood === 'lie';
     const pelvis = this.bone('pelvis');
     if (!pelvis) return;
     // Sitting, the hips come down to the ground; on their back, the hips' depth is their height.
-    const hips = this.root.worldToLocal(pelvis.getWorldPosition(new THREE.Vector3()));
+    const hips = this.root.worldToLocal(this.rig.at(pelvis, new THREE.Vector3()));
     this.tilt.rotation.x = lying ? (Math.PI / 2) * k : 0;
     this.tilt.position.y = (lying ? 0.15 + hips.z : 0.13 - hips.y) * k;
-    this.root.updateMatrixWorld(true);
+    this.rig.moved(this.tilt);
 
     const sob = Math.sin(f.t * 11) * (0.6 + 0.4 * Math.sin(f.t * 1.7));
     const right = this.dirWorld([1, 0, 0]);
-    turnBone(this.bone('spine_01'), right, (lying ? 0 : -0.3) * k);
-    turnBone(this.bone('spine_02'), right, ((lying ? -0.08 : -0.32) + sob * 0.05) * k);
-    turnBone(this.bone('Head'), right, ((lying ? -0.2 : -0.3) + sob * 0.05) * k);
+    this.rig.turn(this.bone('spine_01'), right, (lying ? 0 : -0.3) * k);
+    this.rig.turn(this.bone('spine_02'), right, ((lying ? -0.08 : -0.32) + sob * 0.05) * k);
+    this.rig.turn(this.bone('Head'), right, ((lying ? -0.2 : -0.3) + sob * 0.05) * k);
     for (const [s, x] of [
       ['l', -1],
       ['r', 1],
@@ -666,7 +630,7 @@ export class ModelCharacter implements PlayerView, SquadMember {
       const leg = (from: string, to: string, dir: Dir) => {
         const a = this.bone(`${from}_${s}`);
         const b = this.bone(`${to}_${s}`);
-        if (a && b) aimBone(a, b, this.dirWorld(dir), k);
+        if (a && b) this.rig.aim(a, b, this.dirWorld(dir), k);
       };
       leg('thigh', 'calf', [x * 0.17, 0.64, 0.75]);
       leg('calf', 'foot', [x * 0.03, -0.74, 0.6]);
@@ -678,7 +642,12 @@ export class ModelCharacter implements PlayerView, SquadMember {
       const hand = this.bone(`hand_${s}`);
       const mid = this.bone(`middle_01_${s}`);
       if (hand && mid)
-        aimBone(hand, mid, this.dirWorld(lying ? [-x * 0.25, 0.05, -1] : [-x * 0.25, 1, 0.1]), k);
+        this.rig.aim(
+          hand,
+          mid,
+          this.dirWorld(lying ? [-x * 0.25, 0.05, -1] : [-x * 0.25, 1, 0.1]),
+          k,
+        );
     }
   }
 
@@ -691,6 +660,10 @@ export class ModelCharacter implements PlayerView, SquadMember {
 
   setServe(serve: ServePose | null): void {
     this.serve = serve;
+  }
+
+  setStroke(stroke: Stroke | null): void {
+    this.stroke = stroke;
   }
 
   celebrate(win: boolean, simT: number, style = 0): void {
@@ -706,10 +679,13 @@ export class ModelCharacter implements PlayerView, SquadMember {
 
   /** How far the shoulders are turned from the way the player faces (radians, + = to the left). */
   private chestYaw(): number {
-    const l = this.bone('upperarm_l')?.getWorldPosition(_a);
-    const r = this.bone('upperarm_r')?.getWorldPosition(_b);
+    const l = this.bone('upperarm_l');
+    const r = this.bone('upperarm_r');
     if (!l || !r) return 0;
-    const across = r.sub(l).applyQuaternion(_q.copy(this.root.quaternion).invert());
+    const across = this.rig
+      .at(r, _b)
+      .sub(this.rig.at(l, _a))
+      .applyQuaternion(_q.copy(this.root.quaternion).invert());
     return Math.atan2(-across.z, across.x);
   }
 
@@ -718,21 +694,7 @@ export class ModelCharacter implements PlayerView, SquadMember {
     const upper = this.bone(`upperarm_${side}`);
     const fore = this.bone(`lowerarm_${side}`);
     const hand = this.bone(`hand_${side}`);
-    if (!upper || !fore || !hand) return;
-    const s = upper.getWorldPosition(new THREE.Vector3());
-    const e = fore.getWorldPosition(new THREE.Vector3());
-    const h = hand.getWorldPosition(new THREE.Vector3());
-    const a = s.distanceTo(e);
-    const b = e.distanceTo(h);
-    const line = wrist.clone().sub(s);
-    const d = clamp(line.length(), Math.abs(a - b) + 0.01, a + b - 0.005);
-    line.normalize();
-    const along = (a * a - b * b + d * d) / (2 * d);
-    const out = Math.sqrt(Math.max(0, a * a - along * along));
-    const bend = pole.clone().addScaledVector(line, -pole.dot(line)).normalize();
-    const elbow = line.clone().multiplyScalar(along).addScaledVector(bend, out);
-    aimBone(upper, fore, elbow, w);
-    aimBone(fore, hand, line.clone().multiplyScalar(d).sub(elbow), w);
+    if (upper && fore && hand) this.rig.reach(upper, fore, hand, wrist, pole, w);
   }
 
   /** Bend the left arm so the hand is just above a point (holding the ball from the top). */
@@ -742,17 +704,10 @@ export class ModelCharacter implements PlayerView, SquadMember {
     this.reachArm('l', wrist, this.dirWorld([-0.6, -0.8, 0]), w);
     const hand = this.bone('hand_l');
     const mid = this.bone('middle_01_l');
-    if (hand && mid) aimBone(hand, mid, this.dirWorld([0.25, -0.7, 0.6]), w);
+    if (hand && mid) this.rig.aim(hand, mid, this.dirWorld([0.25, -0.7, 0.6]), w);
   }
 
-  update(
-    feet: Vec3,
-    faceToward: Vec3,
-    simT: number,
-    swingStart: number,
-    ball: Vec3,
-    reducedMotion = false,
-  ): void {
+  update(feet: Vec3, faceToward: Vec3, simT: number, reducedMotion = false): void {
     let dt = simT - this.lastT;
     if (dt < 0 || dt > 0.5) dt = 0; // a new match, or a long pause
     if (this.lastFeet && dt > 1e-4) {
@@ -780,21 +735,6 @@ export class ModelCharacter implements PlayerView, SquadMember {
     this.tilt.rotation.set(0, 0, 0);
     if (this.paddle) this.paddle.visible = grief < 0.4;
     if (this.dropped) this.dropped.visible = grief >= 0.4;
-    this.root.updateMatrixWorld();
-
-    if (swingStart !== this.lastSwingStart) {
-      this.lastSwingStart = swingStart;
-      this.swingStart = swingStart;
-      const local = this.root.worldToLocal(new THREE.Vector3(ball.x, ball.y, ball.z));
-      this.swingKind = this.serve
-        ? 'serve'
-        : ball.y > 1.8
-          ? 'overhead'
-          : local.x >= -0.1
-            ? 'forehand'
-            : 'backhand';
-    }
-
     // Movement in the player's own frame: forward is toward the ball.
     const inv = this.root.quaternion.clone().invert();
     const local = this.vel.clone().applyQuaternion(inv);
@@ -839,6 +779,7 @@ export class ModelCharacter implements PlayerView, SquadMember {
     for (const [b, q] of this.clipPose) b.quaternion.copy(q);
     this.mixer.update(dt);
     for (const [b, q] of this.clipPose) q.copy(b.quaternion);
+    this.rig.reset();
     if (end && grief > 0) {
       this.grieve(end, grief);
       return;
@@ -849,22 +790,22 @@ export class ModelCharacter implements PlayerView, SquadMember {
     const wantYaw =
       speed > 0.4 ? clamp(Math.atan2(-side, Math.max(along, 0.15)), -1.1, 1.1) * run : 0;
     this.hipYaw += (wantYaw - this.hipYaw) * Math.min(1, dt * 10);
-    turnBone(this.bone('pelvis'), UP, this.hipYaw);
-    turnBone(this.bone('spine_01'), UP, -this.hipYaw * 0.6);
-    turnBone(this.bone('spine_02'), UP, -this.hipYaw * 0.4);
+    this.rig.turn(this.bone('pelvis'), UP, this.hipYaw);
+    this.rig.turn(this.bone('spine_01'), UP, -this.hipYaw * 0.6);
+    this.rig.turn(this.bone('spine_02'), UP, -this.hipYaw * 0.4);
     // The jog swings the shoulders from side to side: steady them while stepping sideways, and
     // more so with a ball held out to serve.
     const steady = moving * (this.serve ? 0.85 : speed > 0.1 ? 0.6 * Math.abs(side / speed) : 0);
-    if (steady > 0) turnBone(this.bone('spine_03'), UP, -this.chestYaw() * steady);
+    if (steady > 0) this.rig.turn(this.bone('spine_03'), UP, -this.chestYaw() * steady);
 
     // --- An older player's stoop, with the head still up ---
     const stoop = this.fig.build?.stoop ?? 0;
     if (stoop) {
       const across = this.dirWorld([1, 0, 0]);
-      turnBone(this.bone('spine_01'), across, -0.3 * stoop);
-      turnBone(this.bone('spine_02'), across, -0.3 * stoop);
-      turnBone(this.bone('spine_03'), across, -0.35 * stoop);
-      turnBone(this.bone('Head'), across, 0.75 * stoop);
+      this.rig.turn(this.bone('spine_01'), across, -0.3 * stoop);
+      this.rig.turn(this.bone('spine_02'), across, -0.3 * stoop);
+      this.rig.turn(this.bone('spine_03'), across, -0.35 * stoop);
+      this.rig.turn(this.bone('Head'), across, 0.75 * stoop);
     }
 
     // --- Losing a point: a slump, a shake of the head, or a look up at the sky ---
@@ -872,15 +813,15 @@ export class ModelCharacter implements PlayerView, SquadMember {
       const k = Math.sin(c * Math.PI);
       const right = this.dirWorld([1, 0, 0]);
       if (this.celebrateStyle === 0) {
-        turnBone(this.bone('spine_02'), right, -0.35 * k);
-        turnBone(this.bone('Head'), right, -0.45 * k);
+        this.rig.turn(this.bone('spine_02'), right, -0.35 * k);
+        this.rig.turn(this.bone('Head'), right, -0.45 * k);
       } else if (this.celebrateStyle === 1) {
-        turnBone(this.bone('spine_02'), right, -0.15 * k);
+        this.rig.turn(this.bone('spine_02'), right, -0.15 * k);
         const shake = reducedMotion ? 0 : Math.sin(c * Math.PI * 6) * 0.4 * k;
-        turnBone(this.bone('Head'), UP, shake);
+        this.rig.turn(this.bone('Head'), UP, shake);
       } else {
-        turnBone(this.bone('spine_02'), right, 0.12 * k);
-        turnBone(this.bone('Head'), right, 0.4 * k);
+        this.rig.turn(this.bone('spine_02'), right, 0.12 * k);
+        this.rig.turn(this.bone('Head'), right, 0.4 * k);
       }
     }
 
@@ -890,8 +831,8 @@ export class ModelCharacter implements PlayerView, SquadMember {
       const fl = this.bone('lowerarm_l');
       const hl = this.bone('hand_l');
       if (ul && fl && hl) {
-        aimBone(ul, fl, this.dirWorld([-0.35, 1, 0.1]), armsUp);
-        aimBone(fl, hl, this.dirWorld([-0.2, 1, 0]), armsUp);
+        this.rig.aim(ul, fl, this.dirWorld([-0.35, 1, 0.1]), armsUp);
+        this.rig.aim(fl, hl, this.dirWorld([-0.2, 1, 0]), armsUp);
       }
     }
 
@@ -909,8 +850,8 @@ export class ModelCharacter implements PlayerView, SquadMember {
           const fl = this.bone(`lowerarm_${s}`);
           const hl = this.bone(`hand_${s}`);
           if (!ul || !fl || !hl) continue;
-          aimBone(ul, fl, this.dirWorld([x * 0.45, 0.7 + 0.5 * beat, 0.15]), up);
-          aimBone(fl, hl, this.dirWorld([x * (0.5 - 0.45 * beat), 1, 0.1]), up);
+          this.rig.aim(ul, fl, this.dirWorld([x * 0.45, 0.7 + 0.5 * beat, 0.15]), up);
+          this.rig.aim(fl, hl, this.dirWorld([x * (0.5 - 0.45 * beat), 1, 0.1]), up);
         }
       this.tilt.position.y = 0.09 * up * beat;
     }
@@ -918,45 +859,164 @@ export class ModelCharacter implements PlayerView, SquadMember {
     // --- Serving: the free hand holds the ball out over the paddle, then lets go ---
     const hold = holdWeight(this.serve);
     if (hold > 0) {
-      turnBone(this.bone('spine_03'), UP, -0.3 * hold); // bring the left shoulder forward
+      this.rig.turn(this.bone('spine_03'), UP, -0.3 * hold); // bring the left shoulder forward
       this.reachLeft(this.serve!.hold, hold);
     }
 
-    // --- Right arm: paddle ready in front, or a swing ---
+    // --- The paddle: ready in front, or a stroke ---
+    this.easePose(simT, feet, reducedMotion);
+    if (dance > 0.5) return;
+    const busy = this.stroke ? 1 : 0;
+    this.poseBody(hold);
+    const free = Math.max(busy, 1 - moving) * (1 - armsUp) * (1 - hold);
+    this.poseArms(Math.max(busy, 1 - 0.5 * sprint), free);
+    if (armsUp > 0) {
+      // A fist pump: the paddle arm goes up (twice, unless motion is reduced).
+      const pump = reducedMotion ? 1 : 0.75 + 0.25 * Math.abs(Math.cos(c * Math.PI * 3));
+      const upper = this.bone('upperarm_r');
+      const fore = this.bone('lowerarm_r');
+      const hand = this.bone('hand_r');
+      if (!upper || !fore || !hand) return;
+      this.rig.aim(upper, fore, this.dirWorld([0.3, 1, 0.1]), armsUp);
+      this.rig.aim(fore, hand, this.dirWorld([0.15, pump, 0.1]), armsUp);
+    }
+  }
+
+  /** Work out the pose for now, easing over from the last one whenever something new starts. */
+  private easePose(simT: number, feet: Vec3, reducedMotion: boolean): void {
+    const { stroke } = this;
+    const id = stroke ? stroke.id : this.serve ? -2 : -1;
+    if (id !== this.showing) {
+      if (this.showing !== null) this.easeStart = simT;
+      this.showing = id;
+      this.poseFrom.set(this.pose);
+      this.easeTime = stroke ? 0.2 : 0.32;
+    }
+    let to: Float64Array = this.serve ? SERVE_READY_POSE : READY_POSE;
+    let x = clamp((simT - this.easeStart) / this.easeTime, 0, 1);
+    if (simT < this.easeStart) x = 1; // a new match
+    if (stroke) {
+      let at: Dir | null = null;
+      if (stroke.at) {
+        // From the feet, in the player's own frame and an adult's size.
+        const k = this.size();
+        const v = _a.set(stroke.at.x - feet.x, stroke.at.y, stroke.at.z - feet.z);
+        v.applyQuaternion(_q.copy(this.root.quaternion).invert()).divide(this.root.scale);
+        at = [v.x / k, v.y / k, -v.z / k];
+      }
+      to = strokePose(stroke, at, this.poseTo);
+      if (reducedMotion) to[P.rise] = 0;
+      // Whatever it's easing from, it's there by the time the ball is.
+      if (stroke.tau > READY_TAU) x = Math.max(x, clamp(1 - (stroke.tau + 0.02) / READY_TAU, 0, 1));
+    }
+    const w = ease(x);
+    for (let i = 0; i < to.length; i++) {
+      const from = this.poseFrom[i]!;
+      this.pose[i] = from + (to[i]! - from) * w;
+    }
+  }
+
+  /** This figure's size next to an adult's (its root's own scale is on top of this). */
+  private size(): number {
+    return this.fig.build?.scale ?? 1;
+  }
+
+  /** Hips, back and knees, with the feet staying where the clip put them, or stepping to the ball. */
+  private poseBody(serving: number): void {
+    const p = this.pose;
+    const k = this.size();
+    const crouch = p[P.crouch]!;
+    const rise = p[P.rise]!;
+    const hips = p[P.hips]!;
+    const moved = Math.abs(hips) + crouch + rise + Math.abs(p[P.shiftX]!) + Math.abs(p[P.shiftZ]!);
+    const legs = moved > 0.002;
+    if (legs)
+      for (const s of this.stance) {
+        const foot = this.bone(`foot_${s.side}`);
+        if (!foot) continue;
+        this.rig.at(foot, s.at);
+        this.rig.turned(foot, s.turn);
+      }
+    this.tilt.position.set(p[P.shiftX]! * k, (rise - crouch) * k, -p[P.shiftZ]! * k);
+    this.rig.moved(this.tilt);
+    this.rig.turn(this.bone('pelvis'), UP, hips);
+    // The shoulders turn further than the hips, shared along the back.
+    const twist = (p[P.chest]! - hips) / 3;
+    for (const n of BACK) this.rig.turn(this.bone(n), UP, twist);
+    const lean = Math.hypot(p[P.leanSide]!, p[P.leanFwd]!);
+    if (lean > 1e-3) {
+      const axis = this.dirWorld([-p[P.leanFwd]!, 0, p[P.leanSide]!]).normalize();
+      for (const n of BACK) this.rig.turn(this.bone(n), axis, lean / 3);
+      this.rig.turn(this.bone('neck_01'), axis, -lean * 0.6);
+    }
+    // Eyes on the ball.
+    this.rig.turn(this.bone('neck_01'), UP, -p[P.chest]! * 0.4 * (1 - serving));
+    this.rig.turn(this.bone('Head'), UP, -p[P.chest]! * 0.45 * (1 - serving));
+    if (!legs) return;
+    const [sx, sz] = [p[P.shiftX]!, p[P.shiftZ]!];
+    for (const s of this.stance) {
+      const foot = this.bone(`foot_${s.side}`);
+      const thigh = this.bone(`thigh_${s.side}`);
+      const calf = this.bone(`calf_${s.side}`);
+      if (!foot || !thigh || !calf) continue;
+      // The foot on the ball's side steps out; the other stays behind.
+      const step = (s.side === 'r') === sx > 0 ? 1.15 : 0.15;
+      _foot.set(sx * step * k, rise * k, -sz * step * k);
+      _foot.multiply(this.root.scale).applyQuaternion(this.root.quaternion).add(s.at);
+      this.rig.reach(
+        thigh,
+        calf,
+        foot,
+        _foot,
+        this.dirWorld([s.side === 'r' ? 0.25 : -0.25, 0, 1]),
+        1,
+      );
+      this.rig.orient(foot, s.turn, 1);
+    }
+  }
+
+  /** The paddle's face where the pose has it, and the other hand, as firmly as asked. */
+  private poseArms(w: number, free: number): void {
+    const p = this.pose;
+    const k = this.size();
     const upper = this.bone('upperarm_r');
     const fore = this.bone('lowerarm_r');
     const hand = this.bone('hand_r');
-    if (!upper || !fore || !hand || dance > 0.5) return;
-    const p = (simT - this.swingStart) / SWING_TIME;
-    const swinging = p >= 0 && p <= 1;
-    // A fist pump: the paddle arm goes up (twice, unless motion is reduced).
-    const pump = reducedMotion ? 1 : 0.75 + 0.25 * Math.abs(Math.cos(c * Math.PI * 3));
-    const pose: ArmPose = swinging
-      ? swingPose(this.swingKind, p)
-      : armsUp > 0
-        ? blendPose(READY, { upper: [0.3, 1, 0.1], fore: [0.15, pump, 0.1], yaw: 0 }, armsUp)
-        : this.serve
-          ? SERVE_READY
-          : READY;
-    const w = swinging ? 1 : 1 - 0.5 * sprint;
-    if (swinging) turnBone(this.bone('spine_03'), UP, pose.yaw);
-    aimBone(upper, fore, this.dirWorld(pose.upper), w);
-    aimBone(fore, hand, this.dirWorld(pose.fore), w);
-    const mid = this.bone('middle_01_r');
-    const thumb = this.bone('thumb_01_r');
-    if (mid && thumb)
-      facePalm(
-        hand,
-        mid,
-        thumb,
-        this.dirWorld(
-          this.swingKind === 'overhead' && swinging
-            ? [0, -0.3, 1]
-            : this.serve && !swinging
-              ? [0, 1, 0] // face up, under the ball
-              : [0, 0, 1],
-        ),
-      );
+    if (!upper || !fore || !hand) return;
+    // Which way the hand must be turned for the paddle to point and face as it should.
+    _axis.set(p[P.tip]!, p[P.tip + 1]!, -p[P.tip + 2]!).normalize();
+    _b.set(p[P.palm]!, p[P.palm + 1]!, -p[P.palm + 2]!);
+    _side.crossVectors(_axis, _b).normalize();
+    _m.makeBasis(_side, _axis, _b.crossVectors(_side, _axis));
+    _hw.setFromRotationMatrix(_m).premultiply(this.root.quaternion);
+    _hw.multiply(_hq.copy(this.grip).invert());
+    // And so where the wrist goes.
+    const wrist = _wrist.set(p[P.face]!, p[P.face + 1]!, -p[P.face + 2]!).multiplyScalar(k);
+    this.root.localToWorld(wrist);
+    this.rig.at(hand, _a);
+    const scale = _side.setFromMatrixColumn(hand.matrixWorld, 0).length();
+    wrist.sub(_b.copy(this.gripFace).multiplyScalar(scale).applyQuaternion(_hw));
+    this.rig.reach(
+      upper,
+      fore,
+      hand,
+      wrist,
+      this.dirWorld([p[P.elbow]!, p[P.elbow + 1]!, p[P.elbow + 2]!]),
+      w,
+    );
+    // Half the turn of the wrist happens along the forearm, as in a real arm.
+    const along = this.rig.at(hand, _b).sub(this.rig.at(fore, _a)).normalize();
+    _hq.copy(_hw).multiply(this.rig.turned(hand, _bq).invert());
+    const turn = 2 * Math.atan2(_hq.x * along.x + _hq.y * along.y + _hq.z * along.z, _hq.w);
+    const twist = turn - 2 * Math.PI * Math.round(turn / (2 * Math.PI));
+    const share = 0.5 * clamp((Math.PI - Math.abs(twist)) / 0.8, 0, 1);
+    this.rig.turn(fore, _axis.copy(along), twist * share * w);
+    this.rig.orient(hand, _hw, w);
+
+    const off = p[P.offWeight]! * free;
+    if (off <= 0) return;
+    const to = _wrist.set(p[P.off]!, p[P.off + 1]!, -p[P.off + 2]!).multiplyScalar(k);
+    this.reachArm('l', this.root.localToWorld(to), this.dirWorld([-0.6, -0.8, -0.1]), off);
   }
 }
 

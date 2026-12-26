@@ -153,6 +153,27 @@ const pathLength = (p: Vec3[]) => p.slice(1).reduce((sum, q, i) => sum + dist(p[
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
+/** Where a player will meet the ball: see Game.expectedContact. */
+export interface ExpectedContact {
+  t: number;
+  at: Vec3;
+  /** From the player's feet, m. */
+  distance: number;
+}
+/** How far ahead a player starts getting ready for the ball, s. */
+const ANTICIPATE = 0.6;
+
+/** How far away a ball at this height and offset is, or null if it's out of the player's reach. */
+function reachTo(p: PlayerSim, y: number, dx: number, dz: number, stretch = 1): number | null {
+  if (y < CONTACT_MIN_Y || y > CONTACT_MAX_Y) return null;
+  const reach = (y > 2.1 ? 0.85 : 1) * (p.human ? HUMAN_REACH : REACH);
+  const dist = Math.hypot(dx, dz);
+  return dist > reach * stretch ? null : dist;
+}
+/** Whether the ball is still coming closer (one right beside you is close enough). */
+const stillClosing = (dist: number, dx: number, dz: number, v: Vec3): boolean =>
+  dist > 0.5 && (dx * v.x + dz * v.z) / dist < -0.5;
+
 /** Timing grade from how far into the swing the ball was struck. */
 export function gradeFor(sinceSwingStart: number): TimingGrade {
   const d = sinceSwingStart - IDEAL_CONTACT;
@@ -188,7 +209,14 @@ export class Game {
   t = 0;
   /** Increments on every paddle contact (serve included). */
   shotId = 0;
-  lastHit: { player: PlayerId; t: number; shot: ShotType; grade: TimingGrade } | null = null;
+  lastHit: {
+    player: PlayerId;
+    t: number;
+    /** Where the ball was struck. */
+    at: Vec3;
+    shot: ShotType;
+    grade: TimingGrade;
+  } | null = null;
   message = '';
   /** Events from the most recent step. */
   events: GameEvent[] = [];
@@ -283,9 +311,12 @@ export class Game {
 
   /** Predicted ball flight from now until it dies (second bounce, net, or 3 s). Cached per shot. */
   predict(): BallSample[] {
-    if (this.prediction && this.prediction.shotId === this.shotId) {
-      return this.prediction.samples.filter((s) => s.t >= this.t - 1e-9);
-    }
+    return this.flight().filter((s) => s.t >= this.t - 1e-9);
+  }
+
+  /** The same from whenever it was first worked out, one sample a step. */
+  private flight(): BallSample[] {
+    if (this.prediction && this.prediction.shotId === this.shotId) return this.prediction.samples;
     const samples: BallSample[] = [];
     let b = this.ball;
     let t = this.t;
@@ -304,6 +335,38 @@ export class Game {
     }
     this.prediction = { shotId: this.shotId, samples };
     return samples;
+  }
+
+  /**
+   * When and where a player will meet the ball in flight, if they carry on as they are: during a
+   * swing, the moment it will strike; before one, the ball's closest point, if that's soon and
+   * they're allowed to play it there. For showing the swing; it changes nothing in the game.
+   */
+  expectedContact(id: PlayerId): ExpectedContact | null {
+    const p = this.players[id]!;
+    if (this.phase !== 'inPlay' || p.team === this.lastHitterTeam) return null;
+    const since = this.t - p.swingStart;
+    const swinging = p.swingButton !== null && !p.swingConnected && since <= CONTACT_END;
+    const samples = this.flight();
+    if (!samples.length) return null;
+    const mustBounce = this.match.rally().shotsMade < 3;
+    const first = Math.max(0, Math.round((this.t - samples[0]!.t) / SIM_DT) + 1);
+    for (let i = first; i < samples.length; i++) {
+      const s = samples[i]!;
+      const ahead = s.t - this.t;
+      const into = s.t - p.swingStart;
+      if (swinging ? into > CONTACT_END : ahead > ANTICIPATE || s.bounces >= 2) return null;
+      if (swinging ? into < CONTACT_START : mustBounce && s.bounces === 0) continue;
+      if (sideOf(s.p.z) !== this.sideOf(id)) continue;
+      const lead = swinging ? ahead : Math.min(ahead, 0.3);
+      const dx = s.p.x - p.pos.x - p.vel.x * lead;
+      const dz = s.p.z - p.pos.z - p.vel.z * lead;
+      const d = reachTo(p, s.p.y, dx, dz, swinging ? 1 : 1.5);
+      if (d === null) continue;
+      if (stillClosing(d, dx, dz, s.v) && !(swinging && into >= CONTACT_END - SIM_DT)) continue;
+      return { t: s.t, at: s.p, distance: d };
+    }
+    return null;
   }
 
   /** First predicted bounce of the ball in flight, for the landing marker. */
@@ -567,17 +630,13 @@ export class Game {
     const b = this.ball.p;
     const side = this.sideOf(p.id);
     if (sideOf(b.z) !== side) return false;
-    if (b.y < CONTACT_MIN_Y || b.y > CONTACT_MAX_Y) return false;
-    const reach = (b.y > 2.1 ? 0.85 : 1) * (p.human ? HUMAN_REACH : REACH);
     const dx = b.x - p.pos.x;
     const dz = b.z - p.pos.z;
-    const dist = Math.hypot(dx, dz);
-    if (dist > reach) return false;
+    const dist = reachTo(p, b.y, dx, dz);
+    if (dist === null) return false;
     // While the ball is still coming closer, wait for it (unless the swing is about to finish):
     // contact happens at the ball's closest point, and timing is judged there.
-    const v = this.ball.v;
-    const closing = dist > 0.5 && (dx * v.x + dz * v.z) / dist < -0.5;
-    if (closing && since < CONTACT_END - SIM_DT) return false;
+    if (stillClosing(dist, dx, dz, this.ball.v) && since < CONTACT_END - SIM_DT) return false;
 
     // Rules first: a volley might be illegal.
     const evs = this.match.hit(p.id, p.pos, this.t);
@@ -600,7 +659,7 @@ export class Game {
     this.ball = makeBall(from, v, solved.w);
     this.shotId++;
     this.lastHitterTeam = p.team;
-    this.lastHit = { player: p.id, t: this.t, shot, grade };
+    this.lastHit = { player: p.id, t: this.t, at: from, shot, grade };
     this.message = `${SHOT_LABELS[shot]} · ${grade}`;
     this.events.push({
       type: 'paddle',

@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import type { Vec3 } from '../sim/vec';
 import { buildPaddle } from './paddle';
 import { CPU_SKINS, SKINS } from './skin';
+import { READY_TAU, type Stroke } from './strokes';
 
 export interface Look {
   shirt: number;
@@ -24,7 +25,9 @@ export interface Look {
 export const SKIN_TONES = SKINS.slice(0, CPU_SKINS).map((s) => s.color);
 export const HAIR_COLORS = [0x2b1b0e, 0x6b4423, 0xd9b45a, 0x111111];
 
+/** Its swings are simple sweeps this long, struck CONTACT of the way through. */
 const SWING_TIME = 0.32;
+const CONTACT = 0.44;
 const CELEBRATE_TIME = 1.1;
 
 const ease = (t: number) => t * t * (3 - 2 * t);
@@ -45,8 +48,6 @@ function limb(
   mesh.castShadow = true;
   return mesh;
 }
-
-type SwingKind = 'forehand' | 'backhand' | 'overhead' | 'serve';
 
 /** The serve, for the figure that's serving: where the ball is held, and how long ago it was let go. */
 export interface ServePose {
@@ -74,14 +75,9 @@ export interface FinalePose {
 /** What the game needs from a player's 3D figure: this built-in one, or ModelCharacter. */
 export interface PlayerView {
   readonly root: THREE.Object3D;
-  update(
-    feet: Vec3,
-    faceToward: Vec3,
-    simT: number,
-    swingStart: number,
-    ball: Vec3,
-    reducedMotion?: boolean,
-  ): void;
+  update(feet: Vec3, faceToward: Vec3, simT: number, reducedMotion?: boolean): void;
+  /** Set before each update: the stroke to show, or null to stand ready. */
+  setStroke(stroke: Stroke | null): void;
   /** React to the end of a point; `style` picks one of CELEBRATE_STYLES reactions. */
   celebrate(win: boolean, simT: number, style?: number): void;
   /** Set before each update: how this player is serving, or null when they aren't. */
@@ -112,9 +108,7 @@ export class Character implements PlayerView {
   private lastT = 0;
   private speed = 0;
   private phase = 0;
-  private lastSwingStart = -Infinity;
-  private swingStart = -Infinity;
-  private swingKind: SwingKind = 'forehand';
+  private stroke: Stroke | null = null;
   private celebrateStart = -Infinity;
   private celebrateWin = true;
   private celebrateStyle = 0;
@@ -273,18 +267,12 @@ export class Character implements PlayerView {
     this.celebrateStyle = style % 3;
   }
 
-  /**
-   * Pose for this frame. `swingStart` is when the latest swing began (sim clock);
-   * `ball` decides forehand, backhand or overhead at the start of a swing.
-   */
-  update(
-    feet: Vec3,
-    faceToward: Vec3,
-    simT: number,
-    swingStart: number,
-    ball: Vec3,
-    reducedMotion = false,
-  ): void {
+  setStroke(stroke: Stroke | null): void {
+    this.stroke = stroke;
+  }
+
+  /** Pose for this frame. */
+  update(feet: Vec3, faceToward: Vec3, simT: number, reducedMotion = false): void {
     // Speed from how far the feet moved since the last frame.
     const dt = simT - this.lastT;
     if (this.lastFeet && dt > 1e-4 && dt < 0.5) {
@@ -300,19 +288,6 @@ export class Character implements PlayerView {
     const dz = faceToward.z - feet.z;
     if (dx * dx + dz * dz > 1e-4) this.root.rotation.y = Math.atan2(-dx, -dz);
     this.root.updateMatrixWorld();
-
-    if (swingStart !== this.lastSwingStart) {
-      this.lastSwingStart = swingStart;
-      this.swingStart = swingStart;
-      const local = this.root.worldToLocal(new THREE.Vector3(ball.x, ball.y, ball.z));
-      this.swingKind = this.serve
-        ? 'serve'
-        : ball.y > 1.8
-          ? 'overhead'
-          : local.x >= -0.1
-            ? 'forehand'
-            : 'backhand';
-    }
 
     // --- Legs: run cycle blended with a ready crouch ---
     const run = Math.min(1, this.speed / 3.5);
@@ -348,18 +323,18 @@ export class Character implements PlayerView {
     }
 
     // --- Swing ---
-    const p = (simT - this.swingStart) / SWING_TIME;
-    if (p >= 0 && p <= 1) {
+    const p = CONTACT + (this.stroke?.tau ?? Infinity) / SWING_TIME;
+    if (this.stroke && this.stroke.tau > READY_TAU && p >= 0 && p <= 1) {
       const e = ease(p);
-      if (this.swingKind === 'forehand') {
+      if (this.stroke.kind === 'forehand') {
         this.shoulderR.rotation.set(mix(-0.7, 1.4, e), mix(0.3, -0.5, e), mix(1.1, 0.5, e));
         this.elbowR.rotation.x = mix(0.4, 0.7, e);
         this.torso.rotation.y = mix(0.5, -0.5, e);
-      } else if (this.swingKind === 'backhand') {
+      } else if (this.stroke.kind === 'backhand') {
         this.shoulderR.rotation.set(mix(0.2, 1.3, e), mix(-0.6, 0.4, e), mix(-1.0, 0.6, e));
         this.elbowR.rotation.x = mix(1.2, 0.4, e);
         this.torso.rotation.y = mix(-0.6, 0.4, e);
-      } else if (this.swingKind === 'serve') {
+      } else if (this.stroke.kind === 'serve') {
         this.shoulderR.rotation.set(mix(-0.8, 1.7, e), 0, mix(0.3, -0.2, e));
         this.elbowR.rotation.x = mix(0.2, 0.7, e);
       } else {

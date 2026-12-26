@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { Character, holdWeight } from '../../src/render/character';
-import {
-  CELEBRATE_STYLES,
-  bodyMaterial,
-  clothingColors,
-  swingPose,
-} from '../../src/render/modelCharacter';
+import { CELEBRATE_STYLES, bodyMaterial, clothingColors } from '../../src/render/modelCharacter';
 import {
   BODY_RANGE,
   RING_COLORS,
@@ -18,6 +13,7 @@ import { CPU_SKINS, PAINTED_SKIN, SKINS } from '../../src/render/skin';
 import { createRng } from '../../src/sim/rng';
 import { TEAM_COLORS } from '../../src/ui/setup';
 import { buildPaddle } from '../../src/render/paddle';
+import { type StrokeKind, type Stroke } from '../../src/render/strokes';
 import { vec } from '../../src/sim/vec';
 
 const look = {
@@ -28,6 +24,16 @@ const look = {
   shoes: 0xffffff,
   style: 1 as const,
 };
+
+const swing = (kind: StrokeKind, tau: number): Stroke => ({
+  id: 1,
+  kind,
+  tau,
+  back: 1,
+  follow: 1,
+  lift: 0,
+  at: null,
+});
 
 function finitePose(c: Character): boolean {
   let ok = true;
@@ -53,25 +59,25 @@ describe('character', () => {
     // Run across the court
     for (let i = 0; i < 60; i++) {
       t += 1 / 60;
-      c.update(vec(i * 0.07, 0, 5), vec(0, 1, 0), t, -Infinity, vec(0, 1, 0));
+      c.update(vec(i * 0.07, 0, 5), vec(0, 1, 0), t);
     }
     expect(finitePose(c)).toBe(true);
     // Forehand, backhand, overhead swings
-    for (const ball of [vec(1, 0.9, 4), vec(-1, 0.9, 4), vec(0, 2.3, 4)]) {
-      const start = t;
+    for (const kind of ['forehand', 'backhand', 'overhead'] as const) {
       for (let i = 0; i < 25; i++) {
         t += 1 / 60;
-        c.update(vec(0, 0, 5), vec(0, 1, 0), t, start, ball);
+        c.setStroke(swing(kind, i / 60 - 0.16));
+        c.update(vec(0, 0, 5), vec(0, 1, 0), t);
         expect(finitePose(c)).toBe(true);
       }
     }
+    c.setStroke(null);
     // Every reaction to a point, won or lost, with and without reduced motion.
     for (const win of [true, false])
       for (let style = 0; style < CELEBRATE_STYLES; style++)
         for (const reduced of [false, true]) {
           c.celebrate(win, t, style);
-          for (let i = 0; i < 70; i++)
-            c.update(vec(0, 0, 5), vec(0, 1, 0), (t += 1 / 60), -1, vec(0, 1, 0), reduced);
+          for (let i = 0; i < 70; i++) c.update(vec(0, 0, 5), vec(0, 1, 0), (t += 1 / 60), reduced);
           expect(finitePose(c)).toBe(true);
         }
   });
@@ -83,42 +89,26 @@ describe('character', () => {
     expect(holdWeight({ hold, dropped: 0.1 })).toBeLessThan(1);
     expect(holdWeight({ hold, dropped: 0.5 })).toBe(0);
     const c = new Character(look);
-    const pose = (dropped: number | null, t: number, swing = -Infinity) => {
+    const pose = (dropped: number | null, t: number) => {
       c.setServe({ hold, dropped });
-      c.update(vec(0, 0, 7.1), vec(0, 0, 0), t, swing, hold);
+      c.setStroke(dropped === null ? null : swing('serve', dropped - 0.26));
+      c.update(vec(0, 0, 7.1), vec(0, 0, 0), t);
       expect(finitePose(c)).toBe(true);
     };
     for (let i = 0; i < 30; i++) pose(null, i / 60);
-    for (let i = 0; i < 20; i++) pose(i / 60, 0.5 + i / 60, 0.62);
+    for (let i = 0; i < 20; i++) pose(i / 60, 0.5 + i / 60);
     c.setServe(null);
-    c.update(vec(0, 0, 7.1), vec(0, 0, 0), 1, 0.62, hold);
+    c.update(vec(0, 0, 7.1), vec(0, 0, 0), 1);
     expect(finitePose(c)).toBe(true);
   });
 
   it('CHR-02 faces what it is looking at', () => {
     const c = new Character(look);
-    c.update(vec(0, 0, 5), vec(0, 1, 0), 0.1, -Infinity, vec(0, 1, 0));
+    c.update(vec(0, 0, 5), vec(0, 1, 0), 0.1);
     // Model faces -z; looking from z=5 toward the origin means no turn.
     expect(Math.abs(c.root.rotation.y)).toBeLessThan(1e-6);
-    c.update(vec(0, 0, 5), vec(5, 1, 5), 0.2, -Infinity, vec(0, 1, 0));
+    c.update(vec(0, 0, 5), vec(5, 1, 5), 0.2);
     expect(c.root.rotation.y).toBeCloseTo(-Math.PI / 2, 5);
-  });
-
-  it('CHR-03 model swings are smooth: finite, no jumps, and through the contact pose', () => {
-    for (const kind of ['forehand', 'backhand', 'overhead', 'serve'] as const) {
-      let prev = swingPose(kind, 0);
-      for (let i = 1; i <= 100; i++) {
-        const pose = swingPose(kind, i / 100);
-        for (const d of [pose.upper, pose.fore]) {
-          expect(d.every(Number.isFinite)).toBe(true);
-          expect(Math.hypot(...d)).toBeCloseTo(1, 3);
-        }
-        // Each 1% step turns the arm by well under 15 degrees.
-        const dot = pose.upper.reduce((a, v, k) => a + v * prev.upper[k]!, 0);
-        expect(dot).toBeGreaterThan(Math.cos((15 * Math.PI) / 180));
-        prev = pose;
-      }
-    }
   });
 
   it('CHR-04 clothes are painted by bone: shirt, shorts, socks and shoes; skin elsewhere', () => {

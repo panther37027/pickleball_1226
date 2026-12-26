@@ -24,6 +24,12 @@ Data in the source code from someone else gets a row too:
 | ---------------------------- | ------------------------------------------------------------ | ---------------------- | ------------- | -------------------------------------------------------------------------------------- |
 | src/render/wailupeTerrain.ts | https://www.usgs.gov/3d-elevation-program (3DEP ImageServer) | U.S. Geological Survey | public domain | ground heights around the Wailupe court, sampled by `npm run terrain`; courtesy credit |
 
+## Used for reference only
+
+- 3DTennisDS, Lublin University of Technology (https://tennisdb.cs.pollub.pl): turns and timing for the
+  swings in `src/render/strokes.ts` were measured from it. It names no licence and asks for credit, so
+  it's on the Credits screen and **none of its files are here**: don't commit them.
+
 ## Sources (git-ignored)
 
 | Download                                                | Put it in                     |
