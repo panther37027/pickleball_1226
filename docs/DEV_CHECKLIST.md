@@ -96,7 +96,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 - [x] Partner AI: ball ownership ("mine/yours"), side-by-side positioning, move up together
 - [x] Keyboard-Left / Keyboard-Right profiles (P1/P2); P2 laptop layout default, numpad layout option
 - [x] Gamepad API: connect/disconnect, deadzones, mapping, assign pad → slot
-- [x] Versus camera: shared broadcast-style side camera
+- [x] Versus camera: shared broadcast-style side camera (v1.12.2: starts in chase, C switches)
 - [x] Key Test screen (live pressed-key display, ghosting check)
 - [x] Key rebinding UI, saved to localStorage (removed in v1.6)
 - **Done when:** ✅ 2 keyboard humans + 2 CPU can complete a doubles game; 4 humans work with gamepads (gamepad play still needs a hands-on check with real controllers).
@@ -319,6 +319,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 - [x] Tests: CHR-03, STR-01..04
 - [ ] Hands-on look: each shot, both ends, and a match on battery
 - [x] v1.12.1: computer players and the movement help take some balls on the backhand (AI-07), tuned to be about as strong as before
+- [x] v1.12.2: every match starts in the chase camera
 
 ---
 

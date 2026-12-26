@@ -3,7 +3,6 @@
  * Pure logic (no DOM) so it can be tested.
  */
 import type { DeviceId } from '../input/devices';
-import type { CameraMode } from '../render/cameraMath';
 import type { Difficulty } from '../sim/ai';
 import type { Slot } from '../sim/game';
 import type { MatchConfig } from '../sim/rules';
@@ -70,8 +69,6 @@ export interface GameSetup {
   /** Player id → device for each human. */
   humanDevices: Partial<Record<number, DeviceId>>;
   match: Partial<MatchConfig>;
-  /** Camera to start with: side view when people face each other on one screen. */
-  camera: CameraMode | null;
   venue: VenueId;
 }
 
@@ -107,15 +104,10 @@ export function buildGameSetup(c: SetupChoices): GameSetup {
       humanDevices[id] = choice as DeviceId;
     }
   });
-  const perTeam = c.format === 'singles' ? 1 : 2;
-  const humansOnTeam = (team: number) =>
-    slots.slice(team * perTeam, team * perTeam + perTeam).some((s) => s.kind === 'human');
-  const versus = humansOnTeam(0) && humansOnTeam(1);
   return {
     slots,
     humanDevices,
     match: { scoring: c.scoring, pointsToWin: c.pointsToWin, bestOf: c.bestOf },
-    camera: versus ? 'broadcast' : null,
     venue: c.venue,
   };
 }

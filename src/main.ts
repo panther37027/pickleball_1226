@@ -333,11 +333,11 @@ function startMatch(next: SetupChoices): void {
   resultsShown = false;
   lastPhase = '';
   rallyShots = 0;
-  setCamera(setup.camera ?? settings.camera);
+  setCamera('chase');
+  draw(0, 0); // straight there, not gliding in from the title or the last match's ending
   if (settings.controlsPopup && humanIds().length) {
     // Who plays with which keys or buttons, over a still frame of the court.
     setPaused(true);
-    draw(0, 0);
     menus.showReady(readyInfo());
   } else {
     menus.hide();
@@ -410,7 +410,8 @@ function humanActions(): (Actions | undefined)[] {
 }
 
 // ---------- Camera ----------
-let cameraMode: CameraMode = settings.camera;
+/** Every match starts in chase; C or the button changes it for that match. */
+let cameraMode: CameraMode = 'chase';
 /** Before the first match and after quitting one: the title screen's view, circling the court. */
 let attract = true;
 /** Seconds the title view has been moving. */

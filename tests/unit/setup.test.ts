@@ -25,7 +25,6 @@ describe('match setup', () => {
     expect(DEFAULT_SETUP.format).toBe('doubles');
     expect(g.slots).toEqual([{ kind: 'human' }, cpu, cpu, cpu]);
     expect(g.humanDevices).toEqual({ 0: 'kb1' });
-    expect(g.camera).toBeNull();
   });
 
   it('SET-02 doubles with any mix of humans and CPUs in any position', () => {
@@ -34,19 +33,6 @@ describe('match setup', () => {
     );
     expect(g.slots.map((s) => s.kind)).toEqual(['cpu', 'human', 'human', 'cpu']);
     expect(g.humanDevices).toEqual({ 1: 'kb2', 2: 'pad0' });
-  });
-
-  it('SET-03 people on both teams get the side (broadcast) camera; teammates do not', () => {
-    expect(
-      buildGameSetup(
-        choices({ format: 'singles', slots: ['kb1', 'kb2', 'cpu-medium', 'cpu-medium'] }),
-      ).camera,
-    ).toBe('broadcast');
-    expect(
-      buildGameSetup(
-        choices({ format: 'doubles', slots: ['kb1', 'kb2', 'cpu-medium', 'cpu-medium'] }),
-      ).camera,
-    ).toBeNull();
   });
 
   it('SET-04 a device picked twice is a problem; CPUs can repeat', () => {
@@ -78,10 +64,10 @@ describe('settings', () => {
     expect(parseSettings(null)).toEqual(defaultSettings());
     expect(parseSettings('not json')).toEqual(defaultSettings());
     const s = parseSettings(
-      JSON.stringify({ volume: 7, camera: 'sideways', p2Layout: 'numpad', muted: true }),
+      JSON.stringify({ volume: 7, camera: 'broadcast', p2Layout: 'numpad', muted: true }),
     );
     expect(s.volume).toBe(1);
-    expect(s.camera).toBe('chase');
+    expect(s).not.toHaveProperty('camera'); // older versions saved a starting camera
     expect(s.p2Layout).toBe('numpad');
     expect(s.muted).toBe(true);
   });
