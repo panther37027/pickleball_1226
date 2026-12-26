@@ -4,7 +4,6 @@
  */
 import { type Binding, P2_LAPTOP_KEYS, P2_NUMPAD_KEYS } from '../input/bindings';
 import { SKINS } from '../render/skin';
-import type { CameraMode } from '../render/cameraMath';
 
 export type P2Layout = 'laptop' | 'numpad';
 
@@ -26,7 +25,6 @@ export interface Settings {
   scoreCalls: boolean;
   movementAssist: boolean;
   landingMarker: boolean;
-  camera: CameraMode;
   reducedMotion: boolean;
   /** They set that themselves. Until then it follows the computer's own setting, on every visit. */
   motionChosen: boolean;
@@ -73,7 +71,6 @@ export function defaultSettings(): Settings {
     scoreCalls: true,
     movementAssist: true,
     landingMarker: true,
-    camera: 'chase',
     reducedMotion: Boolean(prefersReduced),
     motionChosen: false,
     looks: [{ ...DEFAULT_LOOKS[0] }, { ...DEFAULT_LOOKS[1] }],
@@ -104,7 +101,6 @@ export function parseSettings(raw: string | null): Settings {
       scoreCalls: typeof s.scoreCalls === 'boolean' ? s.scoreCalls : d.scoreCalls,
       movementAssist: typeof s.movementAssist === 'boolean' ? s.movementAssist : d.movementAssist,
       landingMarker: typeof s.landingMarker === 'boolean' ? s.landingMarker : d.landingMarker,
-      camera: s.camera === 'broadcast' || s.camera === 'overview' ? s.camera : 'chase',
       // Older saves kept a copy of the computer's setting from the first visit, for good.
       reducedMotion:
         s.motionChosen === true && typeof s.reducedMotion === 'boolean'

@@ -238,7 +238,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 
 - `SET-01` Default setup is doubles: you (keyboard P1) and a Medium CPU against two Medium CPUs
 - `SET-02` Doubles with any mix of humans and CPUs in any position
-- `SET-03` People on both teams get the side (broadcast) camera; teammates don't
+- `SET-03` Retired in v1.12.2: every match starts in the chase camera (E2E-05..06)
 - `SET-04` A device picked for two players is a problem; CPUs can repeat; unused positions are ignored
 - `SET-05` Scoring, game length, match length and venue carry through
 - `SET-06` Missing or broken saved settings fall back to defaults
@@ -266,8 +266,8 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `E2E-02` The title screen circles the court; other menus stop rendering (power saving); a match renders (non-blank pixels)
 - `E2E-03` Title → Setup → the default doubles match by keyboard only; B serves and the CPUs play it
 - `E2E-04` Esc pauses (rendering stops) and opens the pause menu; Resume continues
-- `E2E-05` Camera button and C key cycle chase → broadcast → overview
-- `E2E-06` Two players on one keyboard: P1 + CPU vs P2 + CPU doubles, side camera, P1 serves
+- `E2E-05` Camera button and C key cycle chase → broadcast → overview; Restart goes back to chase
+- `E2E-06` Two players on one keyboard: P1 + CPU vs P2 + CPU doubles, straight into the chase camera, P1 serves
 - `E2E-07` Picking the same device twice shows a warning and disables Start
 - `E2E-08` A CPU-only match (fast-forwarded) ends with the celebration: winner dancing, loser down, camera circling, stats matching the score; other menus hold still; Rematch starts another
 - `E2E-10` Players can be renamed: the name shows by them before the first point, and is never filled in again; the gym suggests Bob, an older man

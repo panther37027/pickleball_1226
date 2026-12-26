@@ -6,7 +6,6 @@
  */
 import { P1_KEYS, keyName } from '../input/bindings';
 import type { PadInfo } from '../input/devices';
-import { CAMERA_LABELS, CAMERA_MODES, type CameraMode } from '../render/cameraMath';
 import {
   BODY_VARIETY_MAX,
   type LookChoice,
@@ -800,15 +799,6 @@ export class Menus {
         s.landingMarker = v;
         this.save();
       }),
-      this.select<CameraMode>(
-        'Camera',
-        s.camera,
-        CAMERA_MODES.map((m) => ({ value: m, label: CAMERA_LABELS[m] })),
-        (v) => {
-          s.camera = v;
-          this.save();
-        },
-      ),
       this.toggle('Show the controls before each match', s.controlsPopup, (v) => {
         s.controlsPopup = v;
         this.save();

@@ -128,7 +128,9 @@ test('E2E-04 Pause stops rendering and opens the pause menu; Resume restarts it'
   await page.waitForFunction((n) => window.__pickleball!.frames() > n + 5, before);
 });
 
-test('E2E-05 the camera button and C key cycle chase → broadcast → overview', async ({ page }) => {
+test('E2E-05 the camera button and C key cycle chase → broadcast → overview; Restart goes back to chase', async ({
+  page,
+}) => {
   await startMatch(page);
   const mode = () => page.evaluate(() => window.__pickleball!.camera().mode);
   expect(await mode()).toBe('chase');
@@ -139,18 +141,36 @@ test('E2E-05 the camera button and C key cycle chase → broadcast → overview'
   expect(await mode()).toBe('overview');
   await page.keyboard.press('KeyC');
   expect(await mode()).toBe('chase');
+  await page.keyboard.press('KeyC');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Restart match' }).click();
+  expect(await mode()).toBe('chase');
 });
 
-test('E2E-06 two players on one keyboard: P1 vs P2 doubles with CPU partners, side camera', async ({
+test('E2E-06 two players on one keyboard: P1 vs P2 doubles with CPU partners, straight into the chase camera', async ({
   page,
 }) => {
-  await startMatch(page, async (p) => {
-    await p.getByRole('radio', { name: /Doubles/ }).click();
-    await p.getByLabel('Blue team · blue shirt').selectOption('kb2');
+  await page.addInitScript(() =>
+    localStorage.setItem('pickleball1226.settings.v1', '{"controlsPopup":false}'),
+  );
+  await page.goto('./?location=gym');
+  await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.getByLabel('Blue team · blue shirt').selectOption('kb2');
+  // From the title's view to the match's in one go, not a glide.
+  const start = page.getByRole('button', { name: 'Start match' });
+  const [title, match] = await start.evaluate((button) => {
+    const before = window.__pickleball!.camera();
+    (button as HTMLButtonElement).click();
+    return [before, window.__pickleball!.camera()] as const;
   });
+  expect(title.pos.x).toBeGreaterThan(3);
+  expect(match.mode).toBe('chase');
+  expect(Math.abs(match.pos.x)).toBeLessThan(2.6);
+  expect(match.pos.y).toBeCloseTo(4.6, 1);
   expect(await page.evaluate(() => window.__pickleball!.state().players)).toBe(4);
-  expect(await page.evaluate(() => window.__pickleball!.camera().mode)).toBe('broadcast');
   await expect(page.locator('#prompt')).toContainText('P1 to serve');
+  await page.waitForFunction(() => !window.__pickleball!.paused());
   await page.keyboard.press('KeyB'); // P1 serves
   await page.waitForFunction(() => window.__pickleball!.state().phase !== 'preServe');
 });

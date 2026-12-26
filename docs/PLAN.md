@@ -365,7 +365,7 @@ Venues are data-driven: a venue definition holds models, lighting, sky, floor ma
 | 2   | Audience       | Mixed ages and skill; easy assists available and on for Easy                                                             |
 | 3   | Art style      | Stylized low-poly (CC0 assets)                                                                                           |
 | 4   | Two humans     | Both opponents and teammates supported                                                                                   |
-| 5   | Versus camera  | Shared broadcast-style side camera                                                                                       |
+| 5   | Versus camera  | Chase, behind player 1, like every match (v1.12.2; was the side camera). C switches                                      |
 | 6   | Keyboard       | **Laptop layout by default**, with a numpad layout option for P2; gamepads supported                                     |
 | 7   | Rules          | Full side-out rules by default, plus arcade / rally-scoring option                                                       |
 | 8   | Platforms      | Desktop browsers only for v1                                                                                             |

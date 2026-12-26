@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## v1.12.2 — 2026-12-25
+
+### Changed
+
+- Every match starts in the chase camera, behind the first person playing. Matches between people used to start in the side view. C or the Camera button still changes it during a match.
+- The match opens in that view at once, instead of gliding in from the title screen when the controls window is turned off.
+
+### Removed
+
+- The Camera choice in Options, which picked the starting view.
+
 ## v1.12.1 — 2026-12-25
 
 Backhands.
