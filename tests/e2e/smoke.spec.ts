@@ -27,7 +27,8 @@ async function startMatch(page: Page, setup?: (page: Page) => Promise<void>) {
   await letsPlay(page);
 }
 
-test('E2E-01 loads with no console errors or 404s', async ({ page }) => {
+/** Collects console errors, exceptions and failed downloads from a page. */
+function watchErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on('console', (msg) => {
     if (msg.type() === 'error') errors.push(msg.text());
@@ -36,6 +37,42 @@ test('E2E-01 loads with no console errors or 404s', async ({ page }) => {
   page.on('response', (res) => {
     if (res.status() >= 400) errors.push(`${res.status()} ${res.url()}`);
   });
+  return errors;
+}
+
+/** Four pretend controllers in place of real Bluetooth ones, with the ids Chrome reports. */
+async function plugInPads(page: Page, ids: string[]) {
+  await page.addInitScript((names) => {
+    const pads = names.map((id, index) => ({
+      id,
+      index,
+      connected: true,
+      mapping: 'standard',
+      timestamp: 0,
+      axes: [0, 0, 0, 0],
+      buttons: Array.from({ length: 18 }, () => ({ pressed: false, touched: false, value: 0 })),
+    }));
+    const w = window as unknown as { __pads: typeof pads; __padReads: number };
+    w.__pads = pads;
+    w.__padReads = 0; // how many times the game has looked at them
+    const getGamepads = () => (w.__padReads++, pads);
+    Object.defineProperty(navigator, 'getGamepads', { value: getGamepads, configurable: true });
+  }, ids);
+}
+/** Press or let go of a pretend controller's button. */
+const padButton = (page: Page, pad: number, button: number, pressed: boolean) =>
+  page.evaluate(
+    ([i, b, on]) => {
+      const { __pads } = window as unknown as {
+        __pads: { buttons: { pressed: boolean }[] }[];
+      };
+      __pads[i as number]!.buttons[b as number]!.pressed = on as boolean;
+    },
+    [pad, button, pressed],
+  );
+
+test('E2E-01 loads with no console errors or 404s', async ({ page }) => {
+  const errors = watchErrors(page);
   await page.goto('./?location=gym');
   await page.waitForFunction(() => window.__pickleball?.ready === true);
   expect(errors).toEqual([]);
@@ -126,6 +163,11 @@ test('E2E-04 Pause stops rendering and opens the pause menu; Resume restarts it'
   expect(await page.evaluate(() => window.__pickleball!.frames())).toBe(before);
   await page.getByRole('button', { name: 'Resume' }).click();
   await page.waitForFunction((n) => window.__pickleball!.frames() > n + 5, before);
+  // The on-screen button does the same, and Esc closes the menu again.
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.waitForFunction(() => window.__pickleball!.screen() === 'pause');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !window.__pickleball!.paused());
 });
 
 test('E2E-05 the camera button and C key cycle chase → broadcast → overview; Restart goes back to chase', async ({
@@ -193,8 +235,9 @@ test('E2E-08 the full match flow: a CPU-only match ends on the results screen', 
   await startMatch(page, async (p) => {
     await p.getByLabel('Red').selectOption('cpu-hard');
     await p.getByLabel('Blue').selectOption('cpu-easy');
+    await p.getByLabel('Scoring').selectOption('rally'); // half as long
   });
-  await page.evaluate(() => window.__pickleball!.speed(10)); // fast-forward
+  await page.evaluate(() => window.__pickleball!.speed(20)); // fast-forward
   await page.waitForFunction(() => window.__pickleball!.screen() === 'results', null, {
     timeout: 140_000,
   });
@@ -329,29 +372,26 @@ test('E2E-33 halfway through a game everyone changes ends, with a window that sa
   await expect(box).toBeHidden();
   const side = () => page.evaluate(() => window.__pickleball!.side(0));
   const before = await side();
-  await page.evaluate(() => {
-    window.__pickleball!.speed(10);
-    const wait = window.setInterval(() => {
-      if (window.__pickleball!.state().phase !== 'switching') return;
-      window.__pickleball!.speed(0.5); // time to look
-      window.clearInterval(wait);
-    }, 10);
-  });
+  /** Slow down the moment the window shows or goes. From out here we could look too late. */
+  const slowWhen = (shown: boolean, fast: number, slow: number) =>
+    page.evaluate(
+      ([on, quick, slowly]) => {
+        const el = document.getElementById('switching')!;
+        window.__pickleball!.speed(quick as number);
+        new MutationObserver((_, watch) => {
+          if (el.hidden === on) return;
+          window.__pickleball!.speed(slowly as number);
+          watch.disconnect();
+        }).observe(el, { attributes: true, attributeFilter: ['hidden'] });
+      },
+      [shown, fast, slow],
+    );
+  await slowWhen(true, 20, 0.5);
   await expect(box).toBeVisible({ timeout: 90_000 });
   await expect(box).toContainText('Switching sides');
   await expect(box).toContainText('got to 6 first');
   expect(Math.max(...(await page.evaluate(() => window.__pickleball!.state().score)))).toBe(6);
-  // The names are only up for a few seconds of play, so the page itself slows down as the window
-  // goes: from out here, at this speed, we could look too late.
-  await page.evaluate(() => {
-    window.__pickleball!.speed(5);
-    const el = document.getElementById('switching')!;
-    new MutationObserver((_, watch) => {
-      if (!el.hidden) return;
-      window.__pickleball!.speed(0.3);
-      watch.disconnect();
-    }).observe(el, { attributes: true, attributeFilter: ['hidden'] });
-  });
+  await slowWhen(false, 5, 0.3); // the names are only up for a few seconds of play
   await expect(box).toBeHidden({ timeout: 30_000 });
   expect(await side()).not.toBe(before);
   // In their new places everyone's name shows again until the serve, and the camera is back where it was.
@@ -426,44 +466,17 @@ test('E2E-12 the key test screen shows held keys', async ({ page }) => {
   await page.keyboard.up('KeyB');
 });
 
-test('E2E-13 each venue loads, renders and plays without errors', async ({ page }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (err) => errors.push(err.message));
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') errors.push(msg.text());
-  });
-  for (const venue of ['gym', 'tropical']) {
-    await startMatch(page, async (p) => {
-      await p.getByLabel('Venue').selectOption(venue);
-    });
-    await page.keyboard.press('KeyB');
-    await page.waitForFunction(() => window.__pickleball!.shots() >= 1);
-  }
-  expect(errors).toEqual([]);
-});
-
 test('E2E-14 the character models load and the players use them, with no errors', async ({
   page,
 }) => {
-  const errors: string[] = [];
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') errors.push(msg.text());
-  });
-  page.on('pageerror', (err) => errors.push(err.message));
-  page.on('response', (res) => {
-    if (res.status() >= 400) errors.push(`${res.status()} ${res.url()}`);
-  });
-  await page.goto('./?location=gym');
-  await page.waitForFunction(() => window.__pickleball?.assets().state === 'loaded', null, {
-    timeout: 30_000,
-  });
-  expect(await page.evaluate(() => window.__pickleball!.assets().modelPlayers)).toBe(true);
+  const errors = watchErrors(page);
   await startMatch(page, async (p) => {
     await p.getByRole('radio', { name: /Doubles/ }).click();
   });
+  await page.waitForFunction(() => window.__pickleball!.assets().state === 'loaded');
+  expect(await page.evaluate(() => window.__pickleball!.assets().modelPlayers)).toBe(true);
   const start = await page.evaluate(() => window.__pickleball!.frames());
   await page.waitForFunction((n) => window.__pickleball!.frames() > n + 20, start);
-  expect(await page.evaluate(() => window.__pickleball!.assets().modelPlayers)).toBe(true);
   expect(errors).toEqual([]);
 });
 
@@ -486,26 +499,12 @@ test('E2E-16 four Switch controllers: listed in setup, each player moves, + paus
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
   }
-  // Fake controllers in place of real Bluetooth ones: same ids Chrome reports.
-  await page.addInitScript(() => {
-    const ids = [
-      'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)',
-      'Joy-Con L+R (STANDARD GAMEPAD Vendor: 057e Product: 2009)',
-      'Joy-Con (L) (STANDARD GAMEPAD Vendor: 057e Product: 2006)',
-      'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)',
-    ];
-    const pads = ids.map((id, index) => ({
-      id,
-      index,
-      connected: true,
-      mapping: 'standard',
-      timestamp: 0,
-      axes: [0, 0, 0, 0],
-      buttons: Array.from({ length: 18 }, () => ({ pressed: false, touched: false, value: 0 })),
-    }));
-    (window as unknown as { __pads: typeof pads }).__pads = pads;
-    Object.defineProperty(navigator, 'getGamepads', { value: () => pads, configurable: true });
-  });
+  await plugInPads(page, [
+    'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)',
+    'Joy-Con L+R (STANDARD GAMEPAD Vendor: 057e Product: 2009)',
+    'Joy-Con (L) (STANDARD GAMEPAD Vendor: 057e Product: 2006)',
+    'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)',
+  ]);
   await page.goto('./?location=gym');
   await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
   // Let the models finish loading first, so they don't rebuild the scene mid-test.
@@ -525,39 +524,34 @@ test('E2E-16 four Switch controllers: listed in setup, each player moves, + paus
   await expect(page.locator('.ready-card').nth(0)).toContainText('Pro Controller');
   await expect(page.locator('.ready-card').nth(2)).toContainText('bottom button');
   await letsPlay(page);
-  type Pads = { __pads: { axes: number[]; buttons: { pressed: boolean }[] }[] };
-  const setPad = (i: number, f: (p: Pads['__pads'][number]) => void) =>
-    page.evaluate(
-      ([i, src]) => {
-        const p = (window as unknown as Pads).__pads[i as number]!;
-        new Function('p', `(${src as string})(p)`)(p);
-      },
-      [i, f.toString()],
-    );
+  const stickUp = (y: number) =>
+    page.evaluate((v) => {
+      for (const p of (window as unknown as { __pads: { axes: number[] }[] }).__pads) p.axes[1] = v;
+    }, y);
   // The server (player 1, Gamepad 1) serves with B (bottom button).
   expect(await page.evaluate(() => window.__pickleball!.state().server)).toBe(0);
-  await setPad(0, (p) => (p.buttons[0]!.pressed = true));
+  await padButton(page, 0, 0, true);
   await page.waitForFunction(() => window.__pickleball!.state().phase === 'inPlay');
-  await setPad(0, (p) => (p.buttons[0]!.pressed = false));
+  await padButton(page, 0, 0, false);
   // Movement assist off (M), so only the sticks move people; then every stick moves its player.
   await page.keyboard.press('m');
   const before = await page.evaluate(() => window.__pickleball!.positions());
-  for (let i = 0; i < 4; i++) await setPad(i, (p) => (p.axes[1] = -1));
+  await stickUp(-1);
   await page.waitForTimeout(500);
   const after = await page.evaluate(() => window.__pickleball!.positions());
   for (let i = 0; i < 4; i++)
     expect(Math.hypot(after[i]!.x - before[i]!.x, after[i]!.z - before[i]!.z)).toBeGreaterThan(0.2);
   // + on the third controller (a single Joy-Con) pauses.
-  for (let i = 0; i < 4; i++) await setPad(i, (p) => (p.axes[1] = 0));
-  await setPad(2, (p) => (p.buttons[9]!.pressed = true));
+  await stickUp(0);
+  await padButton(page, 2, 9, true);
   await page.waitForFunction(() => window.__pickleball!.paused());
   // Still holding +: the pause menu must not take the same press as "resume".
   await page.waitForTimeout(500);
   expect(await page.evaluate(() => window.__pickleball!.paused())).toBe(true);
   // Let go and press again: resumes.
-  await setPad(2, (p) => (p.buttons[9]!.pressed = false));
+  await padButton(page, 2, 9, false);
   await page.waitForTimeout(300);
-  await setPad(2, (p) => (p.buttons[9]!.pressed = true));
+  await padButton(page, 2, 9, true);
   await page.waitForFunction(() => !window.__pickleball!.paused());
 });
 
@@ -662,22 +656,16 @@ test('E2E-21 with reduced motion the title screen stays still', async ({ page })
   expect(await page.evaluate(() => window.__pickleball!.frames())).toBe(idle);
 });
 
-/** Collects console errors and exceptions from a page. */
-function watchErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') errors.push(msg.text());
-  });
-  page.on('pageerror', (err) => errors.push(err.message));
-  return errors;
-}
-
-test('E2E-22 the gym crowd cheers, without errors', async ({ page }) => {
+test('E2E-22 a singles match plays at the gym and the crowd cheers, without errors', async ({
+  page,
+}) => {
   const errors = watchErrors(page);
   await startMatch(page);
   await page.waitForFunction(() => window.__pickleball!.assets().state === 'loaded');
   await page.evaluate(() => window.__pickleball!.scenery('cheer'));
   await page.waitForFunction(() => window.__pickleball!.venue().cheer > 0.2);
+  await page.keyboard.press('KeyB');
+  await page.waitForFunction(() => window.__pickleball!.shots() >= 1);
   expect(errors).toEqual([]);
 });
 
@@ -801,4 +789,116 @@ test('E2E-28 the location can change in the middle of a match, which carries on'
   await page.keyboard.press('BracketRight');
   expect(await venue()).toBe('gym');
   expect(errors).toEqual([]);
+});
+
+test('E2E-35 every menu works with a controller alone: A selects, B goes back', async ({
+  page,
+}) => {
+  await plugInPads(page, ['Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e)']);
+  await page.goto('./?location=gym');
+  await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
+  const [A, B, UP, DOWN, LEFT, RIGHT] = [0, 1, 12, 13, 14, 15] as const;
+  // Let the models finish loading first, so they don't hold the page up mid-test.
+  await page.waitForFunction(() => window.__pickleball!.assets().state === 'loaded');
+  /** The menus look at the buttons now and then: wait until they have (twice a look). */
+  const seen = async () => {
+    const reads = () => (window as unknown as { __padReads: number }).__padReads;
+    const from = await page.evaluate(reads);
+    await page.waitForFunction(
+      (n) => (window as unknown as { __padReads: number }).__padReads > n + 4,
+      from,
+    );
+  };
+  const tap = async (button: number) => {
+    await padButton(page, 0, button, true);
+    await seen();
+    await padButton(page, 0, button, false);
+    await seen();
+  };
+  const focused = page.locator(':focus');
+  const screen = (name: string) =>
+    page.waitForFunction((n) => window.__pickleball!.screen() === n, name);
+  await expect(focused).toHaveText('Play');
+  await tap(DOWN);
+  await tap(DOWN);
+  await expect(focused).toHaveText('Options');
+  await tap(A);
+  await screen('options');
+  // Left and right change a list or a slider.
+  const keys = page.getByLabel('Player 2 keys');
+  await keys.focus();
+  await tap(RIGHT);
+  await expect(keys).toHaveValue('numpad');
+  await tap(LEFT);
+  await expect(keys).toHaveValue('laptop');
+  const volume = page.getByLabel('Volume');
+  await volume.focus();
+  await tap(LEFT);
+  await expect(volume).toHaveValue('0.7');
+  await tap(UP);
+  await expect(focused).toHaveText('Key test');
+  await tap(B);
+  await screen('title');
+  await tap(A); // Play has focus again
+  await screen('setup');
+  await page.getByRole('button', { name: 'Start match' }).focus();
+  await tap(A);
+  await screen('ready');
+  await tap(A);
+  await page.waitForFunction(() => !window.__pickleball!.paused());
+});
+
+test('E2E-36 everything in Options is remembered after a reload', async ({ page }) => {
+  const open = async () => {
+    await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
+    await page.getByRole('button', { name: 'Options' }).click();
+  };
+  await page.goto('./?location=gym');
+  await open();
+  const boxes = page.getByRole('checkbox');
+  const lists = page.getByRole('combobox');
+  const sliders = page.getByRole('slider');
+  const read = async () => ({
+    boxes: await boxes.evaluateAll((els) => els.map((e) => (e as HTMLInputElement).checked)),
+    lists: await lists.evaluateAll((els) => els.map((e) => (e as HTMLSelectElement).value)),
+    sliders: await sliders.evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value)),
+  });
+  const before = await read();
+  expect([before.boxes.length, before.lists.length, before.sliders.length]).toEqual([7, 7, 3]);
+  // Change every one of them.
+  for (const box of await boxes.all()) await box.click();
+  for (const list of await lists.all()) {
+    const now = await list.inputValue();
+    const values = await list
+      .locator('option')
+      .evaluateAll((els) => els.map((e) => (e as HTMLOptionElement).value));
+    await list.selectOption(values.find((v) => v !== now)!);
+  }
+  for (const slider of await sliders.all()) await slider.fill('0.25');
+  const changed = await read();
+  expect(changed.boxes).toEqual(before.boxes.map((b) => !b));
+  changed.lists.forEach((v, i) => expect(v).not.toBe(before.lists[i]));
+  expect(changed.sliders).toEqual(['0.25', '0.25', '0.25']);
+  await page.reload();
+  await open();
+  expect(await read()).toEqual(changed);
+});
+
+test('E2E-37 the person receiving is told so, and the picture fills the window when its size changes', async ({
+  page,
+}) => {
+  await startMatch(page, async (p) => {
+    await p.getByLabel('Red').selectOption('cpu-easy');
+    await p.getByLabel('Blue').selectOption('kb1');
+  });
+  await expect(page.locator('#prompt')).toContainText('You receive');
+  await page.keyboard.press('Escape'); // paused, it's drawn again just the once
+  await page.setViewportSize({ width: 700, height: 800 });
+  const canvas = page.locator('#app canvas');
+  await expect.poll(() => canvas.boundingBox()).toEqual({ x: 0, y: 0, width: 700, height: 800 });
+  const [w, h] = await canvas.evaluate((c) => [
+    (c as HTMLCanvasElement).width,
+    (c as HTMLCanvasElement).height,
+  ]);
+  expect(w! / h!).toBeCloseTo(700 / 800, 1); // not stretched
 });

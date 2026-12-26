@@ -43,6 +43,6 @@ paste that version's section of `CHANGELOG.md`, and attach the zip from step 3 i
 
 ## Before each release
 
-- `npm run check`, `npm run e2e`, `npm run soak` all pass
+- `npm run check` (soak included) and `npm run e2e` pass
 - Work through the manual list in `docs/QA_CHECKLIST.md` §3 on your own machine
 - Update `CHANGELOG.md` and the version in `package.json`
