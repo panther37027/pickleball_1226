@@ -21,20 +21,49 @@ export interface AIParams {
   timingSigma: number;
   /** Shot error multiplier (1 = same as a human). */
   errorScale: number;
+  /**
+   * The same on the backhand. The running it saves makes for steadier shots, so this is set to
+   * keep each level about as strong as when it always ran round to the forehand.
+   */
+  backhandError: number;
   /** 0..1: how often it goes for attacking shots. */
   aggression: number;
 }
 
 export const AI_LEVELS: Readonly<Record<Difficulty, AIParams>> = {
-  easy: { reaction: 0.34, speed: 0.78, timingSigma: 0.055, errorScale: 1.6, aggression: 0.25 },
-  medium: { reaction: 0.24, speed: 0.88, timingSigma: 0.04, errorScale: 1.15, aggression: 0.45 },
-  hard: { reaction: 0.13, speed: 1.0, timingSigma: 0.022, errorScale: 0.7, aggression: 0.65 },
+  easy: {
+    reaction: 0.34,
+    speed: 0.78,
+    timingSigma: 0.055,
+    errorScale: 1.6,
+    backhandError: 1.6,
+    aggression: 0.25,
+  },
+  medium: {
+    reaction: 0.24,
+    speed: 0.88,
+    timingSigma: 0.04,
+    errorScale: 1.15,
+    backhandError: 2,
+    aggression: 0.45,
+  },
+  hard: {
+    reaction: 0.13,
+    speed: 1.0,
+    timingSigma: 0.022,
+    errorScale: 0.7,
+    backhandError: 0.95,
+    aggression: 0.65,
+  },
 };
 
 interface Plan {
   shotId: number;
   /** Where to stand at contact. */
   feet: { x: number; z: number };
+  /** The forehand spot, which partners go by to settle whose ball it is. */
+  spot: { x: number; z: number };
+  backhand: boolean;
   /** Predicted contact time. */
   contactT: number;
   /** When to start the swing. */
@@ -43,6 +72,13 @@ interface Plan {
   aim: { right: number; forward: number };
   pressed: boolean;
 }
+
+/** Arm plus paddle: how far to the side of the feet the ball should pass, m. */
+const SIDE_REACH = 0.65;
+/** A backhand has to save this much running, m: most players would rather hit a forehand. */
+const FOREHAND_FIRST = 1;
+/** How much less exact a computer player's timing is on the backhand. */
+const BACKHAND_TIMING = 1.5;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -82,8 +118,9 @@ export class AIController {
     this.idleRng = createRng((rng.state ^ 0x9e3779b9) >>> 0);
   }
 
+  /** How wild the next shot may be: a backhand is less accurate. */
   get errorScale(): number {
-    return this.params.errorScale;
+    return this.plan?.backhand ? this.params.backhandError : this.params.errorScale;
   }
   get speedFactor(): number {
     return this.params.speed;
@@ -258,9 +295,8 @@ export class AIController {
         if (Math.abs(smp.p.z) < COURT.kitchenDepth + 0.2) continue;
       }
       // Stand a little behind and to the forehand side of the ball.
-      // Arm plus paddle: the ball should pass about 0.65 m to the forehand side.
       const feet = {
-        x: clamp(smp.p.x - 0.65 * s, -HALF_WIDTH - 2, HALF_WIDTH + 2),
+        x: clamp(smp.p.x - SIDE_REACH * s, -HALF_WIDTH - 2, HALF_WIDTH + 2),
         z: smp.p.z + 0.15 * s,
       };
       if (Math.abs(feet.z) < 0.4) continue;
@@ -279,16 +315,34 @@ export class AIController {
 
     const button = this.chooseShot(game, me, side, pick.sample);
     const aim = this.chooseAim(game, me, button);
-    const pressAt = pick.sample.t - IDEAL_CONTACT + this.rng.gaussian(this.params.timingSigma);
+    // Only for a ball they'd have got to anyway: it's a choice of stroke, not extra reach.
+    const feet = best ? this.footwork(me, pick.sample, pick.feet, s) : pick.feet;
+    const sigma = this.params.timingSigma * (feet === pick.feet ? 1 : BACKHAND_TIMING);
+    const pressAt = pick.sample.t - IDEAL_CONTACT + this.rng.gaussian(sigma);
     return {
       shotId: game.shotId,
-      feet: pick.feet,
+      feet,
+      backhand: feet !== pick.feet,
+      spot: pick.feet,
       contactT: pick.sample.t,
       pressAt,
       button,
       aim,
       pressed: false,
     };
+  }
+
+  /** The forehand spot, or the one across the ball from it when that's clearly the shorter way. */
+  private footwork(
+    me: PlayerSim,
+    ball: BallSample,
+    forehand: { x: number; z: number },
+    s: number,
+  ): { x: number; z: number } {
+    if (ball.p.y > 1.6) return forehand; // overhead
+    const x = clamp(ball.p.x + SIDE_REACH * s, -HALF_WIDTH - 2, HALF_WIDTH + 2);
+    const run = (to: number) => Math.hypot(to - me.pos.x, forehand.z - me.pos.z);
+    return run(x) + FOREHAND_FIRST < run(forehand.x) ? { x, z: forehand.z } : forehand;
   }
 
   private chooseShot(game: Game, me: PlayerSim, side: Side, smp: BallSample): ShotButton {
@@ -333,8 +387,8 @@ export class AIController {
 
   /** Doubles: the partner closer to the contact point takes it; ties go to whoever it's in front of. */
   private isMine(game: Game, me: PlayerSim, partner: PlayerSim, plan: Plan): boolean {
-    const mine = Math.hypot(plan.feet.x - me.pos.x, plan.feet.z - me.pos.z);
-    const theirs = Math.hypot(plan.feet.x - partner.pos.x, plan.feet.z - partner.pos.z);
+    const mine = Math.hypot(plan.spot.x - me.pos.x, plan.spot.z - me.pos.z);
+    const theirs = Math.hypot(plan.spot.x - partner.pos.x, plan.spot.z - partner.pos.z);
     if (Math.abs(mine - theirs) > 0.25) return mine < theirs;
     void game;
     return me.id < partner.id;
