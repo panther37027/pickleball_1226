@@ -82,7 +82,7 @@ describe('character models', () => {
         x += (leg === 0 ? 2.5 : leg === 2 ? -2.5 : 0) / 60;
         const hold = vec(x + 0.2, 1.08, 6.75);
         c.setServe(serving ? { hold, dropped: null } : null);
-        c.update(vec(x, 0, 7.15), vec(x * 0.5, 0, 0), t, -Infinity, hold);
+        c.update(vec(x, 0, 7.15), vec(x * 0.5, 0, 0), t);
         worst = Math.max(worst, Math.abs(chestYaw(fig)));
       }
       expect(worst, serving ? 'serving' : 'receiving').toBeLessThan(30);
@@ -97,7 +97,7 @@ describe('character models', () => {
         const c = new ModelCharacter(assets, fig);
         for (let i = 0; i < 90; i++) {
           c.setFinale({ mood, settled: Math.min(1, i / 30), t: i / 30 });
-          c.update(vec(0, 0, 2.3), vec(), i / 30, -Infinity, vec(), reduced);
+          c.update(vec(0, 0, 2.3), vec(), i / 30, reduced);
         }
         c.root.updateMatrixWorld(true);
         const at = (n: string) => fig.bones.get(n)!.getWorldPosition(new THREE.Vector3());
@@ -116,7 +116,7 @@ describe('character models', () => {
         }
         // Back to normal when it's over.
         c.setFinale(null);
-        for (let i = 0; i < 20; i++) c.update(vec(0, 0, 2.3), vec(), 3 + i / 30, -Infinity, vec());
+        for (let i = 0; i < 20; i++) c.update(vec(0, 0, 2.3), vec(), 3 + i / 30);
         expect(c.eyes().y, label).toBeGreaterThan(1.3);
         c.dispose();
       }
@@ -126,7 +126,7 @@ describe('character models', () => {
     const measure = (build?: ModelLook['build'], body: 'male' | 'female' = 'male') => {
       const fig = buildFigure(assets, { ...look, body, build })!;
       const c = new ModelCharacter(assets, fig);
-      for (let i = 0; i < 30; i++) c.update(vec(0, 0, 2), vec(), i / 30, -Infinity, vec());
+      for (let i = 0; i < 30; i++) c.update(vec(0, 0, 2), vec(), i / 30);
       c.root.updateMatrixWorld(true);
       const at = (n: string) => fig.bones.get(n)!.getWorldPosition(new THREE.Vector3());
       const out = {
@@ -212,8 +212,7 @@ describe('character models', () => {
     for (const crying of [false, true]) {
       players.forEach((c, i) => {
         c.setFinale(crying ? { mood: 'sit', settled: 1, t: 1 } : null);
-        for (let k = 0; k < 12; k++)
-          c.update(vec(i - 1.5, 0, 4 + k * 0.02), vec(), k / 30, 0.2, vec(0, 1, 0));
+        for (let k = 0; k < 12; k++) c.update(vec(i - 1.5, 0, 4 + k * 0.02), vec(), k / 30);
       });
       scene.updateMatrixWorld(true);
       mesh.skeleton.update();

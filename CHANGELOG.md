@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+## v1.12.0 — 2026-12-25
+
+Real swings.
+
+### Changed
+
+- Forehands, backhands, slams and serves use the whole body: hips, then shoulders, then arm, with the paddle trailing until just before the hit. Knees bend for a low ball, there's a step to a wide one and a hop for a high one, and the free arm balances. Their shape and timing follow recordings of professional tennis players, made shorter for pickleball.
+- Players turn and take the paddle back as the ball comes, and follow through after the hit.
+- Each shot has its own size of swing, from a dink to a drive or slam; a lob finishes high.
+- During a rally players face the net rather than always turning straight to the ball.
+- Working out a player's pose no longer goes over every joint above it each time, so the fuller swings take no longer than the old ones.
+
+### Fixed
+
+- Backhands were almost never shown (1 hit in 281): players had already turned to face the ball when the side was chosen.
+- The paddle meets the ball. It was typically about 1 m away at the hit.
+- The paddle no longer stops at the hit, or jumps at the start and end of a swing.
+- Tests: CHR-03 rewritten, STR-01..04.
+
 ## v1.11.0 — 2026-12-25
 
 Smoother rallies. Everything looks the same.

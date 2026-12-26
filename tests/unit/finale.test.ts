@@ -101,7 +101,7 @@ describe('the end of a match', () => {
     for (let t = 0; t < 8; t += 1 / 30) {
       parts.forEach((p, i) => {
         views[i]!.setFinale(finalePose(p, t));
-        views[i]!.update(finaleAt(p, t).feet, vec(), t, -Infinity, vec());
+        views[i]!.update(finaleAt(p, t).feet, vec(), t);
       });
       tears.update(
         views.slice(2),

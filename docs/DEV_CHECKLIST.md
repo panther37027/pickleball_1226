@@ -306,7 +306,19 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 - [x] v1.10.1, for battery: smoothing goes before sharpness, quicker to react, still hands, fewer materials (CHR-14, RES-08..09)
 - [x] v1.10.2: edges always smooth, finer steps in size, solid lines to the far end
 - [x] v1.11.0, audit of active play: players as one piece, light at corners far off, quicker shots, shadow memory given back (CHR-13..14, VEN-22)
-- [ ] Hands-on: a match at each location on battery, with F on
+- [x] Hands-on: smooth on battery (Dan, 2026-12-25)
+
+---
+
+## v1.12 — Real swings
+
+- [x] Measured 85 swings by two professional tennis players (3DTennisDS): turns, timing, paths
+- [x] Paddle guided to the ball, right side chosen, quickest at the hit, no jumps
+- [x] Whole body: hips, shoulders, knees, step, hop, free arm; getting ready early; a size for each shot
+- [x] Joints worked out once a change, not once a question (`src/render/rig.ts`)
+- [x] Tests: CHR-03, STR-01..04
+- [ ] Hands-on look: each shot, both ends, and a match on battery
+- [ ] Idea: computer players, and the movement help, take some balls on the backhand (they always run round to the forehand)
 
 ---
 

@@ -175,7 +175,11 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `VEN-03` Nothing in any venue blocks the broadcast, chase or overview camera's view of the court (built-in props and the Quaternius beach props)
 - `CHR-01` Characters run, swing (forehand, backhand, overhead) and celebrate with finite poses
 - `CHR-02` Characters face what they're looking at
-- `CHR-03` Model swings are smooth: unit-length arm directions, no jumps, through the contact pose
+- `CHR-03` Every stroke is smooth and finite, and puts the paddle's face on the ball, for low, wide and close balls and every shot (`tests/unit/strokes.test.ts`)
+- `STR-01` The paddle is near its quickest at the hit, and the hips lead the shoulders
+- `STR-02` A dink is less than half the swing of a drive
+- `STR-03` In real rallies, with the real models (adult, child, older), the paddle meets the ball and doesn't jump
+- `STR-04` Forehand, backhand or overhead by where the ball will be met, at either end
 - `CHR-04` Clothes are painted by bone: shirt, shorts, socks, shoes; skin elsewhere
 - `CHR-05` The paddle is real-sized and legal (~16 × 7.5 in; length ≤ 17 in; length + width ≤ 24 in)
 - `CHR-06` Body variety: heights within ±7% and builds within ±12% at variety 1, twice that at 2, everyone the same at 0

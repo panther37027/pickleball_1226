@@ -47,6 +47,7 @@ import { createScene } from './render/scene';
 import { AdaptiveResolution, sharpest } from './render/resolution';
 import { SmoothPicture } from './render/smoothing';
 import { Squad } from './render/squad';
+import { strokePlans } from './render/strokePlan';
 import { CPU_SKINS, SKINS } from './render/skin';
 import { type VenueHandle, emptyVenue, loadVenue } from './render/venues';
 import { rehearse } from './sim/rehearse';
@@ -182,6 +183,9 @@ connectVenue();
 const ballView = new BallView(params.ballRadius);
 scene.add(ballView.root);
 let playerViews: PlayerView[] = [];
+/** How each player's swing should look, from what's going on in the game. */
+let plans = strokePlans(game);
+const faceAt: Vec3 = { x: 0, y: 0, z: 0 };
 let squad: Squad | null = null;
 /** The coloured ring under each person (null for CPUs). */
 let rings: (THREE.Mesh | null)[] = [];
@@ -256,6 +260,7 @@ function buildPlayers(): void {
     scene.add(r);
     return r;
   });
+  plans = strokePlans(game);
   const assets = getAssets();
   // Heights and builds vary from player to player (the same for a given match seed).
   const shapeRng = createRng(seed * 7919 + 17);
@@ -787,7 +792,7 @@ function draw(frameDt: number, alpha: number): void {
   );
   game.players.forEach((p, i) => {
     const walking = game.phase === 'switching' && Math.hypot(p.vel.x, p.vel.z) > 0.5;
-    const face = live
+    let face = live
       ? ballPos
       : walking // look where they're going
         ? { x: feet[i]!.x + p.vel.x, y: 0, z: feet[i]!.z + p.vel.z }
@@ -806,7 +811,15 @@ function draw(frameDt: number, alpha: number): void {
         : null,
     );
     playerViews[i]?.setFinale(show ? finalePose(show.parts[i]!, show.t) : null);
-    playerViews[i]?.update(feet[i]!, face, simT, p.swingStart, ballPos, settings.reducedMotion);
+    const plan = plans[i]!;
+    // What's on screen is up to a step behind the game's clock.
+    const shown = game.t - (1 - alpha) * SIM_DT;
+    if (show) playerViews[i]?.setStroke(null);
+    else {
+      face = plan.facing(shown, feet[i]!, face, faceAt);
+      playerViews[i]?.setStroke(plan.update(shown, feet[i]!));
+    }
+    playerViews[i]?.update(feet[i]!, face, simT, settings.reducedMotion);
     rings[i]?.position.set(feet[i]!.x, 0.015, feet[i]!.z);
   });
   if (show) {

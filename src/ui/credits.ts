@@ -41,6 +41,12 @@ export const CREDITS: readonly Credit[] = [
     url: 'https://www.usgs.gov/3d-elevation-program',
     licence: 'public domain',
   },
+  {
+    what: 'Swings modelled on the 3DTennisDS tennis motion capture dataset, obtained from tennisdb.cs.pollub.pl',
+    who: 'Lublin University of Technology',
+    url: 'https://tennisdb.cs.pollub.pl',
+    note: 'measured for reference; no recordings are included',
+  },
   { what: '3D engine', who: 'three.js authors', url: 'https://threejs.org', licence: 'MIT' },
 ];
 
