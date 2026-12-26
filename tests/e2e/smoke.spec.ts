@@ -372,29 +372,26 @@ test('E2E-33 halfway through a game everyone changes ends, with a window that sa
   await expect(box).toBeHidden();
   const side = () => page.evaluate(() => window.__pickleball!.side(0));
   const before = await side();
-  await page.evaluate(() => {
-    window.__pickleball!.speed(20);
-    const wait = window.setInterval(() => {
-      if (window.__pickleball!.state().phase !== 'switching') return;
-      window.__pickleball!.speed(0.5); // time to look
-      window.clearInterval(wait);
-    }, 10);
-  });
+  /** Slow down the moment the window shows or goes. From out here we could look too late. */
+  const slowWhen = (shown: boolean, fast: number, slow: number) =>
+    page.evaluate(
+      ([on, quick, slowly]) => {
+        const el = document.getElementById('switching')!;
+        window.__pickleball!.speed(quick as number);
+        new MutationObserver((_, watch) => {
+          if (el.hidden === on) return;
+          window.__pickleball!.speed(slowly as number);
+          watch.disconnect();
+        }).observe(el, { attributes: true, attributeFilter: ['hidden'] });
+      },
+      [shown, fast, slow],
+    );
+  await slowWhen(true, 20, 0.5);
   await expect(box).toBeVisible({ timeout: 90_000 });
   await expect(box).toContainText('Switching sides');
   await expect(box).toContainText('got to 6 first');
   expect(Math.max(...(await page.evaluate(() => window.__pickleball!.state().score)))).toBe(6);
-  // The names are only up for a few seconds of play, so the page itself slows down as the window
-  // goes: from out here, at this speed, we could look too late.
-  await page.evaluate(() => {
-    window.__pickleball!.speed(5);
-    const el = document.getElementById('switching')!;
-    new MutationObserver((_, watch) => {
-      if (!el.hidden) return;
-      window.__pickleball!.speed(0.3);
-      watch.disconnect();
-    }).observe(el, { attributes: true, attributeFilter: ['hidden'] });
-  });
+  await slowWhen(false, 5, 0.3); // the names are only up for a few seconds of play
   await expect(box).toBeHidden({ timeout: 30_000 });
   expect(await side()).not.toBe(before);
   // In their new places everyone's name shows again until the serve, and the camera is back where it was.
