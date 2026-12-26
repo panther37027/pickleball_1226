@@ -6,8 +6,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RareEvent } from './rareEvent';
 
-export const FLOCK = 18;
-export const FLOCK_TIME = 11;
+const FLOCK = 18;
+const FLOCK_TIME = 11;
 const REACH = 62;
 
 const paint = (g: THREE.BufferGeometry, color: number): THREE.BufferGeometry => {

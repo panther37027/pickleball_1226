@@ -6,14 +6,6 @@
 import { type BindAction, type Binding, RESERVED_CODES } from './bindings';
 
 export type DeviceId = 'kb1' | 'kb2' | 'pad0' | 'pad1' | 'pad2' | 'pad3';
-export const DEVICE_LABELS: Readonly<Record<DeviceId, string>> = {
-  kb1: 'Keyboard P1',
-  kb2: 'Keyboard P2',
-  pad0: 'Gamepad 1',
-  pad1: 'Gamepad 2',
-  pad2: 'Gamepad 3',
-  pad3: 'Gamepad 4',
-};
 
 export interface DeviceState {
   /** Screen-relative stick: right = +x, up = +y, length ≤ 1. */
@@ -44,9 +36,9 @@ export function classifyPad(id: string): PadKind {
   return 'other';
 }
 
-export const isNintendo = (k: PadKind): boolean => k !== 'other';
+const isNintendo = (k: PadKind): boolean => k !== 'other';
 
-export const PAD_KIND_LABELS: Readonly<Record<PadKind, string>> = {
+const PAD_KIND_LABELS: Readonly<Record<PadKind, string>> = {
   'switch-pro': 'Switch Pro Controller',
   'joycon-pair': 'Joy-Con pair',
   'joycon-left': 'Joy-Con (L), sideways',

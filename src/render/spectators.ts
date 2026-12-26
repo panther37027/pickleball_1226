@@ -1,13 +1,8 @@
 /** People watching from the side: seated figures that move a little, and cheer long rallies. */
 import * as THREE from 'three';
 import type { GameAssets } from './assets';
-import {
-  MODEL_HAIR_COLORS,
-  type ModelLook,
-  type PoseTweak,
-  bakeFigure,
-  crowdMotion,
-} from './modelCharacter';
+import { type PoseTweak, bakeFigure, crowdMotion } from './crowd';
+import { MODEL_HAIR_COLORS, type ModelLook } from './figure';
 import { SKINS } from './skin';
 import { std } from './venueKit';
 

@@ -6,16 +6,8 @@
 import type { CameraMode } from '../render/cameraMath';
 
 export type BindAction = 'up' | 'down' | 'left' | 'right' | 'dink' | 'drive' | 'lob';
-export const BIND_ACTIONS: readonly BindAction[] = [
-  'up',
-  'down',
-  'left',
-  'right',
-  'dink',
-  'drive',
-  'lob',
-];
-export const BIND_LABELS: Readonly<Record<BindAction, string>> = {
+const BIND_ACTIONS: readonly BindAction[] = ['up', 'down', 'left', 'right', 'dink', 'drive', 'lob'];
+const BIND_LABELS: Readonly<Record<BindAction, string>> = {
   up: 'Move up',
   down: 'Move down',
   left: 'Move left',

@@ -84,7 +84,7 @@ export const halfway = (pointsToWin: number): number => Math.ceil(pointsToWin / 
 export type RallyPhase = 'preServe' | 'inPlay' | 'dead';
 
 /** Seconds after a volley during which stepping into the kitchen is still a fault. */
-export const MOMENTUM_WINDOW = 0.75;
+const MOMENTUM_WINDOW = 0.75;
 
 export interface MatchState {
   config: MatchConfig;

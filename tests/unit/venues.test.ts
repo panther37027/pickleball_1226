@@ -11,7 +11,7 @@ import type { GameAssets } from '../../src/render/assets';
 import { VENUES, type VenueId, loadVenue } from '../../src/render/venues';
 import { hoop } from '../../src/render/venueKit';
 import { DAY_LENGTH, buildIsland, dayState } from '../../src/render/island';
-import { crowdMotion } from '../../src/render/modelCharacter';
+import { crowdMotion } from '../../src/render/crowd';
 import { HALF_LENGTH, HALF_WIDTH } from '../../src/sim/court';
 import { vec } from '../../src/sim/vec';
 import { noAssets } from './helpers/models';

@@ -9,6 +9,7 @@
  * Everything is in the player's own frame, in metres for an adult: x = right, y = up, z = toward the
  * net. Turns are in radians, + = to the left. Times are seconds from the moment the ball is struck.
  */
+import { clamp, ease } from '../sim/num';
 import type { Vec3 } from '../sim/vec';
 
 export type StrokeKind = 'forehand' | 'backhand' | 'overhead' | 'serve';
@@ -182,9 +183,6 @@ const TABLES = Object.fromEntries(
   Object.entries(KEYS).map(([k, keys]) => [k, table(keys)]),
 ) as Record<StrokeKind, Table>;
 const STRIKE = 3; // which key is the strike
-
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
-export const ease = (t: number) => t * t * (3 - 2 * t);
 
 /** Where the face is at the strike when there's no ball to meet. */
 export function usualContact(kind: StrokeKind): V {

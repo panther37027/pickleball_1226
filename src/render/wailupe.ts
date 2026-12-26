@@ -12,14 +12,12 @@ import { LEAF, shrub, tree } from './foliage';
 import { lightAtCorners } from './farLight';
 import { fairDay } from './island';
 import { hibiscus, plantationHouse } from './plantationHouse';
-import { CROSS_LEGGED } from './modelCharacter';
+import { CROSS_LEGGED } from './crowd';
 import { buildParakeets } from './parakeets';
-import type { RareEvent } from './rareEvent';
 import { crowdDriver, spectator } from './spectators';
 import { cutIntoSlices, markSlice } from './slices';
 import { buildStream } from './stream';
 import {
-  type ScoreboardTeam,
   basketballLines,
   box,
   canvasTexture,
@@ -32,14 +30,12 @@ import {
   palm,
   scoreboard,
   scoreboardFace,
+  seededRandom,
   std,
 } from './venueKit';
 import { WAILUPE_TERRAIN } from './wailupeTerrain';
-
-const smooth = (a: number, b: number, v: number) => {
-  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
+import { clamp, smooth } from '../sim/num';
+import type { VenueScene } from './venues';
 
 /** Heights above the court in metres, ring by ring. */
 export function terrainHeights(): Float32Array {
@@ -155,7 +151,7 @@ function buildValley(): THREE.Group {
         c.copy(grass).lerp(bright, smooth(0.4, 0.75, noise(u / 2.4 + 40, v / 2.4)));
         // Scrub gathers in the hollows and in patches; the steepest faces show rock.
         const green = 0.1 + (hollow / (r * 0.03)) * 0.9 + smooth(0.5, 0.68, 1 - g) * 0.75;
-        c.lerp(scrub, Math.min(0.92, Math.max(0, green)));
+        c.lerp(scrub, clamp(green, 0, 0.92));
         c.lerp(scrub, (1 - smooth(60, 330, r)) * 0.55);
         c.lerp(rock, smooth(0.8, 1.5, steep) * smooth(0.5, 0.7, g) * 0.5);
       }
@@ -187,18 +183,8 @@ function buildValley(): THREE.Group {
   return valley;
 }
 
-export function buildWailupe(
-  scene: THREE.Scene,
-  assets: GameAssets | null,
-): {
-  group: THREE.Group;
-  update: (t: number, heading?: number) => void;
-  cheer: () => void;
-  rare: RareEvent;
-  setScore: (teams: readonly ScoreboardTeam[]) => void;
-} {
-  let seed = 5239;
-  const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+export function buildWailupe(scene: THREE.Scene, assets: GameAssets | null): VenueScene {
+  const rand = seededRandom(5239);
   const day = fairDay(scene, {
     sun: [0.55, 1.15, 0.7],
     top: 0x2a70c8,
@@ -408,8 +394,7 @@ export function buildWailupe(
     put(hibiscus(rand, 0.9 + rand() * 0.4, z % 2 ? 0xffc53d : 0xe8274b), -14.6, z);
 
   // Neighbours in Hawaiian shirts, sitting cross-legged on the grass along both sidelines.
-  let guests = 1893;
-  const luck = () => ((guests = (guests * 16807) % 2147483647) - 1) / 2147483646;
+  const luck = seededRandom(1893);
   [
     [-11, -7.6],
     [-10.9, -3.2],

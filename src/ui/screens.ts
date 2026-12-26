@@ -4,15 +4,9 @@
  * Everything is reachable with the keyboard alone (Tab / arrows / Enter / Esc)
  * and with a gamepad alone (D-pad; A = select, B = back on Xbox pads, the other way round on Switch controllers).
  */
-import { P1_KEYS, keyName } from '../input/bindings';
+import { keyName } from '../input/bindings';
 import type { PadInfo } from '../input/devices';
-import {
-  BODY_VARIETY_MAX,
-  type LookChoice,
-  type P2Layout,
-  type Settings,
-  p2KeysFor,
-} from './settings';
+import { BODY_VARIETY_MAX, type LookChoice, type P2Layout, type Settings } from './settings';
 import {
   type SetupChoices,
   type SlotChoice,
@@ -26,7 +20,10 @@ import {
 } from './setup';
 import { SKINS } from '../render/skin';
 import { KINDS, type Kind, NAME_MAX, cleanName, isKind } from './names';
-import { CREDITS, LICENCE_URLS, MADE_BY } from './credits';
+import { h } from './dom';
+import { creditsScreen, helpScreen } from './reading';
+import { clamp } from '../sim/num';
+import type { PadMove } from '../input/padMenu';
 
 const LOOK_SKINS = SKINS.map((s, value) => ({ value, label: s.label }));
 const LOOK_HAIR = [
@@ -99,22 +96,10 @@ export interface ReadyInfo {
   }[];
 }
 
-type Attrs = Record<string, string | boolean | number | ((e: Event) => void)>;
-function h(
-  tag: string,
-  attrs: Attrs = {},
-  ...children: (Node | string | null | undefined)[]
-): HTMLElement {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (typeof v === 'function') el.addEventListener(k.replace(/^on/, ''), v);
-    else if (typeof v === 'boolean') {
-      if (v) el.setAttribute(k, '');
-    } else el.setAttribute(k, String(v));
-  }
-  for (const c of children) if (c !== null && c !== undefined) el.append(c);
-  return el;
-}
+/** The settings that are a T. */
+type KeysOf<T> = {
+  [K in keyof Settings]: Settings[K] extends T ? K : never;
+}[keyof Settings];
 
 export class Menus {
   readonly root: HTMLElement;
@@ -207,7 +192,7 @@ export class Menus {
   }
 
   /** Gamepad navigation: move focus, select, back. */
-  padNav(dir: 'up' | 'down' | 'left' | 'right' | 'select' | 'back'): void {
+  padNav(dir: PadMove): void {
     if (!this.visible) return;
     if (dir === 'back') {
       this.back();
@@ -292,9 +277,9 @@ export class Menus {
       case 'keytest':
         return this.keytestScreen();
       case 'help':
-        return this.helpScreen();
+        return helpScreen(this.settings.p2Layout, this.doneRow());
       case 'credits':
-        return this.creditsScreen();
+        return creditsScreen(this.doneRow());
     }
   }
 
@@ -311,6 +296,15 @@ export class Menus {
         },
       },
       label,
+    );
+  }
+
+  /** The row at the end of a screen that goes back to the one before. */
+  private doneRow(): HTMLElement {
+    return h(
+      'div',
+      { class: 'row' },
+      this.btn('Done', () => this.back(), true),
     );
   }
 
@@ -366,6 +360,30 @@ export class Menus {
       onchange: (e: Event) => onChange((e.target as HTMLInputElement).checked),
     });
     return h('label', { class: 'field check' }, box, h('span', {}, label));
+  }
+
+  /** A switch for one of the settings. */
+  private setting(label: string, key: KeysOf<boolean>): HTMLElement {
+    return this.toggle(label, this.settings[key], (v) => {
+      this.settings[key] = v;
+      this.save();
+    });
+  }
+
+  /** A slider for one of the settings, from 0 to `max`. */
+  private slider(label: string, key: KeysOf<number>, max: number, step: number): HTMLElement {
+    const bar = h('input', {
+      type: 'range',
+      min: 0,
+      max,
+      step,
+      value: this.settings[key],
+      oninput: (e: Event) => {
+        this.settings[key] = Number((e.target as HTMLInputElement).value);
+        this.save();
+      },
+    });
+    return h('label', { class: 'field' }, h('span', {}, label), bar);
   }
 
   /** The name of whoever plays position `i`. Clearing it brings back their random name. */
@@ -605,7 +623,7 @@ export class Menus {
       start ??= now;
       let busy = false;
       for (const { el, to, at } of items) {
-        const k = Math.min(1, Math.max(0, (now - start - at * STAGGER) / EACH));
+        const k = clamp((now - start - at * STAGGER) / EACH, 0, 1);
         el.textContent = String(Math.round(to * (1 - (1 - k) ** 3)));
         if (k < 1) busy = true;
       }
@@ -658,10 +676,7 @@ export class Menus {
         'Press a shot just before the ball reaches you. Hold a direction while you hit to aim. On a serve: move left or right first, then a shot button drops the ball and hits it (dink = soft, drive = deep, lob = high).',
       ),
       h('div', { class: 'grid two' }, ...cards),
-      this.toggle('Show this before every match', this.settings.controlsPopup, (v) => {
-        this.settings.controlsPopup = v;
-        this.save();
-      }),
+      this.setting('Show this before every match', 'controlsPopup'),
       h(
         'div',
         { class: 'row' },
@@ -706,17 +721,6 @@ export class Menus {
         this.save();
       },
     );
-    const volume = h('input', {
-      type: 'range',
-      min: 0,
-      max: 1,
-      step: 0.05,
-      value: s.volume,
-      oninput: (e: Event) => {
-        s.volume = Number((e.target as HTMLInputElement).value);
-        this.save();
-      },
-    });
     return h(
       'div',
       { class: 'panel wide' },
@@ -729,31 +733,10 @@ export class Menus {
         this.btn('Key test', () => this.show('keytest')),
       ),
       h('h3', {}, 'Sound'),
-      h('label', { class: 'field' }, h('span', {}, 'Volume'), volume),
-      h(
-        'label',
-        { class: 'field' },
-        h('span', {}, 'Background sound (crowd, waves)'),
-        h('input', {
-          type: 'range',
-          min: 0,
-          max: 1,
-          step: 0.05,
-          value: s.ambienceVolume,
-          oninput: (e: Event) => {
-            s.ambienceVolume = Number((e.target as HTMLInputElement).value);
-            this.save();
-          },
-        }),
-      ),
-      this.toggle('Mute', s.muted, (v) => {
-        s.muted = v;
-        this.save();
-      }),
-      this.toggle('Call the score out loud', s.scoreCalls, (v) => {
-        s.scoreCalls = v;
-        this.save();
-      }),
+      this.slider('Volume', 'volume', 1, 0.05),
+      this.slider('Background sound (crowd, waves)', 'ambienceVolume', 1, 0.05),
+      this.setting('Mute', 'muted'),
+      this.setting('Call the score out loud', 'scoreCalls'),
       h('h3', {}, 'Players'),
       h(
         'div',
@@ -761,25 +744,11 @@ export class Menus {
         this.lookPicker(1, s.looks[0]),
         this.lookPicker(2, s.looks[1]),
       ),
-      h(
-        'label',
-        { class: 'field' },
-        h(
-          'span',
-          {},
-          'Body variety: how much heights and builds differ (left = everyone the same)',
-        ),
-        h('input', {
-          type: 'range',
-          min: 0,
-          max: BODY_VARIETY_MAX,
-          step: 0.25,
-          value: s.bodyVariety,
-          oninput: (e: Event) => {
-            s.bodyVariety = Number((e.target as HTMLInputElement).value);
-            this.save();
-          },
-        }),
+      this.slider(
+        'Body variety: how much heights and builds differ (left = everyone the same)',
+        'bodyVariety',
+        BODY_VARIETY_MAX,
+        0.25,
       ),
       h(
         'p',
@@ -787,26 +756,13 @@ export class Menus {
         'Computer players get their own looks. Names and genders are in Match setup. Changes show from the next match. Body variety only changes looks: everyone reaches and runs the same.',
       ),
       h('h3', {}, 'Gameplay'),
-      this.toggle(
+      this.setting(
         'Movement assist (steers you toward the ball when you are not steering)',
-        s.movementAssist,
-        (v) => {
-          s.movementAssist = v;
-          this.save();
-        },
+        'movementAssist',
       ),
-      this.toggle('Show where the ball will land', s.landingMarker, (v) => {
-        s.landingMarker = v;
-        this.save();
-      }),
-      this.toggle('Show the controls before each match', s.controlsPopup, (v) => {
-        s.controlsPopup = v;
-        this.save();
-      }),
-      this.toggle('Show frame rate (F during a match)', s.showPerf, (v) => {
-        s.showPerf = v;
-        this.save();
-      }),
+      this.setting('Show where the ball will land', 'landingMarker'),
+      this.setting('Show the controls before each match', 'controlsPopup'),
+      this.setting('Show frame rate (F during a match)', 'showPerf'),
       this.toggle(
         'Reduce motion (no camera shake or slow-motion moments, a still title screen, and a slower camera at the end of a match)',
         s.reducedMotion,
@@ -816,11 +772,7 @@ export class Menus {
           this.save();
         },
       ),
-      h(
-        'div',
-        { class: 'row' },
-        this.btn('Done', () => this.back(), true),
-      ),
+      this.doneRow(),
     );
   }
 
@@ -852,153 +804,6 @@ export class Menus {
         'p',
         { class: 'hint' },
         `Held now: ${this.keytestHeld.size} · most at once: ${this.keytestPeak}`,
-      ),
-    );
-  }
-
-  private creditsScreen(): HTMLElement {
-    const link = (text: string, url?: string) =>
-      url ? h('a', { href: url, target: '_blank', rel: 'noreferrer' }, text) : text;
-    return h(
-      'div',
-      { class: 'panel wide help' },
-      h('h2', {}, 'Credits'),
-      h('p', { class: 'made-by' }, 'Pickleball 1226, made by ', h('strong', {}, MADE_BY)),
-      h('p', { class: 'hint' }, `Version ${__APP_VERSION__}`),
-      h('h3', {}, 'With thanks to'),
-      h(
-        'ul',
-        { class: 'credits' },
-        ...CREDITS.map((c) =>
-          h(
-            'li',
-            {},
-            `${c.what}: `,
-            link(c.who, c.url),
-            ...(c.licence ? [' (', link(c.licence, LICENCE_URLS[c.licence]), ')'] : []),
-            c.note ? `, ${c.note}` : '',
-          ),
-        ),
-      ),
-      h(
-        'p',
-        { class: 'hint' },
-        'The bird calls are synthesized imitations. The courts are inspired by real places, which don’t sponsor or endorse this game.',
-      ),
-      h(
-        'div',
-        { class: 'row' },
-        this.btn('Done', () => this.back(), true),
-      ),
-    );
-  }
-
-  private helpScreen(): HTMLElement {
-    const k1 = P1_KEYS;
-    const k2 = p2KeysFor(this.settings.p2Layout);
-    const row = (label: string, a: string, b: string) =>
-      h('tr', {}, h('th', {}, label), h('td', {}, a), h('td', {}, b));
-    const table = h(
-      'table',
-      {},
-      h('tr', {}, h('th', {}, ''), h('th', {}, 'Player 1'), h('th', {}, 'Player 2')),
-      row(
-        'Move',
-        `${keyName(k1.up)} ${keyName(k1.left)} ${keyName(k1.down)} ${keyName(k1.right)}`,
-        `${keyName(k2.up)} ${keyName(k2.left)} ${keyName(k2.down)} ${keyName(k2.right)}`,
-      ),
-      row('Dink / drop', keyName(k1.dink), keyName(k2.dink)),
-      row('Drive / smash', keyName(k1.drive), keyName(k2.drive)),
-      row('Lob', keyName(k1.lob), keyName(k2.lob)),
-    );
-    return h(
-      'div',
-      { class: 'panel wide help' },
-      h('h2', {}, 'How to play'),
-      h(
-        'p',
-        {},
-        'Move toward the ball and press a shot key just before it reaches you. Hold a direction while you hit to aim: toward the net goes deeper, left or right goes that way. The yellow ring shows where the ball will land. Each person has a coloured ring under their feet (white for the first, then pink, cyan, lavender).',
-      ),
-      table,
-      h(
-        'p',
-        {},
-        'Gamepad: left stick or D-pad to move; bottom button dink, left button drive, top button lob; Start to pause. On an Xbox pad that is A / X / Y; on a Switch controller B / Y / X and + to pause.',
-      ),
-      h('h3', {}, 'Switch controllers (up to four players)'),
-      h(
-        'ul',
-        {},
-        h(
-          'li',
-          {},
-          'Pair each one in your computer’s Bluetooth settings: hold the small sync button (on the rail of a Joy-Con, on top of a Pro Controller) until the lights run.',
-        ),
-        h(
-          'li',
-          {},
-          'Use Chrome or Edge. Press a button on each controller so the browser sees it, then pick “Gamepad 1–4” for each player in Match setup.',
-        ),
-        h(
-          'li',
-          {},
-          'A Pro Controller is one player. A left and right Joy-Con connected together count as one controller (the browser joins them). A Joy-Con on its own is held sideways.',
-        ),
-        h(
-          'li',
-          {},
-          'Menus: A to select, B to go back. In a match, + (or − on a left Joy-Con) pauses.',
-        ),
-        h(
-          'li',
-          {},
-          'Switch 2 Joy-Con don’t pair as ordinary Bluetooth controllers, so they may not work.',
-        ),
-      ),
-      h('h3', {}, 'Shots'),
-      h(
-        'ul',
-        {},
-        h('li', {}, 'Dink: a soft shot into the kitchen. From deep it becomes a drop shot.'),
-        h('li', {}, 'Drive: hard and low. Near the net it is a speed-up; on a high ball, a smash.'),
-        h('li', {}, 'Lob: high and deep, over players at the net.'),
-        h(
-          'li',
-          {},
-          'Timing shows after each shot: perfect, good, early (pulls cross-court) or late (pushes down the line).',
-        ),
-      ),
-      h('h3', {}, 'Rules that catch people out'),
-      h(
-        'ul',
-        {},
-        h('li', {}, 'Serve diagonally, past the kitchen. A serve on the kitchen line is short.'),
-        h(
-          'li',
-          {},
-          'Two-bounce rule: the return of serve and the third shot must bounce before anyone volleys.',
-        ),
-        h(
-          'li',
-          {},
-          'No volleys from the kitchen (the zone by the net), and do not step in right after a volley.',
-        ),
-        h(
-          'li',
-          {},
-          'Only the serving side scores (unless you pick rally scoring). Games go to 11, win by 2.',
-        ),
-      ),
-      h(
-        'p',
-        { class: 'hint' },
-        'Keys during a match: P or Esc pause · C camera · M movement assist · F frame rate.',
-      ),
-      h(
-        'div',
-        { class: 'row' },
-        this.btn('Done', () => this.back(), true),
       ),
     );
   }

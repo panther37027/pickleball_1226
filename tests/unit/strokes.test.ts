@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { GameAssets } from '../../src/render/assets';
-import { type ModelLook, ModelCharacter, buildFigure } from '../../src/render/modelCharacter';
+import { type ModelLook, buildFigure } from '../../src/render/figure';
+import { ModelCharacter } from '../../src/render/modelCharacter';
 import { STROKE_SIZE, strokePlans } from '../../src/render/strokePlan';
 import {
   FIRST_TAU,

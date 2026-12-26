@@ -45,9 +45,10 @@ import {
   solveShot,
 } from './shots';
 import { type Vec3, vec } from './vec';
+import { clamp } from './num';
 
 export type ShotButton = 'dink' | 'drive' | 'lob';
-export const SHOT_BUTTONS: readonly ShotButton[] = ['dink', 'drive', 'lob'];
+const SHOT_BUTTONS: readonly ShotButton[] = ['dink', 'drive', 'lob'];
 
 /** What a player wants this step. `move` is a world-space direction (x, z), length ≤ 1. */
 export interface Actions {
@@ -72,8 +73,6 @@ export interface GameConfig {
   slots: Slot[];
   seed: number;
   physics?: PhysicsParams;
-  /** Human shot accuracy multiplier (1 = normal, bigger = more scatter). */
-  humanErrorScale?: number;
   /** When a human isn't pressing a direction, gently steer them toward the ball. Default on. */
   movementAssist?: boolean;
 }
@@ -81,13 +80,13 @@ export interface GameConfig {
 // ---- Tunables ----
 export const PLAYER_MAX_SPEED = 4.5; // m/s
 const PLAYER_ACCEL = 22; // m/s²
-export const SWING_DURATION = 0.32; // s
-export const CONTACT_START = 0.03; // s after the swing starts
+const SWING_DURATION = 0.32; // s
+const CONTACT_START = 0.03; // s after the swing starts
 export const CONTACT_END = 0.27;
 export const IDEAL_CONTACT = 0.14;
-export const REACH = 1.05; // m, horizontal, feet to ball
+const REACH = 1.05; // m, horizontal, feet to ball
 /** Humans get a little more reach than the CPU: reading depth on a screen is harder than in life. */
-export const HUMAN_REACH = 1.25;
+const HUMAN_REACH = 1.25;
 const ASSIST_STRENGTH = 0.85;
 /** Assist lets go when the ball is this close, so it never walks you into the ball. */
 const ASSIST_RELEASE = 1.6;
@@ -151,8 +150,6 @@ export interface BallSample {
 const dist = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.z - b.z);
 const pathLength = (p: Vec3[]) => p.slice(1).reduce((sum, q, i) => sum + dist(p[i]!, q), 0);
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-
 /** Where a player will meet the ball: see Game.expectedContact. */
 export interface ExpectedContact {
   t: number;
@@ -167,12 +164,12 @@ const ANTICIPATE = 0.6;
 function reachTo(p: PlayerSim, y: number, dx: number, dz: number, stretch = 1): number | null {
   if (y < CONTACT_MIN_Y || y > CONTACT_MAX_Y) return null;
   const reach = (y > 2.1 ? 0.85 : 1) * (p.human ? HUMAN_REACH : REACH);
-  const dist = Math.hypot(dx, dz);
-  return dist > reach * stretch ? null : dist;
+  const away = Math.hypot(dx, dz);
+  return away > reach * stretch ? null : away;
 }
 /** Whether the ball is still coming closer (one right beside you is close enough). */
-const stillClosing = (dist: number, dx: number, dz: number, v: Vec3): boolean =>
-  dist > 0.5 && (dx * v.x + dz * v.z) / dist < -0.5;
+const stillClosing = (away: number, dx: number, dz: number, v: Vec3): boolean =>
+  away > 0.5 && (dx * v.x + dz * v.z) / away < -0.5;
 
 /** Timing grade from how far into the swing the ball was struck. */
 export function gradeFor(sinceSwingStart: number): TimingGrade {
@@ -249,7 +246,6 @@ export class Game {
       slots,
       seed: config.seed ?? 1226,
       physics: config.physics,
-      humanErrorScale: config.humanErrorScale ?? 1,
       movementAssist: config.movementAssist ?? true,
     };
     this.params = config.physics ?? { ...DEFAULT_PHYSICS };
@@ -302,11 +298,6 @@ export class Game {
   /** True while ball is in play and struck. */
   get ballLive(): boolean {
     return this.phase === 'inPlay';
-  }
-
-  /** Which team hit last in this rally (null before the serve). */
-  get lastHitterTeam_(): TeamId | null {
-    return this.lastHitterTeam;
   }
 
   /** Predicted ball flight from now until it dies (second bounce, net, or 3 s). Cached per shot. */
@@ -580,44 +571,41 @@ export class Game {
       if (this.tryContact(p, actions[p.id]!)) break;
     }
 
-    // 4. Swings that ended without contact
+    this.missedSwings(dt);
+    if (this.phase === 'inPlay') this.bodyHits();
+    if (this.phase === 'inPlay') this.watchFeet();
+  }
+
+  /** Swings that ended without meeting the ball. */
+  private missedSwings(dt: number): void {
     for (const p of this.players) {
-      if (
-        p.swingButton &&
-        !p.swingConnected &&
-        this.t - p.swingStart >= CONTACT_END &&
-        this.t - p.swingStart < CONTACT_END + dt
-      ) {
+      const since = this.t - p.swingStart;
+      if (p.swingButton && !p.swingConnected && since >= CONTACT_END && since < CONTACT_END + dt)
         this.events.push({ type: 'whiff', player: p.id });
-      }
     }
+  }
 
-    // 5. Ball striking a player's body
-    if (this.phase === 'inPlay' && this.lastHit && this.t - this.lastHit.t > 0.12) {
-      for (const p of this.players) {
-        if (p.team === this.lastHitterTeam) continue;
-        // A player mid-swing gets the paddle there first.
-        const since = this.t - p.swingStart;
-        if (p.swingButton && !p.swingConnected && since >= 0 && since <= CONTACT_END) continue;
-        const dx = this.ball.p.x - p.pos.x;
-        const dz = this.ball.p.z - p.pos.z;
-        if (
-          Math.hypot(dx, dz) < BODY_RADIUS + this.params.ballRadius &&
-          this.ball.p.y < BODY_HEIGHT &&
-          this.ball.p.y > 0.08
-        ) {
-          this.handleRule(this.match.bodyHit(p.id));
-          break;
-        }
-      }
+  /** The ball striking a player's body. */
+  private bodyHits(): void {
+    if (!this.lastHit || this.t - this.lastHit.t <= 0.12) return;
+    const { x, y, z } = this.ball.p;
+    if (y >= BODY_HEIGHT || y <= 0.08) return;
+    for (const p of this.players) {
+      if (p.team === this.lastHitterTeam) continue;
+      // A player mid-swing gets the paddle there first.
+      const since = this.t - p.swingStart;
+      if (p.swingButton && !p.swingConnected && since >= 0 && since <= CONTACT_END) continue;
+      if (Math.hypot(x - p.pos.x, z - p.pos.z) >= BODY_RADIUS + this.params.ballRadius) continue;
+      this.handleRule(this.match.bodyHit(p.id));
+      return;
     }
+  }
 
-    // 6. Feet, for momentum into the kitchen after a volley
-    if (this.phase === 'inPlay') {
-      for (const p of this.players) {
-        this.handleRule(this.match.playerFoot(p.id, p.pos, this.t));
-        if (this.phase !== 'inPlay') break;
-      }
+  /** Feet, for momentum into the kitchen after a volley. */
+  private watchFeet(): void {
+    for (const p of this.players) {
+      this.handleRule(this.match.playerFoot(p.id, p.pos, this.t));
+      if (this.phase !== 'inPlay') return;
     }
   }
 
@@ -632,11 +620,11 @@ export class Game {
     if (sideOf(b.z) !== side) return false;
     const dx = b.x - p.pos.x;
     const dz = b.z - p.pos.z;
-    const dist = reachTo(p, b.y, dx, dz);
-    if (dist === null) return false;
+    const away = reachTo(p, b.y, dx, dz);
+    if (away === null) return false;
     // While the ball is still coming closer, wait for it (unless the swing is about to finish):
     // contact happens at the ball's closest point, and timing is judged there.
-    if (stillClosing(dist, dx, dz, this.ball.v) && since < CONTACT_END - SIM_DT) return false;
+    if (stillClosing(away, dx, dz, this.ball.v) && since < CONTACT_END - SIM_DT) return false;
 
     // Rules first: a volley might be illegal.
     const evs = this.match.hit(p.id, p.pos, this.t);
@@ -653,7 +641,7 @@ export class Game {
 
   private launch(p: PlayerSim, from: Vec3, target: Vec3, shot: ShotType, grade: TimingGrade): void {
     const solved = solveShot(from, target, SHOT_PROFILES[shot], this.params);
-    const scale = p.human ? (this.config.humanErrorScale ?? 1) : this.ai[p.id]!.errorScale;
+    const scale = this.ai[p.id]?.errorScale ?? 1;
     const movement = Math.hypot(p.vel.x, p.vel.z) / PLAYER_MAX_SPEED;
     const v = applyShotError(from, solved.v, { grade, difficultyScale: scale, movement }, this.rng);
     this.ball = makeBall(from, v, solved.w);
@@ -820,7 +808,7 @@ export class Game {
   }
 }
 
-export const SHOT_LABELS: Readonly<Record<ShotType, string>> = {
+const SHOT_LABELS: Readonly<Record<ShotType, string>> = {
   dink: 'Dink',
   drop: 'Drop',
   drive: 'Drive',

@@ -5,12 +5,12 @@
  */
 import { COURT, HALF_LENGTH, HALF_WIDTH, type Side, sideOf, sideSign } from './court';
 import type { Actions, BallSample, Game, PlayerSim, ShotButton } from './game';
-import { CPU_SERVE_DELAY, IDEAL_CONTACT, PLAYER_MAX_SPEED } from './game';
+import { CPU_SERVE_DELAY, IDEAL_CONTACT, NO_ACTIONS, PLAYER_MAX_SPEED } from './game';
 import { type Rng, createRng } from './rng';
 import type { TimingGrade } from './shots';
+import { clamp } from './num';
 
 export type Difficulty = 'easy' | 'medium' | 'hard';
-export const DIFFICULTIES: readonly Difficulty[] = ['easy', 'medium', 'hard'];
 
 export interface AIParams {
   /** Seconds after the opponent's hit before reacting. */
@@ -80,8 +80,6 @@ const FOREHAND_FIRST = 1;
 /** How much less exact a computer player's timing is on the backhand. */
 const BACKHAND_TIMING = 1.5;
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-
 /** What a CPU does between the end of a point and the next serve. */
 export type AfterPoint = 'stay' | 'wander' | 'partner' | 'ball' | 'home';
 
@@ -139,29 +137,23 @@ export class AIController {
 
   decide(game: Game, me: PlayerSim): Actions {
     const side = game.sideOf(me.id);
-    const none: Actions = { move: { x: 0, z: 0 }, dink: false, drive: false, lob: false };
-    if (game.phase === 'dead') return this.betweenPoints(game, me, side, none);
+    if (game.phase === 'dead') return this.betweenPoints(game, me, side);
     this.after = null;
 
     if (game.phase !== 'preServe') this.serveSpot = null;
     if (game.phase === 'preServe') {
       this.plan = null;
-      if (game.waitingServer() === me.id && game.dropTime !== null) return none;
+      if (game.waitingServer() === me.id && game.dropTime !== null) return NO_ACTIONS;
       if (game.waitingServer() === me.id && game.preServeTime >= this.serveDelay) {
         this.serveDelay = CPU_SERVE_DELAY + this.rng.range(0, 0.6);
         const r = this.rng.next();
         const button: ShotButton = r < 0.65 ? 'drive' : r < 0.85 ? 'dink' : 'lob';
         const aim = { right: this.rng.range(-0.7, 0.7), forward: this.rng.range(-0.6, 0.6) };
-        return {
-          move: this.worldFromAim(side, aim),
-          dink: button === 'dink',
-          drive: button === 'drive',
-          lob: button === 'lob',
-        };
+        return { ...NO_ACTIONS, move: this.worldFromAim(side, aim), [button]: true };
       }
       return this.shuffle(game, me);
     }
-    if (game.phase !== 'inPlay') return none;
+    if (game.phase !== 'inPlay') return NO_ACTIONS;
 
     const rally = game.match.rally();
     const incoming = rally.hitterTeam !== null && rally.hitterTeam !== me.team;
@@ -189,22 +181,17 @@ export class AIController {
 
     // Doubles: only one partner goes for the ball.
     const partner = game.partnerOf(me.id);
-    if (partner && !this.isMine(game, me, partner, plan)) {
+    if (partner && !this.isMine(me, partner, plan)) {
       return this.moveToward(me, this.homeSpot(game, me, side), 1);
     }
 
     if (!plan.pressed && game.t >= plan.pressAt) {
       plan.pressed = true;
-      return {
-        move: this.worldFromAim(side, plan.aim),
-        dink: plan.button === 'dink',
-        drive: plan.button === 'drive',
-        lob: plan.button === 'lob',
-      };
+      return { ...NO_ACTIONS, move: this.worldFromAim(side, plan.aim), [plan.button]: true };
     }
     // Hold the aim through the contact window so the shot goes where intended.
     if (plan.pressed && game.t <= plan.contactT + 0.1) {
-      return { move: this.worldFromAim(side, plan.aim), dink: false, drive: false, lob: false };
+      return { ...NO_ACTIONS, move: this.worldFromAim(side, plan.aim) };
     }
     return this.moveToward(me, plan.feet, 1);
   }
@@ -214,7 +201,7 @@ export class AIController {
    * something to do (stand still, wander a few steps, go to its partner, step toward where the
    * ball ended up, or head back to position), after a short random pause, at an easy pace.
    */
-  private betweenPoints(game: Game, me: PlayerSim, side: Side, none: Actions): Actions {
+  private betweenPoints(game: Game, me: PlayerSim, side: Side): Actions {
     if (!this.after) {
       const s = sideSign(side);
       const partner = game.partnerOf(me.id);
@@ -264,7 +251,7 @@ export class AIController {
       };
     }
     const a = this.after;
-    if (a.kind === 'stay' || game.t < a.start + a.delay) return none;
+    if (a.kind === 'stay' || game.t < a.start + a.delay) return NO_ACTIONS;
     return this.moveToward(me, a.target, a.urgency);
   }
 
@@ -313,7 +300,7 @@ export class AIController {
     const pick = best ?? fallback;
     if (!pick) return null;
 
-    const button = this.chooseShot(game, me, side, pick.sample);
+    const button = this.chooseShot(game, me, pick.sample);
     const aim = this.chooseAim(game, me, button);
     // Only for a ball they'd have got to anyway: it's a choice of stroke, not extra reach.
     const feet = best ? this.footwork(me, pick.sample, pick.feet, s) : pick.feet;
@@ -345,7 +332,7 @@ export class AIController {
     return run(x) + FOREHAND_FIRST < run(forehand.x) ? { x, z: forehand.z } : forehand;
   }
 
-  private chooseShot(game: Game, me: PlayerSim, side: Side, smp: BallSample): ShotButton {
+  private chooseShot(game: Game, me: PlayerSim, smp: BallSample): ShotButton {
     const rally = game.match.rally();
     const r = this.rng.next();
     const agg = this.params.aggression;
@@ -364,7 +351,6 @@ export class AIController {
       return r < 0.9 - agg * 0.15 ? 'dink' : r < 0.97 ? 'drive' : 'lob';
     }
     if (oppAtNet) return r < 0.55 ? 'dink' : r < 0.9 ? 'drive' : 'lob';
-    void side;
     return r < 0.3 ? 'dink' : r < 0.85 ? 'drive' : 'lob';
   }
 
@@ -386,11 +372,10 @@ export class AIController {
   }
 
   /** Doubles: the partner closer to the contact point takes it; ties go to whoever it's in front of. */
-  private isMine(game: Game, me: PlayerSim, partner: PlayerSim, plan: Plan): boolean {
+  private isMine(me: PlayerSim, partner: PlayerSim, plan: Plan): boolean {
     const mine = Math.hypot(plan.spot.x - me.pos.x, plan.spot.z - me.pos.z);
     const theirs = Math.hypot(plan.spot.x - partner.pos.x, plan.spot.z - partner.pos.z);
     if (Math.abs(mine - theirs) > 0.25) return mine < theirs;
-    void game;
     return me.id < partner.id;
   }
 
@@ -416,8 +401,7 @@ export class AIController {
   /** Before a serve: the server and the receiver step left or right to a spot of their choice. */
   private shuffle(game: Game, me: PlayerSim): Actions {
     const serving = game.waitingServer() === me.id;
-    const none: Actions = { move: { x: 0, z: 0 }, dink: false, drive: false, lob: false };
-    if (!serving && game.waitingReceiver() !== me.id) return none;
+    if (!serving && game.waitingReceiver() !== me.id) return NO_ACTIONS;
     this.serveSpot ??= serving ? this.idleRng.range(0.7, 2.2) : this.idleRng.range(1.1, 2);
     return this.moveToward(me, { x: Math.sign(me.pos.x) * this.serveSpot, z: me.pos.z }, 0.6);
   }
@@ -426,10 +410,10 @@ export class AIController {
     const dx = spot.x - me.pos.x;
     const dz = spot.z - me.pos.z;
     const d = Math.hypot(dx, dz);
-    if (d < 0.05) return { move: { x: 0, z: 0 }, dink: false, drive: false, lob: false };
+    if (d < 0.05) return NO_ACTIONS;
     // Ease off as we arrive so we don't overshoot.
     const k = Math.min(1, d / 0.6) * urgency;
-    return { move: { x: (dx / d) * k, z: (dz / d) * k }, dink: false, drive: false, lob: false };
+    return { ...NO_ACTIONS, move: { x: (dx / d) * k, z: (dz / d) * k } };
   }
 
   /** World-space move vector that reads as this aim (see aimFromMove). */

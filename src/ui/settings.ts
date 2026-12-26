@@ -4,6 +4,7 @@
  */
 import { type Binding, P2_LAPTOP_KEYS, P2_NUMPAD_KEYS } from '../input/bindings';
 import { SKINS } from '../render/skin';
+import { clamp } from '../sim/num';
 
 export type P2Layout = 'laptop' | 'numpad';
 
@@ -92,11 +93,9 @@ export function parseSettings(raw: string | null): Settings {
     const s = JSON.parse(raw) as Partial<Settings>;
     return {
       p2Layout: s.p2Layout === 'numpad' ? 'numpad' : 'laptop',
-      volume: typeof s.volume === 'number' ? Math.min(1, Math.max(0, s.volume)) : d.volume,
+      volume: typeof s.volume === 'number' ? clamp(s.volume, 0, 1) : d.volume,
       ambienceVolume:
-        typeof s.ambienceVolume === 'number'
-          ? Math.min(1, Math.max(0, s.ambienceVolume))
-          : d.ambienceVolume,
+        typeof s.ambienceVolume === 'number' ? clamp(s.ambienceVolume, 0, 1) : d.ambienceVolume,
       muted: typeof s.muted === 'boolean' ? s.muted : d.muted,
       scoreCalls: typeof s.scoreCalls === 'boolean' ? s.scoreCalls : d.scoreCalls,
       movementAssist: typeof s.movementAssist === 'boolean' ? s.movementAssist : d.movementAssist,
@@ -114,7 +113,7 @@ export function parseSettings(raw: string | null): Settings {
       showPerf: typeof s.showPerf === 'boolean' ? s.showPerf : d.showPerf,
       bodyVariety:
         typeof s.bodyVariety === 'number' && Number.isFinite(s.bodyVariety)
-          ? Math.min(BODY_VARIETY_MAX, Math.max(0, s.bodyVariety))
+          ? clamp(s.bodyVariety, 0, BODY_VARIETY_MAX)
           : d.bodyVariety,
       controlsPopup: typeof s.controlsPopup === 'boolean' ? s.controlsPopup : d.controlsPopup,
     };

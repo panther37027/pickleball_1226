@@ -7,6 +7,7 @@
  */
 import { HALF_LENGTH, HALF_WIDTH } from '../sim/court';
 import type { Vec3 } from '../sim/vec';
+import { clamp, ease } from '../sim/num';
 
 export type CameraMode = 'chase' | 'broadcast' | 'overview';
 export const CAMERA_MODES: readonly CameraMode[] = ['chase', 'broadcast', 'overview'];
@@ -32,8 +33,6 @@ export interface CameraInputs {
 }
 
 const mirror = (v: Vec3): Vec3 => ({ x: -v.x, y: v.y, z: -v.z });
-
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** The chase camera's closest, metres behind the near baseline. */
 const CHASE_BACK = 6.3;
@@ -124,7 +123,7 @@ export function fitCourt(pose: CameraPose, aspect: number): CameraPose {
  */
 export function switchCamera(k: number, from = 0): CameraPose {
   // Gentle at both ends, without rushing the middle.
-  const s = (k + k * k * (3 - 2 * k)) / 2;
+  const s = (k + ease(k)) / 2;
   const a = from + Math.PI * 2 * s;
   const side = Math.sin(a) ** 2;
   return {

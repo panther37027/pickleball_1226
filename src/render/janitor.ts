@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import type { GameAssets } from './assets';
-import { MODEL_HAIR_COLORS, aimBone, buildFigure } from './modelCharacter';
+import { MODEL_HAIR_COLORS, aimBone, buildFigure } from './figure';
 import { RareEvent } from './rareEvent';
 import { SKINS } from './skin';
 import { box, std } from './venueKit';

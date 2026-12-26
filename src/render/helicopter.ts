@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import { RareEvent } from './rareEvent';
 import { box, castShadows, std } from './venueKit';
+import { smooth } from '../sim/num';
 
 /** Seconds to cross, and how far to either side it starts and ends, metres. */
-export const HELICOPTER_TIME = 15;
+const HELICOPTER_TIME = 15;
 const REACH = 170;
 
 /**
@@ -14,8 +15,7 @@ const REACH = 170;
 export function flightPath(k: number, direction: 1 | -1, out: THREE.Vector3): THREE.Vector3 {
   const u = 2 * k - 1;
   const z = REACH * (0.4 * u + 0.6 * u ** 3) * direction;
-  const climb = Math.min(1, Math.max(0, (Math.abs(z) - 18) / 45));
-  return out.set(-21.3, 5.3 + 20 * climb * climb * (3 - 2 * climb), z);
+  return out.set(-21.3, 5.3 + 20 * smooth(18, 63, Math.abs(z)), z);
 }
 
 function build(): { group: THREE.Group; rotor: THREE.Group; tail: THREE.Group } {

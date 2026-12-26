@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import { firstCopies, smoothNormals } from './assets';
-import type { Figure } from './modelCharacter';
+import type { Figure } from './figure';
 
 export interface Build {
   /** Overall size. */

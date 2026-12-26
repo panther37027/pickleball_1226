@@ -4,7 +4,7 @@ import * as THREE from 'three';
 type Rand = () => number;
 
 /** Seconds between one and the next, and before the first after arriving. */
-export const RARE_GAP = [300, 600] as const;
+const RARE_GAP = [300, 600] as const;
 const FIRST = [90, 300] as const;
 
 /** One moment of an event: `k` 0..1 through it, `s` seconds in, `dt` seconds since the last. */

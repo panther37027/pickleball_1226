@@ -11,6 +11,7 @@ import type { Vec3 } from '../sim/vec';
 import { buildPaddle } from './paddle';
 import { CPU_SKINS, SKINS } from './skin';
 import { READY_TAU, type Stroke } from './strokes';
+import { clamp, ease } from '../sim/num';
 
 export interface Look {
   shirt: number;
@@ -30,7 +31,6 @@ const SWING_TIME = 0.32;
 const CONTACT = 0.44;
 const CELEBRATE_TIME = 1.1;
 
-const ease = (t: number) => t * t * (3 - 2 * t);
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 function mat(color: number): THREE.MeshStandardMaterial {
@@ -59,7 +59,7 @@ export interface ServePose {
 /** How firmly the free hand stays at the hold point: 1 holding, easing to 0 after the drop. */
 export function holdWeight(serve: ServePose | null): number {
   if (!serve) return 0;
-  return serve.dropped === null ? 1 : 1 - ease(Math.min(1, Math.max(0, serve.dropped / 0.3)));
+  return serve.dropped === null ? 1 : 1 - ease(clamp(serve.dropped / 0.3, 0, 1));
 }
 
 /** At the end of a match: winners dance, losers sit or lie down and cry. */

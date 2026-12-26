@@ -41,7 +41,7 @@ export function cutIntoSlices(g: THREE.BufferGeometry): THREE.BufferGeometry[] {
 }
 
 /** The corners of a wedge that holds the whole shape, or null if it goes too far round for one. */
-export function wedge(g: THREE.BufferGeometry): THREE.Vector3[] | null {
+function wedge(g: THREE.BufferGeometry): THREE.Vector3[] | null {
   const pos = g.attributes.position!;
   const box = new THREE.Box3().setFromBufferAttribute(pos as THREE.BufferAttribute);
   const middle = Math.atan2(box.min.x + box.max.x, -(box.min.z + box.max.z));
