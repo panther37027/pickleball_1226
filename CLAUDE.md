@@ -11,10 +11,11 @@ Project layout: see `README.md`. Menus, HUD and settings are in `src/ui/`; tests
 ```bash
 npm install
 npm run dev            # http://localhost:5173 (Tuning panel included)
-npm run check          # lint + typecheck + unit tests + build — run before every push
+npm run check          # lint + typecheck + unit tests + soak + build — run before every push
 npm run e2e            # Playwright browser tests (needs: npx playwright install chromium)
 npm run preview:page   # build the shareable preview page into .preview/ (see below)
-npm run soak           # ~2 min CPU-vs-CPU games; run after changing physics, shots or AI
+npm run soak           # whole CPU-vs-CPU games (a few seconds; part of `npm run check`)
+npm run coverage       # which lines the unit tests reach (main.ts and the menus: see e2e)
 npm run terrain        # re-sample Wailupe's mountains from USGS (only to change the area or detail)
 npm run assets         # rebuild public/assets from the raw downloads in quaternius/ and downloads/
                        # (`npm run assets -- bodies` for just the character bodies)

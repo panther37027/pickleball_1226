@@ -7,6 +7,7 @@ import { VENUES, type VenueId, loadVenue } from '../../src/render/venues';
 import { Game } from '../../src/sim/game';
 import { MatchStats } from '../../src/sim/stats';
 import { vec } from '../../src/sim/vec';
+import { nearby, solidParts } from './helpers/nearby';
 
 const doubles = [
   { pos: vec(1.3, 0, 7), won: true, end: 1 },
@@ -127,18 +128,17 @@ describe('the end of a match', () => {
       return new THREE.Vector3(p.x, p.y, p.z);
     };
     expect(at(90).distanceTo(at(0))).toBeLessThan(1e-6);
+    const path = new THREE.Box3()
+      .setFromPoints(Array.from({ length: 90 }, (_, i) => at(i)))
+      .expandByScalar(1);
     for (const id of Object.keys(VENUES) as VenueId[]) {
       const v = loadVenue(new THREE.Scene(), id, null);
-      v.group.updateMatrixWorld(true);
-      const solid: THREE.Object3D[] = [];
-      v.group.traverse((o) => {
-        if ((o as THREE.Mesh).isMesh && !o.userData.dynamic) solid.push(o);
-      });
+      const close = nearby(solidParts(v.group), path);
       for (let i = 0; i < 90; i++) {
         const step = at(i + 1).sub(at(i));
         ray.set(at(i), step.clone().normalize());
         ray.far = step.length() + 0.4;
-        expect(ray.intersectObjects(solid, false).length, `${id} at step ${i}`).toBe(0);
+        expect(ray.intersectObjects(close, false).length, `${id} at step ${i}`).toBe(0);
       }
     }
   });

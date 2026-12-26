@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Tests
+
+- New tests for keys and controllers, every sound, loading models, running and missed swings, and how the computer players react and move up (PLY-01, PLY-03, INP-03..04, INP-10..14, AI-02..03, SND-02..06, AST-02..04), and in the browser for menus by controller, Options and resizing (E2E-35..37).
+- The checks that no camera passes through scenery (VEN-03, VEN-12) had been skipping most of it since it was merged into big pieces. They now cover everything; nothing was in the way.
+- Whole computer-against-computer games now run on every push, and the browser tests are shared between four machines.
+
 ## v1.12.2 — 2026-12-25
 
 ### Changed

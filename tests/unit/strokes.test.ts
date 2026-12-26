@@ -1,7 +1,4 @@
-import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { type GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { GameAssets } from '../../src/render/assets';
 import { type ModelLook, ModelCharacter, buildFigure } from '../../src/render/modelCharacter';
@@ -18,6 +15,7 @@ import {
 import { sideSign } from '../../src/sim/court';
 import { Game, IDEAL_CONTACT } from '../../src/sim/game';
 import { SIM_DT } from '../../src/sim/physics';
+import { loadBodies } from './helpers/models';
 
 const KINDS = ['forehand', 'backhand', 'overhead', 'serve'] as const;
 const at = (p: Float64Array, i: number) => [p[i]!, p[i + 1]!, p[i + 2]!] as const;
@@ -42,22 +40,27 @@ describe('strokes', () => {
           expect(gap(at(strokePose(s, ball, out), P.face), ball), kind).toBeLessThan(1e-9);
           let prev: Float64Array | null = null;
           const step = 0.002;
+          let [finite, slackest, flattest, quickest] = [true, Infinity, Infinity, 0];
           for (let tau = FIRST_TAU; tau <= LAST_TAU; tau += step) {
             const pose = strokePose({ ...s, tau }, ball, bodyPose());
-            expect(pose.every(Number.isFinite)).toBe(true);
+            finite &&= pose.every(Number.isFinite);
             // The paddle always points somewhere definite, with its face across it.
             const [tip, palm] = [at(pose, P.tip), at(pose, P.palm)];
-            expect(Math.hypot(...tip)).toBeGreaterThan(0.2);
+            slackest = Math.min(slackest, Math.hypot(...tip));
             const cross = Math.hypot(
               tip[1] * palm[2] - tip[2] * palm[1],
               tip[2] * palm[0] - tip[0] * palm[2],
               tip[0] * palm[1] - tip[1] * palm[0],
             );
-            expect(cross, `${kind} ${tau.toFixed(2)}`).toBeGreaterThan(0.12);
-            // Nothing jumps: no part faster than a real racket's 30 m/s.
-            if (prev) expect(gap(at(pose, P.face), at(prev, P.face)) / step).toBeLessThan(30);
+            flattest = Math.min(flattest, cross);
+            if (prev) quickest = Math.max(quickest, gap(at(pose, P.face), at(prev, P.face)) / step);
             prev = pose;
           }
+          const label = `${kind} to ${ball.join(', ')}, ${back}/${follow}/${lift}`;
+          expect(finite, label).toBe(true);
+          expect(slackest, label).toBeGreaterThan(0.2);
+          expect(flattest, label).toBeGreaterThan(0.12);
+          expect(quickest, label).toBeLessThan(30); // nothing jumps: a real racket's top speed
         }
   });
 
@@ -181,25 +184,7 @@ describe('footwork', () => {
 describe('strokes in play', () => {
   let assets: GameAssets;
   beforeAll(async () => {
-    const loader = new GLTFLoader();
-    loader.setMeshoptDecoder(MeshoptDecoder);
-    loader.register((parser) => {
-      parser.loadTextureImage = () => Promise.resolve(new THREE.Texture());
-      return { name: 'blank-textures' };
-    });
-    const read = (f: string): Promise<GLTF> => {
-      const b = readFileSync(`public/assets/players/${f}.glb`);
-      return loader.parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), '');
-    };
-    const [male, female, anims] = await Promise.all(['male', 'female', 'anims'].map(read));
-    assets = {
-      manifest: { players: true, hair: [], nature: false, paddle: [], paddleSoft: null },
-      bodies: { male: { full: male!, lod: male! }, female: { full: female!, lod: female! } },
-      skins: new Map(),
-      hair: new Map(),
-      clips: new Map(anims!.animations.map((c) => [c.name, c])),
-      nature: new Map(),
-    };
+    assets = await loadBodies();
   });
 
   it('STR-03 in real rallies the paddle meets the ball, on the right side, without jumping', () => {

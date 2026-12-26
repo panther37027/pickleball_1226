@@ -42,5 +42,7 @@ export default defineConfig(({ command, isPreview }) => ({
     include: ['tests/unit/**/*.test.ts'],
     environment: 'node',
     testTimeout: 20_000, // whole-game tests can pass 5 s on a busy laptop
+    // Unit tests only: main.ts, the menus and the drawing itself are covered by the browser tests.
+    coverage: { include: ['src/**/*.ts'], reporter: ['text', 'html'] },
   },
 }));

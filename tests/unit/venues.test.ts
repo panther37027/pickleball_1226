@@ -14,31 +14,10 @@ import { DAY_LENGTH, buildIsland, dayState } from '../../src/render/island';
 import { crowdMotion } from '../../src/render/modelCharacter';
 import { HALF_LENGTH, HALF_WIDTH } from '../../src/sim/court';
 import { vec } from '../../src/sim/vec';
+import { noAssets } from './helpers/models';
+import { nearby, solidParts } from './helpers/nearby';
 
 const IDS = Object.keys(VENUES) as VenueId[];
-
-/** Meshes that could block a view: anything standing up off the ground (not floors, courts, sky or sea). */
-function blockers(group: THREE.Object3D): THREE.Mesh[] {
-  const out: THREE.Mesh[] = [];
-  group.updateMatrixWorld(true);
-  group.traverse((o) => {
-    const m = o as THREE.Mesh;
-    if (!m.isMesh) return;
-    let a: THREE.Object3D | null = m;
-    while (a) {
-      if (a.name === 'court') return; // the net and posts are part of the court
-      a = a.parent;
-    }
-    const box = new THREE.Box3().setFromObject(m);
-    const size = box.getSize(new THREE.Vector3());
-    if (box.max.y < 0.05) return; // flat on the ground
-    if (size.x > 100 || size.z > 100) return; // sky dome, sea
-    if (box.min.y < -0.5) return; // sea surface
-    if (box.max.y - box.min.y < 0.02) return;
-    out.push(m);
-  });
-  return out;
-}
 
 describe('venues', () => {
   it('VEN-01 every venue builds, with a name, a ball sound and an ambience', () => {
@@ -247,13 +226,15 @@ describe('venues', () => {
       const shown = slices.filter((m) => m.visible).reduce((n, m) => n + triangles(m), 0);
       expect(shown).toBeLessThan(slices.reduce((n, m) => n + triangles(m), 0) * 0.75);
       // No hidden slice has a point on screen.
+      let onScreen = 0;
       for (const m of slices.filter((s) => !s.visible)) {
         const at = m.geometry.attributes.position as THREE.BufferAttribute;
         for (let i = 0; i < at.count; i++) {
           p.fromBufferAttribute(at, i).project(camera);
-          expect(Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && Math.abs(p.z) < 1).toBe(false);
+          if (Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && Math.abs(p.z) < 1) onScreen++;
         }
       }
+      expect(onScreen).toBe(0);
     }
   });
 
@@ -369,13 +350,14 @@ describe('venues', () => {
     ['camera changing ends', (k: number) => switchCamera(k)],
   ] as const)('VEN-12 the %s never passes through anything, at any location', (_, pose) => {
     const ray = new THREE.Raycaster();
+    const pts = Array.from({ length: 90 }, (_, i) => {
+      const p = pose(i / 90).pos;
+      return new THREE.Vector3(p.x, p.y, p.z);
+    });
+    const path = new THREE.Box3().setFromPoints(pts).expandByScalar(1);
     for (const id of IDS) {
       const v = loadVenue(new THREE.Scene(), id, null);
-      const meshes = blockers(v.group);
-      const pts = Array.from({ length: 90 }, (_, i) => {
-        const p = pose(i / 90).pos;
-        return new THREE.Vector3(p.x, p.y, p.z);
-      });
+      const meshes = nearby(solidParts(v.group), path);
       pts.forEach((p, i) => {
         const dir = pts[(i + 1) % pts.length]!.clone().sub(p);
         ray.set(p, dir.clone().normalize());
@@ -456,14 +438,7 @@ describe('venues', () => {
       m.name = name;
       nature.set(name, m);
     }
-    return {
-      manifest: { players: false, hair: [], nature: true, paddle: [], paddleSoft: null },
-      bodies: null,
-      skins: new Map(),
-      hair: new Map(),
-      clips: new Map(),
-      nature,
-    };
+    return { ...noAssets(), nature };
   }
 
   it('VEN-03 nothing in any venue blocks a camera’s view of the court', () => {
@@ -488,6 +463,9 @@ describe('venues', () => {
       cameraTarget('overview', { focus: vec(0, 0, 6), ball: vec(0, 1, 0) }),
       cameraTarget('overview', { focus: vec(0, 0, -6), ball: vec(0, 1, 0), side: 'far' }),
     ];
+    const views = new THREE.Box3().setFromPoints(
+      [...targets, ...poses.map((p) => p.pos)].map((p) => new THREE.Vector3(p.x, p.y, p.z)),
+    );
     // Built-in props, and the Quaternius props when they've loaded.
     for (const [id, assets] of IDS.flatMap(
       (i) =>
@@ -498,7 +476,7 @@ describe('venues', () => {
     )) {
       const scene = new THREE.Scene();
       const v = loadVenue(scene, id, null, assets);
-      const meshes = blockers(v.group);
+      const meshes = nearby(solidParts(v.group), views);
       const ray = new THREE.Raycaster();
       for (const pose of poses) {
         const from = new THREE.Vector3(pose.pos.x, pose.pos.y, pose.pos.z);

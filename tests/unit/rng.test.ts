@@ -17,14 +17,17 @@ describe('rng', () => {
 
   it('RNG-03 next() stays in [0, 1) and int() stays in bounds', () => {
     const r = createRng(7);
+    const seen = new Set<number>();
+    let [low, high] = [1, 0];
     for (let i = 0; i < 10000; i++) {
       const v = r.next();
-      expect(v).toBeGreaterThanOrEqual(0);
-      expect(v).toBeLessThan(1);
-      const n = r.int(1, 6);
-      expect(n).toBeGreaterThanOrEqual(1);
-      expect(n).toBeLessThanOrEqual(6);
+      low = Math.min(low, v);
+      high = Math.max(high, v);
+      seen.add(r.int(1, 6));
     }
+    expect(low).toBeGreaterThanOrEqual(0);
+    expect(high).toBeLessThan(1);
+    expect([...seen].sort()).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
   it('RNG-04 gaussian has roughly zero mean and the requested spread', () => {

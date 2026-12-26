@@ -1,7 +1,4 @@
-import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { type GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { type GameAssets, repairNormals } from '../../src/render/assets';
 import {
@@ -15,35 +12,7 @@ import { stillHands, withoutFingers } from '../../src/render/hands';
 import { Squad } from '../../src/render/squad';
 import { loadVenue } from '../../src/render/venues';
 import { vec } from '../../src/sim/vec';
-
-/** The real character models and animations, loaded from public/assets. */
-async function loadBodies(): Promise<GameAssets> {
-  const loader = new GLTFLoader();
-  loader.setMeshoptDecoder(MeshoptDecoder);
-  // No image decoding in Node: every texture is blank.
-  loader.register((parser) => {
-    parser.loadTextureImage = () => Promise.resolve(new THREE.Texture());
-    return { name: 'blank-textures' };
-  });
-  const read = (f: string): Promise<GLTF> => {
-    const b = readFileSync(`public/assets/players/${f}.glb`);
-    return loader.parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), '');
-  };
-  const [male, maleLod, female, femaleLod, anims, hair] = await Promise.all(
-    ['male', 'male_lod', 'female', 'female_lod', 'anims', 'hair'].map(read),
-  );
-  return {
-    manifest: { players: true, hair: [], nature: false, paddle: [], paddleSoft: null },
-    bodies: {
-      male: { full: male!, lod: maleLod! },
-      female: { full: female!, lod: femaleLod! },
-    },
-    skins: new Map(),
-    hair: new Map(hair!.scenes.map((s) => [s.name, s])),
-    clips: new Map(anims!.animations.map((c) => [c.name, c])),
-    nature: new Map(),
-  };
-}
+import { loadBodies } from './helpers/models';
 
 const look = {
   body: 'male' as const,
