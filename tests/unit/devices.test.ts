@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { P1_KEYS, P2_LAPTOP_KEYS } from '../../src/input/bindings';
 import { InputDevices } from '../../src/input/devices';
+import { PadMenu } from '../../src/input/padMenu';
 
 /** A stand-in for the browser: a window that takes key events, and up to four controllers. */
 let page: EventTarget;
@@ -8,6 +9,7 @@ let menuOpen: boolean;
 let pads: (ReturnType<typeof pad> | null)[];
 const pad = (id = 'Xbox Wireless Controller (Vendor: 045e)') => ({
   id,
+  index: 0,
   axes: [0, 0],
   buttons: Array.from({ length: 16 }, () => ({ pressed: false })),
 });
@@ -157,5 +159,25 @@ describe('controllers', () => {
     expect(d.kindOf('pad3')).toBe('joycon-right');
     expect(d.kindOf('pad1')).toBe('other');
     expect(d.kindOf('kb1')).toBe('other');
+  });
+
+  it('INP-15 in the menus each push of the stick or press of a button is one move, however long it’s held', () => {
+    const menu = new PadMenu();
+    const xbox = pad();
+    const pro = { ...pad('Pro Controller (Vendor: 057e Product: 2009)'), index: 1 };
+    const look = () => menu.poll([null, xbox, pro] as unknown as Gamepad[]);
+    expect(look()).toEqual([]);
+    xbox.axes = [0, 0.9];
+    expect(look()).toEqual(['down']);
+    expect(look()).toEqual([]);
+    xbox.axes = [0, 0];
+    look();
+    xbox.axes = [0, 0.9];
+    expect(look()).toEqual(['down']);
+    // The bottom button selects on an Xbox pad and goes back on a Switch one.
+    xbox.buttons[0]!.pressed = pro.buttons[0]!.pressed = true;
+    expect(look()).toEqual(['select', 'back']);
+    pro.buttons[14]!.pressed = true;
+    expect(look()).toEqual(['left']);
   });
 });

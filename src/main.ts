@@ -1,14 +1,12 @@
 import './ui/ui.css';
 import * as THREE from 'three';
 import { Sfx } from './audio/sfx';
-import { type Binding, P1_KEYS, keyName, screenToCourt } from './input/bindings';
-import {
-  type DeviceId,
-  InputDevices,
-  classifyPad,
-  menuButtons,
-  padButtonNames,
-} from './input/devices';
+import { type Binding, P1_KEYS, screenToCourt } from './input/bindings';
+import { PadMenu } from './input/padMenu';
+import { speakScore } from './audio/scoreCall';
+import { cssColor } from './render/color';
+import './testHook';
+import { type DeviceId, InputDevices } from './input/devices';
 import { BallView } from './render/ballView';
 import {
   CAMERA_LABELS,
@@ -25,24 +23,16 @@ import {
 import { assetBase, getAssets, loadAssets } from './render/assets';
 import { Character, HAIR_COLORS, type PlayerView, SKIN_TONES } from './render/character';
 import { crowdMotion } from './render/crowd';
-import { HAIRSTYLES, MODEL_HAIR_COLORS, type ModelLook, buildFigure } from './render/figure';
+import { buildFigure } from './render/figure';
 import { CELEBRATE_STYLES, ModelCharacter } from './render/modelCharacter';
 import { type FinalePart, Tears, castFinale, finaleAt, finalePose } from './render/finale';
-import {
-  RING_COLOR_NAMES,
-  applyBodyShape,
-  bodyShape,
-  disposeRing,
-  makeRing,
-  ringColor,
-  ringCss,
-} from './render/playerMarks';
+import { applyBodyShape, bodyShape, disposeRing, makeRing, ringColor } from './render/playerMarks';
 import { createScene } from './render/scene';
 import { AdaptiveResolution, sharpest } from './render/resolution';
 import { SmoothPicture } from './render/smoothing';
 import { Squad } from './render/squad';
 import { strokePlans } from './render/strokePlan';
-import { CPU_SKINS, SKINS } from './render/skin';
+import { CPU_SKINS } from './render/skin';
 import { type VenueHandle, emptyVenue, loadVenue } from './render/venues';
 import { rehearse } from './sim/rehearse';
 import { HALF_WIDTH, type Side, sideSign as facing } from './sim/court';
@@ -53,7 +43,19 @@ import { createRng } from './sim/rng';
 import type { TeamId } from './sim/rules';
 import { type Vec3, lerp } from './sim/vec';
 import { PerfOverlay } from './ui/perf';
-import { type ReadyInfo, type ResultsInfo, Menus } from './ui/screens';
+import { modelLook } from './ui/looks';
+import {
+  type Controls,
+  type MatchInfo,
+  hudText,
+  humanIds,
+  promptText,
+  readyInfo,
+  resultsInfo,
+  shirtOf,
+} from './ui/matchText';
+import { NameTags } from './ui/nameTags';
+import { Menus } from './ui/screens';
 import { locationFromUrl, nextLocation, randomLocation } from './ui/location';
 import { type Chosen, type Person, lookIndex, personAt, suggest } from './ui/names';
 import { loadSettings, p2KeysFor, saveSettings } from './ui/settings';
@@ -135,9 +137,6 @@ const personFor = (c: SetupChoices, i: number) => personAt(c, chosen, suggestion
 let people: Person[] = [];
 const takePeople = () => (people = game.players.map((p) => personFor(choices, p.id)));
 takePeople();
-/** Ids of the people (not CPUs) in this match, in player order. */
-const humanIds = () => Object.keys(setup.humanDevices).map(Number);
-
 /** Nothing at first: the location is built once, when the models have loaded (or can't be). */
 let venue: VenueHandle = emptyVenue(setup.venue);
 let venueBuilt = false;
@@ -184,56 +183,8 @@ let squad: Squad | null = null;
 /** The coloured ring under each person (null for CPUs). */
 let rings: (THREE.Mesh | null)[] = [];
 
-/** CPU looks: hair colour by position, hair to suit, and a tan. */
-const CPU_HAIR_COLORS = [2, 3, 0, 4].map((i) => MODEL_HAIR_COLORS[i]!);
-/** Each a different tan; who gets which changes from visit to visit. */
+/** CPUs each have a different tan; who gets which changes from visit to visit. */
 const firstSkin = Math.floor(Math.random() * CPU_SKINS);
-const GREYS = [0xdedbd5, 0xbdb9b2, 0xe8e6e1, 0xa9a59e];
-const HAIR_FOR = {
-  male: ['Hair_SimpleParted', 'Hair_Buzzed'],
-  female: ['Hair_Long', 'Hair_Buns'],
-  boy: ['Hair_SimpleParted', 'Hair_Buzzed'],
-  girl: ['Hair_Buns', 'Hair_Long'],
-  'older-man': ['Hair_SimpleParted', 'Hair_Buzzed'],
-  'older-woman': ['Hair_Long', 'Hair_Buns'],
-} as const;
-
-function modelLookFor(id: number, shirt: number): ModelLook {
-  const { kind } = people[id]!;
-  const adult = kind === 'male' || kind === 'female';
-  const older = kind === 'older-man' || kind === 'older-woman';
-  const human = lookIndex(choices, id);
-  const picked = human === null ? null : settings.looks[human]!;
-  const look: ModelLook = {
-    body: kind === 'male' || kind === 'boy' || kind === 'older-man' ? 'male' : 'female',
-    build: adult ? undefined : kind,
-    shirt,
-    shorts: 0x23262d,
-    shoes: 0xe9e9e9,
-    skin: SKINS[picked ? picked.skin : (firstSkin + id) % CPU_SKINS]!.color,
-    hair: picked ? (picked.hair >= 0 ? HAIRSTYLES[picked.hair]! : null) : HAIR_FOR[kind][id % 2]!,
-    hairColor: picked
-      ? MODEL_HAIR_COLORS[picked.hairColor]!
-      : CPU_HAIR_COLORS[id % CPU_HAIR_COLORS.length]!,
-  };
-  if (!older) return look;
-  // Grey hair, long trousers, and a beard or glasses for some.
-  return {
-    ...look,
-    hairColor: GREYS[id % GREYS.length]!,
-    trousers: true,
-    shorts: id % 2 ? 0x3c4a63 : 0x8a7a5c,
-    beard: kind === 'older-man' && id % 3 !== 1,
-    glasses: kind === 'older-woman' || id % 3 === 1,
-  };
-}
-
-/** Shirt colour for a player: the team's first colour, or its second for the second player. */
-function shirtOf(id: number): number {
-  const p = game.players[id]!;
-  const nth = game.players.filter((q) => q.team === p.team && q.id < p.id).length;
-  return TEAM_COLORS[p.team]![nth]!;
-}
 
 function buildPlayers(): void {
   for (const v of playerViews) {
@@ -246,7 +197,7 @@ function buildPlayers(): void {
     disposeRing(r);
   }
   // A ring under each person, a different colour for each.
-  const humans = humanIds();
+  const humans = humanIds(setup);
   rings = game.players.map((p) => {
     const n = humans.indexOf(p.id);
     if (n < 0) return null;
@@ -274,10 +225,18 @@ function buildPlayers(): void {
 
 function makePlayerView(id: number, assets: ReturnType<typeof getAssets>): PlayerView {
   const p = game.players[id]!;
-  const fig = assets ? buildFigure(assets, modelLookFor(p.id, shirtOf(p.id))) : null;
+  const human = lookIndex(choices, id);
+  const look = modelLook({
+    id,
+    kind: people[id]!.kind,
+    shirt: shirtOf(game, id),
+    picked: human === null ? null : settings.looks[human]!,
+    firstSkin,
+  });
+  const fig = assets ? buildFigure(assets, look) : null;
   if (assets && fig) return new ModelCharacter(assets, fig);
   return new Character({
-    shirt: shirtOf(p.id),
+    shirt: shirtOf(game, id),
     shorts: 0x23262d,
     skin: SKIN_TONES[(p.id * 3 + 1) % SKIN_TONES.length]!,
     hair: HAIR_COLORS[(p.id * 2 + p.team) % HAIR_COLORS.length]!,
@@ -303,7 +262,7 @@ let prev = capture();
 let curr = prev;
 
 /** The human the chase camera follows (the first one), or player 0 when only CPUs play. */
-const focusId = () => humanIds()[0] ?? 0;
+const focusId = () => humanIds(setup)[0] ?? 0;
 
 function startMatch(next: SetupChoices): void {
   choices = next;
@@ -329,62 +288,18 @@ function startMatch(next: SetupChoices): void {
   rallyShots = 0;
   setCamera('chase');
   draw(0, 0); // straight there, not gliding in from the title or the last match's ending
-  if (settings.controlsPopup && humanIds().length) {
+  if (settings.controlsPopup && humanIds(setup).length) {
     // Who plays with which keys or buttons, over a still frame of the court.
     setPaused(true);
-    menus.showReady(readyInfo());
+    menus.showReady(readyInfo(matchInfo(), controls, devices.padInfo()));
   } else {
     menus.hide();
     setPaused(false);
   }
 }
 
-/** The controls for one device, as rows of (action, key or button). */
-function controlRows(dev: DeviceId): [string, string][] {
-  if (dev.startsWith('pad')) {
-    const b = padButtonNames(devices.kindOf(dev));
-    return [
-      ['Move and aim', 'Left stick or D-pad'],
-      ['Dink / drop', b.dink],
-      ['Drive / smash', b.drive],
-      ['Lob', b.lob],
-      ['Pause', b.pause],
-    ];
-  }
-  const k = keysOf(dev);
-  return [
-    ['Move and aim', `${keyName(k.up)} ${keyName(k.left)} ${keyName(k.down)} ${keyName(k.right)}`],
-    ['Dink / drop', keyName(k.dink)],
-    ['Drive / smash', keyName(k.drive)],
-    ['Lob', keyName(k.lob)],
-    ['Pause', 'P or Esc'],
-  ];
-}
-
-function readyInfo(): ReadyInfo {
-  const pads = devices.padInfo();
-  return {
-    players: humanIds().map((id, n) => {
-      const dev = setup.humanDevices[id]!;
-      const pad = pads.find((p) => `pad${p.index}` === dev);
-      const device =
-        dev === 'kb1'
-          ? 'Player 1 · keyboard'
-          : dev === 'kb2'
-            ? 'Player 2 · keyboard'
-            : `Gamepad ${Number(dev.slice(3)) + 1}${pad ? ` · ${pad.label}` : ''}`;
-      const team = game.players[id]!.team;
-      return {
-        name: `${people[id]!.name} · ${soloHuman() ? `You (${device})` : device}`,
-        team: `${TEAM_NAMES[team]} team`,
-        shirt: `#${shirtOf(id).toString(16).padStart(6, '0')}`,
-        ring: ringCss(n),
-        ringName: RING_COLOR_NAMES[n % RING_COLOR_NAMES.length]!,
-        rows: controlRows(dev),
-      };
-    }),
-  };
-}
+const matchInfo = (): MatchInfo => ({ game, setup, people });
+const controls: Controls = { keysOf, padKind: (dev) => devices.kindOf(dev) };
 
 function humanActions(): (Actions | undefined)[] {
   const out: (Actions | undefined)[] = [];
@@ -432,25 +347,7 @@ const applyPose = () => {
 };
 applyPose();
 
-// ---------- Names, sound and score calls ----------
-const deviceLabel = (d: DeviceId) =>
-  d === 'kb1' ? 'P1' : d === 'kb2' ? 'P2' : `Pad ${Number(d.slice(3)) + 1}`;
-/** True when exactly one person is playing (so we can say "You"). */
-const soloHuman = () => humanIds().length === 1;
-function teamLabel(team: number): string {
-  const ids = game.players.filter((p) => p.team === team).map((p) => p.id);
-  const who = ids.map((id) => {
-    const d = setup.humanDevices[id];
-    return d ? (soloHuman() ? 'You' : deviceLabel(d)) : 'CPU';
-  });
-  if (ids.length === 1 && who[0] === 'You') return 'You';
-  const names = who.every((w) => w === 'CPU') ? 'CPU' : who.join(' + ');
-  return `${TEAM_NAMES[team]} (${names})`;
-}
-const teamHasSoloHuman = (team: number) =>
-  soloHuman() &&
-  game.players.some((p) => p.team === team && setup.humanDevices[p.id] !== undefined);
-
+// ---------- Sound ----------
 const panFor = (x: number) => Math.max(-1, Math.min(1, x / (HALF_WIDTH + 1)));
 /** Paddle hits in the current rally (for applause after long ones). */
 let rallyShots = 0;
@@ -478,7 +375,7 @@ function playSounds(): void {
     } else if (e.type === 'net') sfx.net(panFor(game.ball.p.x));
     else if (e.type === 'whiff' && game.players[e.player]?.human) sfx.whiff();
     else if (e.type === 'rule' && e.event.type === 'fault') {
-      const humans = humanIds();
+      const humans = humanIds(setup);
       const myTeam = humans.length ? game.players[humans[0]!]!.team : 0;
       sfx.point(e.event.team !== myTeam);
       const faultTeam = e.event.team;
@@ -499,47 +396,6 @@ function playSounds(): void {
   }
 }
 
-const NUMBER_WORDS = [
-  'zero',
-  'one',
-  'two',
-  'three',
-  'four',
-  'five',
-  'six',
-  'seven',
-  'eight',
-  'nine',
-  'ten',
-  'eleven',
-  'twelve',
-  'thirteen',
-  'fourteen',
-  'fifteen',
-  'sixteen',
-  'seventeen',
-  'eighteen',
-  'nineteen',
-  'twenty',
-];
-function speakScore(): void {
-  if (!settings.scoreCalls || settings.muted || !('speechSynthesis' in window)) return;
-  try {
-    const words = game.match
-      .scoreCall()
-      .split('-')
-      .map((n) => NUMBER_WORDS[Number(n)] ?? n)
-      .join(', ');
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(words);
-    u.rate = 1.1;
-    u.volume = settings.volume;
-    window.speechSynthesis.speak(u);
-  } catch {
-    // Speech not available: the score is always on screen too.
-  }
-}
-
 // ---------- HUD ----------
 let lastHud = '';
 let lastPrompt = '';
@@ -547,47 +403,13 @@ let lastPhase = '';
 let resultsShown = false;
 let overSince = 0;
 
-function serveKeys(dev: DeviceId): string {
-  if (dev.startsWith('pad')) {
-    const b = padButtonNames(devices.kindOf(dev));
-    return `${b.dink} soft · ${b.drive} deep · ${b.lob} lob — stick to move and aim`;
-  }
-  const k = keysOf(dev);
-  return (
-    `${keyName(k.dink)} soft · ${keyName(k.drive)} deep · ${keyName(k.lob)} lob` +
-    ` — ${keyName(k.up)} ${keyName(k.left)} ${keyName(k.down)} ${keyName(k.right)} to move and aim`
-  );
-}
-
 function updateHud(): void {
-  const st = game.match.state;
-  const nearTeam: TeamId = st.teamSide[0] === 'near' ? 0 : 1;
-  const farTeam: TeamId = nearTeam === 0 ? 1 : 0;
-  const games =
-    (setup.match.bestOf ?? 1) > 1 ? ` · games ${st.games[nearTeam]}–${st.games[farTeam]}` : '';
-  const text =
-    `${BUILD_LABEL ? `${BUILD_LABEL}\n` : ''}` +
-    `${teamLabel(nearTeam)} ${st.score[nearTeam]} – ${st.score[farTeam]} ${teamLabel(farTeam)}${games}\n` +
-    `Call "${game.match.scoreCall()}" · ${TEAM_NAMES[st.servingTeam]} serving\n` +
-    `${game.message}` +
-    (game.match.finalPoint && !st.over ? '\nThe next point ends the match' : '');
+  const text = (BUILD_LABEL && `${BUILD_LABEL}\n`) + hudText(matchInfo());
   if (text !== lastHud) {
     hud.innerText = text;
     lastHud = text;
   }
-
-  let p = '';
-  const server = game.waitingServer();
-  const dev = server !== null ? setup.humanDevices[server] : undefined;
-  if (server !== null && dev) {
-    const who = soloHuman() ? 'Your serve' : `${deviceLabel(dev)} to serve`;
-    p = `${who}: ${serveKeys(dev)}`;
-  } else if (game.phase === 'preServe' && setup.humanDevices[game.waitingReceiver() ?? -1]) {
-    const to = setup.humanDevices[game.waitingReceiver()!]!;
-    p = `${soloHuman() ? 'You receive' : `${deviceLabel(to)} to receive`}: move left or right to get ready`;
-  } else if (game.phase === 'inPlay' && game.match.rally().shotsMade <= 2 && humanIds().length) {
-    p = 'Two-bounce rule: let the return and the third shot bounce';
-  }
+  const p = promptText(matchInfo(), controls);
   if (p !== lastPrompt) {
     promptEl.textContent = p;
     promptEl.hidden = !p;
@@ -597,12 +419,7 @@ function updateHud(): void {
 
 /** The names stay at least this long, seconds, even if the first serve comes at once. */
 const NAME_TIME = 3.5;
-const nameEls: HTMLElement[] = [];
-const nameBox = document.createElement('div');
-nameBox.id = 'names';
-document.body.append(nameBox);
-const spot = new THREE.Vector3();
-const across = new THREE.Vector3();
+const nameTags = new NameTags(document.body);
 /** Before the first point, and again once ends have changed: each player's name beside them. */
 function updateNames(feet: Vec3[]): void {
   const show =
@@ -612,75 +429,16 @@ function updateNames(feet: Vec3[]): void {
     (stats.rallies === 0
       ? game.phase === 'preServe' || game.t < NAME_TIME
       : game.freshEnds && (game.switchProgress ?? 1) === 1);
-  if (nameBox.hidden === show) nameBox.hidden = !show;
-  if (!show) return;
-  while (nameEls.length < people.length) {
-    const el = document.createElement('span');
-    nameEls.push(el);
-    nameBox.append(el);
-  }
-  across.setFromMatrixColumn(camera.matrixWorld, 0);
-  nameEls.forEach((el, i) => {
-    const at = feet[i];
-    el.hidden = !at;
-    if (!at) return;
-    if (el.textContent !== people[i]!.name) el.textContent = people[i]!.name;
-    el.style.borderColor = `#${shirtOf(i).toString(16).padStart(6, '0')}`;
-    spot.set(at.x, 1.45, at.z).addScaledVector(across, 0.5).project(camera);
-    if (spot.z > 1) el.hidden = true; // behind the camera
-    const x = ((spot.x + 1) / 2) * window.innerWidth;
-    const y = ((1 - spot.y) / 2) * window.innerHeight;
-    el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translateY(-50%)`;
-  });
-}
-
-const MPH = 2.23694;
-function resultsInfo(): ResultsInfo {
-  const st = game.match.state;
-  const w = (st.winner ?? 0) as TeamId;
-  const l: TeamId = w === 0 ? 1 : 0;
-  const names = (t: TeamId) =>
-    game.players
-      .filter((p) => p.team === t)
-      .map((p) => people[p.id]!.name)
-      .join(' & ');
-  const both = (f: (t: MatchStats['teams'][number]) => number): [number, number] => [
-    f(stats.teams[0]),
-    f(stats.teams[1]),
-  ];
-  return {
-    headline: teamHasSoloHuman(w)
-      ? 'You win!'
-      : soloHuman()
-        ? 'You lose this one'
-        : `${names(w)} ${game.players.length > 2 ? 'win' : 'wins'}!`,
-    detail:
-      (setup.match.bestOf ?? 1) > 1
-        ? `${names(w)} beat ${names(l)}, ${st.games[w]}–${st.games[l]} in games. Last game ${st.score[w]}–${st.score[l]}.`
-        : st.score[w] === st.score[l]
-          ? `${names(w)} and ${names(l)} finished ${st.score[w]}–${st.score[l]}. The last point decided it.`
-          : `${names(w)} beat ${names(l)}, ${st.score[w]}–${st.score[l]}.`,
-    teams: ([0, 1] as const).map((t) => ({
-      name: names(t),
-      color: `#${TEAM_COLORS[t]![0]!.toString(16).padStart(6, '0')}`,
-    })),
-    rows: [
-      { label: 'Points', values: both((t) => t.points) },
-      { label: 'Rallies won', values: both((t) => t.rallies) },
-      { label: 'Shots', values: both((t) => t.shots) },
-      { label: 'Dinks and drops', values: both((t) => t.soft) },
-      { label: 'Drives', values: both((t) => t.drives) },
-      { label: 'Lobs', values: both((t) => t.lobs) },
-      { label: 'Smashes', values: both((t) => t.smashes) },
-      { label: 'Perfect timing', values: both((t) => t.perfect) },
-      { label: 'Fastest shot', values: both((t) => Math.round(t.fastest * MPH)), unit: ' mph' },
-    ],
-    facts: [
-      { label: 'rallies', value: stats.rallies },
-      { label: 'shots in the longest', value: stats.longest },
-      { label: 'played', value: Math.max(1, Math.round(game.t / 60)), unit: ' min' },
-    ],
-  };
+  nameTags.update(
+    show
+      ? game.players.map(({ id }) => ({
+          name: people[id]!.name,
+          color: cssColor(shirtOf(game, id)),
+          feet: feet[id]!,
+        }))
+      : null,
+    camera,
+  );
 }
 
 /** With Reduce motion the camera still goes round at the end, at this fraction of its speed. */
@@ -746,7 +504,8 @@ function updateSwitch(): void {
 
 function checkPhase(): void {
   if (game.phase !== lastPhase) {
-    if (game.phase === 'preServe') speakScore();
+    if (game.phase === 'preServe' && settings.scoreCalls && !settings.muted)
+      speakScore(game.match.scoreCall(), settings.volume);
     if (game.phase === 'over') overSince = game.t;
     lastPhase = game.phase;
   }
@@ -754,7 +513,7 @@ function checkPhase(): void {
     resultsShown = true;
     startFinale();
     setPaused(true);
-    menus.showResults(resultsInfo());
+    menus.showResults(resultsInfo(matchInfo(), stats));
     venue.cheer?.();
     sfx.applause(3.5);
     if (!looping) draw(0, 0);
@@ -767,24 +526,10 @@ let lastMs: number | null = null;
 let acc = 0;
 let shots = 0;
 
-function draw(frameDt: number, alpha: number): void {
-  const ballPos = lerp(prev.ball, curr.ball, alpha);
-  const live = game.phase === 'inPlay';
-  ballView.root.visible = game.phase !== 'switching'; // in someone's pocket
-  ballView.update(
-    ballPos,
-    settings.landingMarker ? game.predictedLanding() : null,
-    live || game.phase === 'dead',
-    performance.now() / 1000,
-  );
-  // On the title screen the players stand ready, breathing, on the title's own clock.
-  const simT = attract ? orbitT : game.t + (finale?.t ?? 0) + alpha * SIM_DT;
+/** Every figure where it is now, `alpha` of the way from one step of the game to the next. */
+function drawPlayers(feet: readonly Vec3[], ballPos: Vec3, simT: number, alpha: number): void {
   const show = finale;
-  const feet = game.players.map((p, i) =>
-    show
-      ? finaleAt(show.parts[i]!, show.t).feet
-      : lerp(prev.players[i] ?? p.pos, curr.players[i] ?? p.pos, alpha),
-  );
+  const live = game.phase === 'inPlay';
   game.players.forEach((p, i) => {
     const walking = game.phase === 'switching' && Math.hypot(p.vel.x, p.vel.z) > 0.5;
     let face = live
@@ -824,6 +569,42 @@ function draw(frameDt: number, alpha: number): void {
       criers.map((p) => finalePose(show.parts[p.id]!, show.t)),
     );
   }
+}
+
+/** Where the camera wants to be: round the title or the ending, or this match's own view. */
+function cameraGoal(feet: Vec3[], ballPos: Vec3): CameraPose {
+  if (attract) return orbitPose(orbitT);
+  if (finale) {
+    const t = finale.t * (settings.reducedMotion ? FINALE_SLOW : 1);
+    return finaleCamera(t, finale.from, !wideWindow());
+  }
+  const switching = game.switchProgress ?? 1;
+  if (switching < 1 && !settings.reducedMotion)
+    return switchCamera(switching, CAMERA_ANGLE[cameraMode] ?? (cameraEnd === 'far' ? Math.PI : 0));
+  return fitCourt(
+    cameraTarget(cameraMode, camInputs({ ball: ballPos, players: feet })),
+    window.innerWidth / window.innerHeight,
+  );
+}
+
+function draw(frameDt: number, alpha: number): void {
+  const ballPos = lerp(prev.ball, curr.ball, alpha);
+  ballView.root.visible = game.phase !== 'switching'; // in someone's pocket
+  ballView.update(
+    ballPos,
+    settings.landingMarker ? game.predictedLanding() : null,
+    game.phase === 'inPlay' || game.phase === 'dead',
+    performance.now() / 1000,
+  );
+  // On the title screen the players stand ready, breathing, on the title's own clock.
+  const simT = attract ? orbitT : game.t + (finale?.t ?? 0) + alpha * SIM_DT;
+  const show = finale;
+  const feet = game.players.map((p, i) =>
+    show
+      ? finaleAt(show.parts[i]!, show.t).feet
+      : lerp(prev.players[i] ?? p.pos, curr.players[i] ?? p.pos, alpha),
+  );
+  drawPlayers(feet, ballPos, simT, alpha);
   venue.update(
     performance.now() / 1000,
     Math.atan2(pose.look.x - pose.pos.x, pose.pos.z - pose.look.z),
@@ -834,22 +615,10 @@ function draw(frameDt: number, alpha: number): void {
       name,
       score: st.score[t as TeamId],
       serving: st.servingTeam === t,
-      color: `#${TEAM_COLORS[t]![0]!.toString(16).padStart(6, '0')}`,
+      color: cssColor(TEAM_COLORS[t]![0]!),
     })),
   );
-  const target = attract
-    ? orbitPose(orbitT)
-    : show
-      ? finaleCamera(show.t * (settings.reducedMotion ? FINALE_SLOW : 1), show.from, !wideWindow())
-      : game.switchProgress !== null && game.switchProgress < 1 && !settings.reducedMotion
-        ? switchCamera(
-            game.switchProgress,
-            CAMERA_ANGLE[cameraMode] ?? (cameraEnd === 'far' ? Math.PI : 0),
-          )
-        : fitCourt(
-            cameraTarget(cameraMode, camInputs({ ball: ballPos, players: feet })),
-            window.innerWidth / window.innerHeight,
-          );
+  const target = cameraGoal(feet, ballPos);
   pose = frameDt > 0 && !attract ? smoothPose(pose, target, frameDt, show ? 1.8 : 3) : target;
   applyPose();
   if (show) frameFinale();
@@ -1107,36 +876,15 @@ window.addEventListener('resize', () => {
   if (!looping) draw(0, 0);
 });
 
-// Gamepad menu navigation from any connected controller. Switch controllers confirm with
-// A (right button) and go back with B (bottom). Pause presses go through the same buffer as
-// the match loop's (devices.pollPads), so one press of + is used once: it can't pause and then
-// immediately resume. Menu buttons are tracked even while no menu is open, so one held over
-// from the match isn't taken as a new press.
-const padPrev: Record<string, boolean> = {};
+// Pause presses go through the same buffer as the match loop's (devices.pollPads), so one press of +
+// is used once: it can't pause and then immediately resume.
+const padMenu = new PadMenu();
 window.setInterval(() => {
   const act = menus.visible;
   devices.pollPads();
   if (act && devices.padStartPressed() && menus.current === 'pause') togglePause();
-  for (const pad of navigator.getGamepads?.() ?? []) {
-    if (!pad) continue;
-    const { select, back } = menuButtons(classifyPad(pad.id));
-    const pressed = (i: number) => Boolean(pad.buttons[i]?.pressed);
-    const ax = pad.axes[0] ?? 0;
-    const ay = pad.axes[1] ?? 0;
-    const map: [string, boolean, Parameters<Menus['padNav']>[0]][] = [
-      ['up', pressed(12) || ay < -0.6, 'up'],
-      ['down', pressed(13) || ay > 0.6, 'down'],
-      ['left', pressed(14) || ax < -0.6, 'left'],
-      ['right', pressed(15) || ax > 0.6, 'right'],
-      ['select', pressed(select), 'select'],
-      ['back', pressed(back), 'back'],
-    ];
-    for (const [name, now, dir] of map) {
-      const key = `${pad.index}:${name}`;
-      if (act && now && !padPrev[key]) menus.padNav(dir);
-      padPrev[key] = now;
-    }
-  }
+  const moves = padMenu.poll(navigator.getGamepads?.() ?? []);
+  if (act) moves.forEach((m) => menus.padNav(m));
 }, 90);
 
 // A controller connecting or going away: refresh the setup screen's list.
@@ -1189,68 +937,7 @@ if (import.meta.env.DEV) {
   });
 }
 
-// ---------- Test hook for Playwright ----------
-declare global {
-  interface Window {
-    __pickleball?: {
-      frames: () => number;
-      ready: boolean;
-      shots: () => number;
-      paused: () => boolean;
-      screen: () => string | null;
-      camera: () => { mode: CameraMode; pos: Vec3 };
-      state: () => {
-        phase: string;
-        score: number[];
-        server: number;
-        message: string;
-        shotsMade: number;
-        players: number;
-        /** The ball, and whether the server has let go of it. */
-        ball: Vec3;
-        dropped: boolean;
-      };
-      audio: () => string;
-      /** Whether the model files have loaded, and whether players use them. */
-      assets: () => { state: string; modelPlayers: boolean; samples: number };
-      side: (id: number) => Side;
-      /** Each player's feet on the court (metres). */
-      positions: () => { x: number; z: number }[];
-      /** Draw calls and triangles in the last frame (performance checks). */
-      renderInfo: () => {
-        calls: number;
-        triangles: number;
-        shaders: number;
-        resolution: number;
-      };
-      /** Ring colours under each player (null for CPUs). */
-      rings: () => (number | null)[];
-      /** Who each player is in this match: man, woman, boy, girl… */
-      genders: () => string[];
-      /** Each player's figure scale (height, width). */
-      bodies: () => { height: number; width: number }[];
-      /** Whether the frame-rate overlay is showing, and its text. */
-      perf: () => { visible: boolean; text: string };
-      /** The end-of-match scene: each player's part and figure, or null. */
-      finale: () => { mood: string; settled: number; head: number }[] | null;
-      /** What each CPU chose to do after the last point (null during play, and for people). */
-      afterPoint: () => (string | null)[];
-      /** The scenery: the crowd's cheer (0..1), and the beach's sun and whales. */
-      venue: () => {
-        id: string;
-        cheer: number;
-        jet: boolean;
-        /** The janitor, helicopter or parakeets are out. */
-        rare: boolean;
-        island: ReturnType<NonNullable<VenueHandle['island']>['state']> | null;
-      };
-      /** Set off scenery now: a cheer, a whale, or a time of day (0..1). */
-      scenery: (what: 'cheer' | 'breach' | 'fluke' | 'jet' | 'rare' | number) => void;
-      /** Fast-forward for tests (1 = normal). */
-      speed: (x: number) => void;
-    };
-  }
-}
+// ---------- Test hook for Playwright (see testHook.ts) ----------
 window.__pickleball = {
   frames: () => frames,
   ready: true,

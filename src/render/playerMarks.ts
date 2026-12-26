@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import type { Rng } from '../sim/rng';
 import { clamp } from '../sim/num';
+import { cssColor } from './color';
 
 /**
  * Ring colours, in order of the people in a match (first person, second, …). Chosen to stand
@@ -20,7 +21,7 @@ export const RING_COLOR_NAMES = ['White', 'Pink', 'Cyan', 'Lavender'] as const;
 export const ringColor = (n: number): number => RING_COLORS[n % RING_COLORS.length]!;
 
 /** CSS colour for a ring (for menus). */
-export const ringCss = (n: number): string => `#${ringColor(n).toString(16).padStart(6, '0')}`;
+export const ringCss = (n: number): string => cssColor(ringColor(n));
 
 /** A flat ring lying on the court, to sit under a player's feet. */
 export function makeRing(color: number): THREE.Mesh {

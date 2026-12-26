@@ -571,44 +571,41 @@ export class Game {
       if (this.tryContact(p, actions[p.id]!)) break;
     }
 
-    // 4. Swings that ended without contact
+    this.missedSwings(dt);
+    if (this.phase === 'inPlay') this.bodyHits();
+    if (this.phase === 'inPlay') this.watchFeet();
+  }
+
+  /** Swings that ended without meeting the ball. */
+  private missedSwings(dt: number): void {
     for (const p of this.players) {
-      if (
-        p.swingButton &&
-        !p.swingConnected &&
-        this.t - p.swingStart >= CONTACT_END &&
-        this.t - p.swingStart < CONTACT_END + dt
-      ) {
+      const since = this.t - p.swingStart;
+      if (p.swingButton && !p.swingConnected && since >= CONTACT_END && since < CONTACT_END + dt)
         this.events.push({ type: 'whiff', player: p.id });
-      }
     }
+  }
 
-    // 5. Ball striking a player's body
-    if (this.phase === 'inPlay' && this.lastHit && this.t - this.lastHit.t > 0.12) {
-      for (const p of this.players) {
-        if (p.team === this.lastHitterTeam) continue;
-        // A player mid-swing gets the paddle there first.
-        const since = this.t - p.swingStart;
-        if (p.swingButton && !p.swingConnected && since >= 0 && since <= CONTACT_END) continue;
-        const dx = this.ball.p.x - p.pos.x;
-        const dz = this.ball.p.z - p.pos.z;
-        if (
-          Math.hypot(dx, dz) < BODY_RADIUS + this.params.ballRadius &&
-          this.ball.p.y < BODY_HEIGHT &&
-          this.ball.p.y > 0.08
-        ) {
-          this.handleRule(this.match.bodyHit(p.id));
-          break;
-        }
-      }
+  /** The ball striking a player's body. */
+  private bodyHits(): void {
+    if (!this.lastHit || this.t - this.lastHit.t <= 0.12) return;
+    const { x, y, z } = this.ball.p;
+    if (y >= BODY_HEIGHT || y <= 0.08) return;
+    for (const p of this.players) {
+      if (p.team === this.lastHitterTeam) continue;
+      // A player mid-swing gets the paddle there first.
+      const since = this.t - p.swingStart;
+      if (p.swingButton && !p.swingConnected && since >= 0 && since <= CONTACT_END) continue;
+      if (Math.hypot(x - p.pos.x, z - p.pos.z) >= BODY_RADIUS + this.params.ballRadius) continue;
+      this.handleRule(this.match.bodyHit(p.id));
+      return;
     }
+  }
 
-    // 6. Feet, for momentum into the kitchen after a volley
-    if (this.phase === 'inPlay') {
-      for (const p of this.players) {
-        this.handleRule(this.match.playerFoot(p.id, p.pos, this.t));
-        if (this.phase !== 'inPlay') break;
-      }
+  /** Feet, for momentum into the kitchen after a volley. */
+  private watchFeet(): void {
+    for (const p of this.players) {
+      this.handleRule(this.match.playerFoot(p.id, p.pos, this.t));
+      if (this.phase !== 'inPlay') return;
     }
   }
 

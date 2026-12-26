@@ -28,6 +28,7 @@ import { SKINS } from '../render/skin';
 import { KINDS, type Kind, NAME_MAX, cleanName, isKind } from './names';
 import { CREDITS, LICENCE_URLS, MADE_BY } from './credits';
 import { clamp } from '../sim/num';
+import type { PadMove } from '../input/padMenu';
 
 const LOOK_SKINS = SKINS.map((s, value) => ({ value, label: s.label }));
 const LOOK_HAIR = [
@@ -99,6 +100,11 @@ export interface ReadyInfo {
     rows: [string, string][];
   }[];
 }
+
+/** The settings that are a T. */
+type KeysOf<T> = {
+  [K in keyof Settings]: Settings[K] extends T ? K : never;
+}[keyof Settings];
 
 type Attrs = Record<string, string | boolean | number | ((e: Event) => void)>;
 function h(
@@ -208,7 +214,7 @@ export class Menus {
   }
 
   /** Gamepad navigation: move focus, select, back. */
-  padNav(dir: 'up' | 'down' | 'left' | 'right' | 'select' | 'back'): void {
+  padNav(dir: PadMove): void {
     if (!this.visible) return;
     if (dir === 'back') {
       this.back();
@@ -367,6 +373,30 @@ export class Menus {
       onchange: (e: Event) => onChange((e.target as HTMLInputElement).checked),
     });
     return h('label', { class: 'field check' }, box, h('span', {}, label));
+  }
+
+  /** A switch for one of the settings. */
+  private setting(label: string, key: KeysOf<boolean>): HTMLElement {
+    return this.toggle(label, this.settings[key], (v) => {
+      this.settings[key] = v;
+      this.save();
+    });
+  }
+
+  /** A slider for one of the settings, from 0 to `max`. */
+  private slider(label: string, key: KeysOf<number>, max: number, step: number): HTMLElement {
+    const bar = h('input', {
+      type: 'range',
+      min: 0,
+      max,
+      step,
+      value: this.settings[key],
+      oninput: (e: Event) => {
+        this.settings[key] = Number((e.target as HTMLInputElement).value);
+        this.save();
+      },
+    });
+    return h('label', { class: 'field' }, h('span', {}, label), bar);
   }
 
   /** The name of whoever plays position `i`. Clearing it brings back their random name. */
@@ -659,10 +689,7 @@ export class Menus {
         'Press a shot just before the ball reaches you. Hold a direction while you hit to aim. On a serve: move left or right first, then a shot button drops the ball and hits it (dink = soft, drive = deep, lob = high).',
       ),
       h('div', { class: 'grid two' }, ...cards),
-      this.toggle('Show this before every match', this.settings.controlsPopup, (v) => {
-        this.settings.controlsPopup = v;
-        this.save();
-      }),
+      this.setting('Show this before every match', 'controlsPopup'),
       h(
         'div',
         { class: 'row' },
@@ -707,17 +734,6 @@ export class Menus {
         this.save();
       },
     );
-    const volume = h('input', {
-      type: 'range',
-      min: 0,
-      max: 1,
-      step: 0.05,
-      value: s.volume,
-      oninput: (e: Event) => {
-        s.volume = Number((e.target as HTMLInputElement).value);
-        this.save();
-      },
-    });
     return h(
       'div',
       { class: 'panel wide' },
@@ -730,31 +746,10 @@ export class Menus {
         this.btn('Key test', () => this.show('keytest')),
       ),
       h('h3', {}, 'Sound'),
-      h('label', { class: 'field' }, h('span', {}, 'Volume'), volume),
-      h(
-        'label',
-        { class: 'field' },
-        h('span', {}, 'Background sound (crowd, waves)'),
-        h('input', {
-          type: 'range',
-          min: 0,
-          max: 1,
-          step: 0.05,
-          value: s.ambienceVolume,
-          oninput: (e: Event) => {
-            s.ambienceVolume = Number((e.target as HTMLInputElement).value);
-            this.save();
-          },
-        }),
-      ),
-      this.toggle('Mute', s.muted, (v) => {
-        s.muted = v;
-        this.save();
-      }),
-      this.toggle('Call the score out loud', s.scoreCalls, (v) => {
-        s.scoreCalls = v;
-        this.save();
-      }),
+      this.slider('Volume', 'volume', 1, 0.05),
+      this.slider('Background sound (crowd, waves)', 'ambienceVolume', 1, 0.05),
+      this.setting('Mute', 'muted'),
+      this.setting('Call the score out loud', 'scoreCalls'),
       h('h3', {}, 'Players'),
       h(
         'div',
@@ -762,25 +757,11 @@ export class Menus {
         this.lookPicker(1, s.looks[0]),
         this.lookPicker(2, s.looks[1]),
       ),
-      h(
-        'label',
-        { class: 'field' },
-        h(
-          'span',
-          {},
-          'Body variety: how much heights and builds differ (left = everyone the same)',
-        ),
-        h('input', {
-          type: 'range',
-          min: 0,
-          max: BODY_VARIETY_MAX,
-          step: 0.25,
-          value: s.bodyVariety,
-          oninput: (e: Event) => {
-            s.bodyVariety = Number((e.target as HTMLInputElement).value);
-            this.save();
-          },
-        }),
+      this.slider(
+        'Body variety: how much heights and builds differ (left = everyone the same)',
+        'bodyVariety',
+        BODY_VARIETY_MAX,
+        0.25,
       ),
       h(
         'p',
@@ -788,26 +769,13 @@ export class Menus {
         'Computer players get their own looks. Names and genders are in Match setup. Changes show from the next match. Body variety only changes looks: everyone reaches and runs the same.',
       ),
       h('h3', {}, 'Gameplay'),
-      this.toggle(
+      this.setting(
         'Movement assist (steers you toward the ball when you are not steering)',
-        s.movementAssist,
-        (v) => {
-          s.movementAssist = v;
-          this.save();
-        },
+        'movementAssist',
       ),
-      this.toggle('Show where the ball will land', s.landingMarker, (v) => {
-        s.landingMarker = v;
-        this.save();
-      }),
-      this.toggle('Show the controls before each match', s.controlsPopup, (v) => {
-        s.controlsPopup = v;
-        this.save();
-      }),
-      this.toggle('Show frame rate (F during a match)', s.showPerf, (v) => {
-        s.showPerf = v;
-        this.save();
-      }),
+      this.setting('Show where the ball will land', 'landingMarker'),
+      this.setting('Show the controls before each match', 'controlsPopup'),
+      this.setting('Show frame rate (F during a match)', 'showPerf'),
       this.toggle(
         'Reduce motion (no camera shake or slow-motion moments, a still title screen, and a slower camera at the end of a match)',
         s.reducedMotion,
