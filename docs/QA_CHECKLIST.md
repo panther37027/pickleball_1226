@@ -243,7 +243,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `VEN-21` Wailupe leaves out only the hills behind the camera, from every camera
 - `VEN-22` Only scenery out of reach of shadows is lit at its corners; a location left behind gives back its shadow picture
 - `VEN-23` The gym is fitted out as in the photos: arched end windows, a slanted duct and one into the wall, a closed louvre, panels and curtains on both sides, hoops out from the walls and clear of the bleachers
-- `VEN-24` The gym curtain can only be seen from inside, so the side view looks through it
+- `VEN-24` The gym curtain on the near side is never drawn from the side view, and always from inside
 - `STA-01` Match stats agree with what happened on court (`tests/unit/finale.test.ts`)
 - `STA-02` Shots are counted by kind and team; the longest rally starts again each point
 - `END-01` Winners dance and losers cry, each on their own side of the net and apart from each other

@@ -238,7 +238,8 @@ export function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueSc
     for (const z of zs) windowAt(4.4, 1.3, 4, 1, x, 6, z, x < 0 ? Math.PI / 2 : -Math.PI / 2);
   // Fixed to both side walls: hoops on arms, facing each other across the floor past the ends of
   // the bleachers; blue sound panels along the white; and the divider curtain, tied back in line with
-  // the net. Panels and curtain are one-sided, like the walls, so the side view looks through them.
+  // the net. The panels are one-sided, like the walls, so the side view looks through them.
+  let nearCurtain: THREE.Object3D | null = null;
   for (const s of [1, -1]) {
     // Built against a wall behind it (facing +z), then turned to the wall at -x or +x.
     const wall = new THREE.Group();
@@ -254,7 +255,12 @@ export function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueSc
         wall.add(p);
       }
     }
-    wall.add(curtain());
+    const c = curtain();
+    if (s < 0) {
+      nearCurtain = c;
+      c.userData.dynamic = true; // kept as its own piece, to be hidden: see cull
+    }
+    wall.add(c);
     group.add(wall);
   }
   // The rail the curtain runs along, from wall to wall.
@@ -339,5 +345,10 @@ export function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueSc
     cheer: crowd.cheer,
     rare: janitor,
     setScore: board.set,
+    // The side view looks in from beyond the +x wall: the curtain there would hang in front of the
+    // court, or show as specks along its edge.
+    cull: (camera) => {
+      if (nearCurtain) nearCurtain.visible = camera.position.x < W;
+    },
   };
 }

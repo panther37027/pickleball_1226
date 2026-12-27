@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## v1.13.1 — 2026-12-26
+
+### Fixed
+
+- Hillside gym: the curtain on the near side is no longer drawn in the side view. Specks along its edge showed as a dotted line down the floor.
+
 ## v1.13.0 — 2026-12-26
 
 The Hillside gym, closer to the photos.

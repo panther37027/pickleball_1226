@@ -4,7 +4,7 @@
  * behind it (at z = 0, facing +z) with the floor at y = 0 unless it says otherwise.
  */
 import * as THREE from 'three';
-import { box, std } from './venueKit';
+import { box, matte, std } from './venueKit';
 
 /** A shape from triangles listed corner by corner, seen only from their front. */
 function sheet(corners: THREE.Vector3[], m: THREE.Material): THREE.Mesh {
@@ -238,13 +238,11 @@ const CURTAIN: readonly [y: number, r: number, cloth: 'blue' | 'net'][] = [
 ];
 
 /**
- * The divider curtain pulled back to the wall and tied: brown netting over a blue skirt, in folds.
- * Only the half that faces the room is there, so the side view looks through it from behind.
+ * The divider curtain pulled back to the wall and tied: brown netting over a blue skirt, in folds,
+ * in one piece with its colours on its points. Only the half that faces the room is there.
  */
-export function curtain(): THREE.Group {
-  const o = new THREE.Group();
-  o.name = 'curtain';
-  const cloth = { blue: std(0x2a66d0), net: std(0xab9a76) };
+export function curtain(): THREE.Mesh {
+  const cloth = { blue: new THREE.Color(0x2a66d0), net: new THREE.Color(0xab9a76) };
   const N = 28;
   const HALF = 1.4; // radians either way from facing the room
   const at = (y: number, r: number, i: number) => {
@@ -252,15 +250,19 @@ export function curtain(): THREE.Group {
     const fold = r * (1 + 0.09 * Math.cos(a) * Math.cos(i * Math.PI * 0.5));
     return new THREE.Vector3(Math.sin(a) * fold, y, Math.cos(a) * fold);
   };
-  const corners: Record<'blue' | 'net', THREE.Vector3[]> = { blue: [], net: [] };
+  const corners: THREE.Vector3[] = [];
+  const colors: number[] = [];
   for (let k = 0; k + 1 < CURTAIN.length; k++) {
     const [y0, r0, what] = CURTAIN[k]!;
     const [y1, r1] = CURTAIN[k + 1]!;
     for (let i = 0; i < N; i++) {
       const [a, b, c, d] = [at(y0, r0, i), at(y0, r0, i + 1), at(y1, r1, i + 1), at(y1, r1, i)];
-      corners[what].push(a, b, c, a, c, d);
+      corners.push(a, b, c, a, c, d);
+      for (let n = 0; n < 6; n++) colors.push(...cloth[what].toArray());
     }
   }
-  o.add(sheet(corners.blue, cloth.blue), sheet(corners.net, cloth.net));
+  const o = sheet(corners, matte({ vertexColors: true }));
+  o.geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  o.name = 'curtain';
   return o;
 }

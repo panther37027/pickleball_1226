@@ -10,7 +10,7 @@ import { WAILUPE_TERRAIN } from '../../src/render/wailupeTerrain';
 import type { GameAssets } from '../../src/render/assets';
 import { VENUES, type VenueId, loadVenue } from '../../src/render/venues';
 import { hoop } from '../../src/render/venueKit';
-import { archTop, archedWindow, curtain, duct, louvre, wallHoop } from '../../src/render/gymParts';
+import { archTop, archedWindow, duct, louvre, wallHoop } from '../../src/render/gymParts';
 import { DAY_LENGTH, buildIsland, dayState } from '../../src/render/island';
 import { crowdMotion } from '../../src/render/crowd';
 import { HALF_LENGTH, HALF_WIDTH } from '../../src/sim/court';
@@ -370,23 +370,27 @@ describe('venues', () => {
     }
   });
 
-  it('VEN-24 the gym curtain can only be seen from inside, so the side view looks through it', () => {
-    const c = curtain();
-    c.updateMatrixWorld(true);
-    const hits = (from: number) => {
-      let n = 0;
-      for (let x = -0.45; x <= 0.45; x += 0.05)
-        for (let y = 0.5; y < 6.5; y += 0.5) {
-          const ray = new THREE.Raycaster(
-            new THREE.Vector3(x, y, from),
-            new THREE.Vector3(0, 0, -Math.sign(from)),
-          );
-          n += ray.intersectObject(c, true).length ? 1 : 0;
-        }
-      return n;
+  it('VEN-24 the gym curtain on the near side is never drawn from the side view, and always from inside', () => {
+    const scene = new THREE.Scene();
+    const v = loadVenue(scene, 'gym', null);
+    scene.updateMatrixWorld(true);
+    const near = v.group.getObjectByName('curtain')!; // the other is merged with the scenery
+    expect(near.getWorldPosition(new THREE.Vector3()).x).toBeGreaterThan(12);
+    const drawn = ({ pos }: { pos: { x: number; y: number; z: number } }) => {
+      const camera = new THREE.PerspectiveCamera();
+      camera.position.set(pos.x, pos.y, pos.z);
+      camera.updateMatrixWorld();
+      v.cull!(camera);
+      return near.visible;
     };
-    expect(hits(5)).toBeGreaterThan(150);
-    expect(hits(-5)).toBe(0);
+    for (const z of [-12, -5, 0, 5, 12])
+      expect(drawn(cameraTarget('broadcast', { focus: vec(), ball: vec(0, 1, z) }))).toBe(false);
+    for (const side of ['near', 'far'] as const)
+      expect(drawn(cameraTarget('chase', { focus: vec(2, 0, 6), ball: vec(), side }))).toBe(true);
+    for (let i = 0; i < 16; i++) {
+      expect(drawn(orbitPose((ORBIT_TIME * i) / 16))).toBe(true);
+      expect(drawn(switchCamera(i / 16))).toBe(true);
+    }
   });
 
   it('VEN-14 Jones Farm: the volleyball net runs across its court, and people on the benches have laptops', () => {

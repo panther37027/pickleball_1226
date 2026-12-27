@@ -331,6 +331,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 - [x] Bob's own build, white shirt, blue cap, team-coloured shorts
 - [x] Tests: VEN-19, VEN-23..24, CHR-17..18, NAM-08
 - [ ] Hands-on look: Dan, against the real gym
+- [x] v1.13.1: the near curtain is never drawn from the side view (VEN-24)
 
 ---
 

@@ -42,6 +42,8 @@ export interface VenueScene {
   rare?: RareEvent;
   /** Show the score on the venue's scoreboards. Cheap to call every frame. */
   setScore(teams: readonly ScoreboardTeam[]): void;
+  /** Hide scenery the camera can't see, or shouldn't. Call before drawing. */
+  cull?(camera: THREE.Camera): void;
 }
 
 export interface VenueHandle extends VenueScene {
@@ -50,8 +52,6 @@ export interface VenueHandle extends VenueScene {
   /** The ball sound on this floor. */
   surface: Surface;
   ambience: AmbienceKind;
-  /** Hide scenery the camera can't see. Call before drawing. */
-  cull?: (camera: THREE.Camera) => void;
 }
 
 /** Stands in for a location until it's built. */
@@ -124,6 +124,11 @@ export function loadVenue(
   }
   const v = VENUES[id](scene, assets);
   mergeStatic(v.group);
-  v.cull = sliceCuller(v.group);
+  const own = v.cull;
+  const slices = sliceCuller(v.group);
+  v.cull = (camera) => {
+    own?.(camera);
+    slices(camera);
+  };
   return v;
 }
