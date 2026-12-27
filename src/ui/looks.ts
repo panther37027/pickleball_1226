@@ -16,6 +16,9 @@ const HAIR_FOR = {
   'older-woman': ['Hair_Long', 'Hair_Buns'],
 } as const;
 
+/** Bob's shorts and cap. */
+const BOB_BLUE = 0x1c3f94;
+
 export function modelLook(o: {
   /** The player, 0 to 3. */
   id: number;
@@ -25,6 +28,8 @@ export function modelLook(o: {
   picked: LookChoice | null;
   /** The first CPU's skin tone; the others take the next ones. */
   firstSkin: number;
+  /** Bob of the Hillside gym: see isBob. */
+  bob?: boolean;
 }): ModelLook {
   const { id, kind, picked } = o;
   const adult = kind === 'male' || kind === 'female';
@@ -42,6 +47,16 @@ export function modelLook(o: {
       : CPU_HAIR_COLORS[id % CPU_HAIR_COLORS.length]!,
   };
   if (!older) return look;
+  if (o.bob)
+    return {
+      ...look,
+      build: 'bob',
+      shorts: BOB_BLUE,
+      cap: BOB_BLUE,
+      // Short enough for the cap.
+      hair: look.hair && 'Hair_Buzzed',
+      hairColor: picked ? look.hairColor : GREYS[0]!,
+    };
   // Grey hair, long trousers, and a beard or glasses for some.
   return {
     ...look,

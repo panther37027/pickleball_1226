@@ -123,11 +123,15 @@ export function lookIndex(c: SetupChoices, position: number): 0 | 1 | null {
   return (Object.keys(devices).indexOf(String(position)) % 2) as 0 | 1;
 }
 
+export const BOB = 'Bob';
+/** Bob himself, with the build and clothes of his own (see modelLook): an older man of that name there. */
+export const isBob = (venue: SetupChoices['venue'], who: Person): boolean =>
+  venue === 'gym' && who.kind === 'older-man' && who.name.toLowerCase() === BOB.toLowerCase();
+
 /**
  * Bob, an older man, is the suggestion for one computer player at the gym (an opponent if there is
  * one). Only a default: his name and kind can be changed like anyone's. Null where he isn't.
  */
-export const BOB = 'Bob';
 export function bobAt(c: SetupChoices): number | null {
   if (c.venue !== 'gym') return null;
   const all = positions(c);

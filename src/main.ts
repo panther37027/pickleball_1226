@@ -57,7 +57,7 @@ import {
 import { NameTags } from './ui/nameTags';
 import { Menus } from './ui/screens';
 import { locationFromUrl, nextLocation, randomLocation } from './ui/location';
-import { type Chosen, type Person, lookIndex, personAt, suggest } from './ui/names';
+import { isBob, type Chosen, type Person, lookIndex, personAt, suggest } from './ui/names';
 import { loadSettings, p2KeysFor, saveSettings } from './ui/settings';
 import {
   type GameSetup,
@@ -211,7 +211,9 @@ function buildPlayers(): void {
   const shapeRng = createRng(seed * 7919 + 17);
   playerViews = game.players.map((p) => {
     const view = makePlayerView(p.id, assets);
-    applyBodyShape(view.root, bodyShape(shapeRng, settings.bodyVariety));
+    const shape = bodyShape(shapeRng, settings.bodyVariety);
+    // Bob is always the same size.
+    if (!isBob(venue.id, people[p.id]!)) applyBodyShape(view.root, shape);
     scene.add(view.root);
     return view;
   });
@@ -232,6 +234,7 @@ function makePlayerView(id: number, assets: ReturnType<typeof getAssets>): Playe
     shirt: shirtOf(game, id),
     picked: human === null ? null : settings.looks[human]!,
     firstSkin,
+    bob: isBob(venue.id, people[id]!),
   });
   const fig = assets ? buildFigure(assets, look) : null;
   if (assets && fig) return new ModelCharacter(assets, fig);

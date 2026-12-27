@@ -10,6 +10,7 @@
  */
 import * as THREE from 'three';
 import type { Vec3 } from '../sim/vec';
+import { HEADWEAR } from './age';
 import type { GameAssets } from './assets';
 import { type FinalePose, type PlayerView, type ServePose, holdWeight } from './character';
 import type { Figure } from './figure';
@@ -221,9 +222,10 @@ export class ModelCharacter implements PlayerView, SquadMember {
   get solid(): SquadMember['solid'] {
     const out: { mesh: THREE.Mesh; joint: THREE.Object3D | (() => THREE.Object3D) }[] = [];
     const head = this.bone('Head');
-    head?.getObjectByName('glasses')?.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) out.push({ mesh: o as THREE.Mesh, joint: head });
-    });
+    for (const name of HEADWEAR)
+      head?.getObjectByName(name)?.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) out.push({ mesh: o as THREE.Mesh, joint: head });
+      });
     const held = this.paddle && meshIn(this.paddle);
     const dropped = this.dropped && meshIn(this.dropped);
     if (held && dropped)

@@ -10,6 +10,7 @@ import { WAILUPE_TERRAIN } from '../../src/render/wailupeTerrain';
 import type { GameAssets } from '../../src/render/assets';
 import { VENUES, type VenueId, loadVenue } from '../../src/render/venues';
 import { hoop } from '../../src/render/venueKit';
+import { archTop, archedWindow, curtain, duct, louvre, wallHoop } from '../../src/render/gymParts';
 import { DAY_LENGTH, buildIsland, dayState } from '../../src/render/island';
 import { crowdMotion } from '../../src/render/crowd';
 import { HALF_LENGTH, HALF_WIDTH } from '../../src/sim/court';
@@ -291,11 +292,15 @@ describe('venues', () => {
   });
 
   it('VEN-19 nothing pokes out of the front of a basketball backboard', () => {
-    for (const style of ['square', 'fan'] as const) {
-      const g = hoop(0, 0, 0, style);
+    const onWall = wallHoop(3.4);
+    onWall.position.z = -3.4;
+    for (const [style, g, steel] of [
+      ['square', hoop(0, 0, 0, 'square'), 0x8d9296],
+      ['fan', hoop(0, 0, 0, 'fan'), 0x8d9296],
+      ['on a wall', onWall, 0x1d2224],
+    ] as const) {
       g.updateMatrixWorld(true);
       const ray = new THREE.Raycaster();
-      const steel = 0x8d9296;
       for (let x = -0.55; x <= 0.55; x += 0.05)
         for (let y = 3; y <= 3.9; y += 0.05) {
           ray.set(new THREE.Vector3(x, y, 2), new THREE.Vector3(0, 0, -1));
@@ -305,6 +310,83 @@ describe('venues', () => {
           expect(color.getHex(), `${style} at ${x.toFixed(2)}, ${y.toFixed(2)}`).not.toBe(steel);
         }
     }
+  });
+
+  it('VEN-23 the gym is fitted out as in the photos', () => {
+    const size = (o: THREE.Object3D) => new THREE.Box3().setFromObject(o);
+    const mat = new THREE.MeshBasicMaterial();
+    // The end window's top is an arch: highest in the middle, the same on both sides.
+    const window = size(archedWindow(mat, mat));
+    expect(archTop(0)).toBeGreaterThan(archTop(5) + 0.4);
+    expect(archTop(-3)).toBeCloseTo(archTop(3), 6);
+    expect(window.max.y).toBeGreaterThan(archTop(0));
+    // The left duct's end is slanted: its underside reaches further left than its top.
+    const tube = (duct('bend').children[0] as THREE.Mesh).geometry.attributes.position!;
+    const leftmost = (low: number, high: number) => {
+      let x = Infinity;
+      for (let i = 0; i < tube.count; i++)
+        if (tube.getY(i) > low && tube.getY(i) < high) x = Math.min(x, tube.getX(i));
+      return x;
+    };
+    expect(leftmost(6, 6.2)).toBeLessThan(leftmost(7, 7.3) - 0.5);
+    // The right one ends in the wall.
+    expect(size(duct('into-wall')).min.z).toBeLessThan(0);
+    // The louvre is closed: no way between its slats.
+    const slats = louvre();
+    slats.updateMatrixWorld(true);
+    const ray = new THREE.Raycaster();
+    for (let y = -0.85; y <= 0.85; y += 0.01) {
+      ray.set(new THREE.Vector3(0, y, 2), new THREE.Vector3(0, 0, -1));
+      expect(ray.intersectObject(slats, true)[0]!.point.z, y.toFixed(2)).toBeGreaterThan(0.12);
+    }
+
+    // Before merging, so each fitting is still its own object.
+    const { group } = VENUES.gym(new THREE.Scene(), null);
+    group.updateMatrixWorld(true);
+    const all = (name: string) => {
+      const out: THREE.Object3D[] = [];
+      group.traverse((o) => void (o.name === name && out.push(o)));
+      return out;
+    };
+    const sides = (names: THREE.Object3D[]) =>
+      names.map((o) => Math.sign(size(o).getCenter(new THREE.Vector3()).x)).sort();
+    expect(sides(all('curtain'))).toEqual([-1, 1]);
+    for (const c of all('curtain')) {
+      const middle = size(c).getCenter(new THREE.Vector3());
+      expect(Math.abs(middle.z)).toBeLessThan(0.1); // in line with the net
+      expect(Math.abs(middle.x)).toBeGreaterThan(12); // at the wall
+    }
+    const pads = sides(all('wall-pad'));
+    expect(pads.filter((s) => s < 0).length).toBe(pads.filter((s) => s > 0).length);
+    expect(pads.length).toBeGreaterThan(10);
+    // Hoops: well out from the wall, and in front of the bleachers (x = -9.15), clear of the court.
+    expect(all('hoop')).toHaveLength(4);
+    for (const h of all('hoop')) {
+      const b = size(h);
+      const reach = Math.min(Math.abs(b.min.x), Math.abs(b.max.x));
+      expect(reach).toBeLessThan(9.15);
+      expect(reach).toBeGreaterThan(HALF_WIDTH + 3);
+      expect(Math.min(Math.abs(b.min.z), Math.abs(b.max.z))).toBeGreaterThan(11); // past their end
+    }
+  });
+
+  it('VEN-24 the gym curtain can only be seen from inside, so the side view looks through it', () => {
+    const c = curtain();
+    c.updateMatrixWorld(true);
+    const hits = (from: number) => {
+      let n = 0;
+      for (let x = -0.45; x <= 0.45; x += 0.05)
+        for (let y = 0.5; y < 6.5; y += 0.5) {
+          const ray = new THREE.Raycaster(
+            new THREE.Vector3(x, y, from),
+            new THREE.Vector3(0, 0, -Math.sign(from)),
+          );
+          n += ray.intersectObject(c, true).length ? 1 : 0;
+        }
+      return n;
+    };
+    expect(hits(5)).toBeGreaterThan(150);
+    expect(hits(-5)).toBe(0);
   });
 
   it('VEN-14 Jones Farm: the volleyball net runs across its court, and people on the benches have laptops', () => {

@@ -14,6 +14,8 @@ import {
   lookIndex,
   personAt,
   suggest,
+  isBob,
+  type Person,
 } from '../../src/ui/names';
 import { defaultSettings, parseSettings } from '../../src/ui/settings';
 import { DEFAULT_SETUP, type SetupChoices } from '../../src/ui/setup';
@@ -152,6 +154,15 @@ describe('names and genders', () => {
     expect(who({ names: ['', 'Al', '', ''] })).toEqual(['Al', 'older-man']);
     expect(who({ genders: ['', 'female', '', ''] })).toEqual([s.names.female[1], 'female']);
     expect([...Object.values(RANDOM_NAMES).flat()]).not.toContain(BOB); // just the one
+  });
+
+  it('NAM-08 Bob himself is only an older man called Bob at the gym', () => {
+    const bob: Person = { name: 'Bob', kind: 'older-man' };
+    expect(isBob('gym', bob)).toBe(true);
+    expect(isBob('gym', { ...bob, name: 'bob' })).toBe(true);
+    expect(isBob('gym', { ...bob, name: 'Al' })).toBe(false);
+    expect(isBob('gym', { ...bob, kind: 'male' })).toBe(false);
+    expect(isBob('wailupe', bob)).toBe(false); // they have a Bob of their own
   });
 
   it('NAM-05 people take player 1 or 2’s look from Options; computer players have their own', () => {

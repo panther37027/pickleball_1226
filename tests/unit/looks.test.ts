@@ -18,6 +18,19 @@ describe('how players look', () => {
     });
   });
 
+  it('CHR-17 Bob always has blue shorts and a blue cap, wherever he plays', () => {
+    const bobs = [0, 1, 2, 3].map((id) =>
+      modelLook({ id, kind: 'older-man', shirt: 1, picked: null, firstSkin: 2, bob: true }),
+    );
+    for (const look of bobs) {
+      expect(look).toEqual({ ...bobs[0]!, skin: look.skin }); // the same but for his skin tone
+      expect(look).toMatchObject({ body: 'male', build: 'bob', cap: look.shorts });
+      expect(look.trousers).toBeFalsy();
+      const [r, g, b] = [16, 8, 0].map((s) => (look.shorts >> s) & 255);
+      expect(b).toBeGreaterThan(Math.max(r!, g!) * 1.5);
+    }
+  });
+
   it('CHR-16 computers each get a skin tone of their own, hair to suit, and older ones go grey', () => {
     const four = (kind: (typeof KINDS)[number]['value']) =>
       [0, 1, 2, 3].map((id) => modelLook({ id, kind, shirt: 1, picked: null, firstSkin: 2 }));

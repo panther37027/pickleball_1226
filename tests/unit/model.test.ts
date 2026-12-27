@@ -152,11 +152,47 @@ describe('character models', () => {
     }
   });
 
+  it('CHR-18 Bob is a little shorter and stouter than other older men, in a cap that fits his head', () => {
+    const measure = (build: 'older-man' | 'bob') => {
+      const fig = buildFigure(assets, { ...look, build, cap: 0x1c3f94, hair: 'Hair_Buzzed' })!;
+      fig.model.updateMatrixWorld(true);
+      const body = fig.meshes.find((m) =>
+        /pickleball-body/.test((m.material as THREE.Material).name),
+      )!;
+      const joint = (n: string) => fig.bones.get(n)!.getWorldPosition(new THREE.Vector3());
+      const [low, high] = [joint('pelvis').y, joint('spine_02').y];
+      const p = new THREE.Vector3();
+      const waist = new THREE.Box3();
+      const head = new THREE.Box3();
+      for (let i = 0; i < body.geometry.attributes.position!.count; i++) {
+        body.getVertexPosition(i, p).applyMatrix4(body.matrixWorld);
+        if (p.y > low && p.y < high && Math.abs(p.x) < 0.25) waist.expandByPoint(p);
+        if (p.y > joint('Head').y + 0.1) head.expandByPoint(p);
+      }
+      const cap = new THREE.Box3().setFromObject(fig.bones.get('Head')!.getObjectByName('cap')!);
+      return { waist: waist.getSize(new THREE.Vector3()), head, cap };
+    };
+    const [bob, other] = [measure('bob'), measure('older-man')];
+    const shorter = bob.head.max.y / other.head.max.y;
+    expect(shorter).toBeGreaterThan(0.88);
+    expect(shorter).toBeLessThan(0.98);
+    expect(bob.waist.z).toBeGreaterThan(other.waist.z * 1.08);
+    // Over the top and both sides of the head, but not by much, with a peak out in front (+z).
+    for (const { head, cap } of [bob, other]) {
+      expect(cap.max.y - head.max.y).toBeGreaterThan(0);
+      expect(cap.max.y - head.max.y).toBeLessThan(0.05);
+      expect(cap.max.z - head.max.z).toBeGreaterThan(0.03);
+      expect(cap.max.z - head.max.z).toBeLessThan(0.12);
+      expect(Math.abs(cap.max.x + cap.min.x)).toBeLessThan(0.01);
+    }
+  });
+
   it('CHR-13 all the players are one thing to draw, with every point just where their own parts put it', () => {
     const looks: [ModelLook, number][] = [
       [{ ...look, hair: 'Hair_Buzzed' }, 1.05],
       [{ ...look, body: 'female', hair: 'Hair_Long' }, 0.93],
       [{ ...look, build: 'older-man', hair: 'Hair_SimpleParted', beard: true, glasses: true }, 1],
+      [{ ...look, build: 'bob', hair: 'Hair_Buzzed', cap: 0x1c3f94 }, 1],
       [{ ...look, body: 'female', build: 'girl', hair: 'Hair_Buns' }, 1],
     ];
     const scene = new THREE.Scene();

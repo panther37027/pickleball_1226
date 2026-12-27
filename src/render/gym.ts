@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { GameAssets } from './assets';
 import { buildCourt } from './court';
 import { buildJanitor } from './janitor';
+import { archedWindow, curtain, duct, louvre, wallHoop, wallPad } from './gymParts';
 import { crowdDriver, spectator } from './spectators';
 import {
   ORDER,
@@ -19,6 +20,8 @@ import type { VenueScene } from './venues';
 
 /** Half width, half length, wall height and roof height of the gym (metres). */
 const GYM = { W: 13, L: 17, EAVE: 7, RIDGE: 10.8 } as const;
+/** Half the width of the gap in the middle of the bleachers. */
+const AISLE = 0.75;
 
 export function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueScene {
   const group = new THREE.Group();
@@ -83,9 +86,8 @@ export function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueSc
   const ceiling = new THREE.MeshLambertMaterial({ color: 0x9c6c4a });
   const beam = std(0x6b4630);
   const timber = std(0x7a5238);
-  const blue = std(0x1f3f7a);
+  const blue = std(0x2b59ac);
   const black = std(0x1d2224);
-  const green = std(0x277a5b, { flatShading: false, roughness: 0.45 });
   // Daylight and trees outside.
   const view = canvasTexture(256, 128, (ctx) => {
     ctx.fillStyle = '#e4eeea';
@@ -146,29 +148,6 @@ export function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueSc
     o.rotation.y = turn;
     group.add(o);
   };
-  /** A fat green air duct along a path, with seams and a dark open mouth at the end. */
-  const duct = (points: [number, number, number][], end: THREE.Group) => {
-    const path = new THREE.CatmullRomCurve3(
-      points.map((q) => new THREE.Vector3(...q)),
-      false,
-      'centripetal',
-    );
-    const tube = new THREE.Mesh(new THREE.TubeGeometry(path, 40, 0.62, 16), green);
-    tube.castShadow = true;
-    end.add(tube);
-    const seams = Math.round(path.getLength() / 0.9);
-    for (let n = 0; n <= seams; n++) {
-      const seam = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.035, 6, 18), green);
-      seam.position.copy(path.getPointAt(n / seams));
-      seam.lookAt(seam.position.clone().add(path.getTangentAt(n / seams)));
-      end.add(seam);
-    }
-    const mouth = new THREE.Mesh(new THREE.CircleGeometry(0.57, 18), black);
-    mouth.position.copy(path.getPointAt(1)).add(new THREE.Vector3(0, -0.01, 0));
-    mouth.rotation.x = Math.PI / 2;
-    end.add(mouth);
-  };
-
   // Both ends are alike, so whichever end you play from, the far wall is the one in the photos.
   const board = scoreboard('HILLSIDE GYMNASIUM');
   for (const s of [1, -1]) {
@@ -192,11 +171,14 @@ export function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueSc
       white,
       at,
     );
-    windowAt(10, 2.7, 6, 2, 0, 7.35, -L * s, s > 0 ? 0 : Math.PI);
 
     const end = new THREE.Group();
     end.rotation.y = s > 0 ? 0 : Math.PI;
     const z = -L;
+    // Seven panes wide, under one shallow arch.
+    const window = archedWindow(glass, beam);
+    window.position.set(0, 6, z);
+    end.add(window);
     // The scoreboard hangs under the windows, where the hoop was.
     end.add(box(9.4, 2.7, 0.2, black, 0, 4.4, z + 0.12));
     const face = scoreboardFace(board.material, 9.2, 2.5);
@@ -219,35 +201,14 @@ export function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueSc
         ),
       );
     }
-    // The big green ducts: one sweeps out of the wall and down, the other drops straight.
-    duct(
-      [
-        [-9.8, 7, z + 0.75],
-        [-8.4, 7, z + 0.75],
-        [-7.1, 6.5, z + 0.75],
-        [-6.6, 5.3, z + 0.75],
-        [-6.6, 2.9, z + 0.75],
-      ],
-      end,
-    );
-    duct(
-      [
-        [6.6, 8.2, z + 0.75],
-        [6.6, 5.5, z + 0.75],
-        [6.6, 2.9, z + 0.75],
-      ],
-      end,
-    );
-    // A slatted vent high on the right, and a tied-back divider curtain in each corner.
-    for (let n = 0; n < 7; n++)
-      end.add(box(1.4, 0.13, 0.08, std(0x6d8a7c), 9.4, 4.9 + n * 0.2, z + 0.06));
-    for (const x of [-W + 0.7, W - 0.7]) {
-      const net = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.3, 4.3, 8), std(0xb79f78));
-      net.position.set(x, 4.75, z + 3);
-      const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.5, 2.6, 8), std(0x2463b8));
-      skirt.position.set(x, 1.3, z + 3);
-      end.add(net, skirt);
-    }
+    // The big green ducts: one starts with a slanted end, bends and drops; the other comes down from
+    // the roof and curves away into the wall. A closed silver louvre high on the right.
+    const [left, right] = [duct('bend'), duct('into-wall')];
+    left.position.set(-6.6, 0, z);
+    right.position.set(6.6, 0, z);
+    const slats = louvre();
+    slats.position.set(9.4, 5.5, z);
+    end.add(left, right, slats);
     group.add(end);
 
     // Side wall: s = 1 is the -x wall, s = -1 the +x wall.
@@ -275,19 +236,29 @@ export function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueSc
     [W, [-13.4, 13.4]],
   ] as const)
     for (const z of zs) windowAt(4.4, 1.3, 4, 1, x, 6, z, x < 0 ? Math.PI / 2 : -Math.PI / 2);
-  for (const x of [-W, W])
-    for (const z of [-11.5, 11.5]) {
-      const s = Math.sign(x);
-      const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.06, 18), std(0xf2f2ee));
-      fan.rotation.z = Math.PI / 2;
-      fan.scale.set(0.85, 1, 1.05);
-      fan.position.set(x - s * 1.3, 3.5, z);
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.02, 6, 16), std(0xd9541e));
-      rim.rotation.x = Math.PI / 2;
-      rim.position.set(x - s * 1.6, 3.2, z);
-      group.add(fan, rim, box(1.3, 0.07, 0.07, black, x - s * 0.65, 3.7, z));
-      group.add(box(1.3, 0.07, 0.07, black, x - s * 0.65, 3.2, z));
+  // Fixed to both side walls: hoops on long arms, facing each other across the floor clear of the
+  // bleachers; blue sound panels along the white; and the divider curtain, tied back in line with
+  // the net. Panels and curtain are one-sided, like the walls, so the side view looks through them.
+  for (const s of [1, -1]) {
+    // Built against a wall behind it (facing +z), then turned to the wall at -x or +x.
+    const wall = new THREE.Group();
+    wall.position.x = -W * s;
+    wall.rotation.y = (s * Math.PI) / 2;
+    for (const end of [1, -1]) {
+      const h = wallHoop(3.4);
+      h.position.x = end * 12.5;
+      wall.add(h);
+      for (const u of [3.2, 4.6, 6, 7.4, 11.1, 12.5, 13.9]) {
+        const p = wallPad(1.32, 2.05, blue);
+        p.position.set(end * u, 1.2, 0.02);
+        wall.add(p);
+      }
     }
+    wall.add(curtain());
+    group.add(wall);
+  }
+  // The rail the curtain runs along, from wall to wall.
+  group.add(box(2 * W, 0.06, 0.06, std(0x9a9d9c), 0, EAVE - 0.1, 0));
 
   // Rafters, braces and a ridge beam, with bell lamps hanging between them.
   const slope = Math.atan2(RIDGE - EAVE, W);
@@ -337,11 +308,17 @@ export function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueSc
   for (let r = 0; r < 3; r++) {
     const x = -9.7 - r * 1.1;
     const y = 0.45 + r * 0.55;
-    group.add(box(1.1, 0.1, 22, seat, x, y, 0));
-    group.add(box(1.1, y, 22, riser, x, y / 2 - 0.05, 0));
+    // In two halves: the curtain hangs in the aisle between them.
+    for (const half of [1, -1]) {
+      const long = 11 - AISLE;
+      const mid = half * (AISLE + long / 2);
+      group.add(box(1.1, 0.1, long, seat, x, y, mid));
+      group.add(box(1.1, y, long, riser, x, y / 2 - 0.05, mid));
+    }
     for (let i = 0; i < 8; i++) {
       if (rand() < 0.35) continue;
-      const z = -9.8 + i * 2.8 + (rand() - 0.5) * 1.2;
+      let z = -9.8 + i * 2.8 + (rand() - 0.5) * 1.2;
+      if (Math.abs(z) < AISLE + 0.35) z = Math.sign(z) * (AISLE + 0.35); // not over the aisle
       // Facing the court (+x), near the seat's edge so the legs hang free.
       const at = { x: x + 0.28, y, z, yaw: Math.PI / 2 };
       group.add(...spectator(assets, rand, at, ((r * 9 + i) * 0.618) % 1));

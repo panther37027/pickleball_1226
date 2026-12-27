@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { firstCopies, smoothNormals } from './assets';
+import { isBody } from './clothes';
 import type { Figure } from './figure';
 
 export interface Build {
@@ -233,7 +234,7 @@ function relax(
 /** How far the hips come down with shorter legs, metres before scaling. */
 export const legDrop = (b: Build): number => 0.888 * (1 - b.legs);
 
-export type BuildId = 'boy' | 'girl' | 'older-man' | 'older-woman';
+export type BuildId = 'boy' | 'girl' | 'older-man' | 'older-woman' | 'bob';
 export const BUILDS: Readonly<Record<BuildId, Build>> = {
   boy: {
     scale: 0.72,
@@ -311,21 +312,66 @@ export const BUILDS: Readonly<Record<BuildId, Build>> = {
     smooth: 14,
     stoop: 0.16,
   },
+  // Bob of the Hillside gym: an older man, a little shorter and stouter than the rest.
+  bob: {
+    scale: 0.9,
+    head: 1.08,
+    neck: 1,
+    legs: 0.94,
+    arms: 0.98,
+    trunk: 0.97,
+    shoulders: 0.95,
+    hips: 1.02,
+    thigh: 0.98,
+    calf: 0.95,
+    upperArm: 0.92,
+    foreArm: 0.94,
+    hand: 1.03,
+    foot: 1.03,
+    torso: { hips: [0.2, 0.168], waist: [0.212, 0.2], chest: [0.196, 0.16], k: 0.92 },
+    smooth: 10,
+    stoop: 0.08,
+  },
 };
 
-/** Round glasses, on the head bone in front of the eyes. */
-export function addGlasses(fig: Figure, b: Build): void {
-  const head = fig.bones.get('Head');
-  const eyes = fig.meshes.find((m) => /eyes/i.test((m.material as THREE.Material).name));
-  if (!head || !eyes) return;
+/** The room a mesh takes up, in the model's space. `keep` picks which points count. */
+function extent(
+  fig: Figure,
+  m: THREE.SkinnedMesh,
+  keep: (i: number, at: THREE.Vector3) => boolean = () => true,
+): THREE.Box3 {
   fig.model.updateMatrixWorld(true);
   const home = fig.model.matrixWorld.clone().invert();
   const box = new THREE.Box3();
   const v = new THREE.Vector3();
-  for (let i = 0; i < eyes.geometry.attributes.position!.count; i++) {
-    eyes.getVertexPosition(i, v);
-    box.expandByPoint(v.applyMatrix4(eyes.matrixWorld).applyMatrix4(home));
+  for (let i = 0; i < m.geometry.attributes.position!.count; i++) {
+    m.getVertexPosition(i, v);
+    v.applyMatrix4(m.matrixWorld).applyMatrix4(home);
+    if (keep(i, v)) box.expandByPoint(v);
   }
+  return box;
+}
+
+/** Things worn on the head, by name: ModelCharacter draws them with the player. */
+export const HEADWEAR = ['glasses', 'cap'] as const;
+
+/** Fix something placed in the model's space to the head, to move with it. */
+function wear(fig: Figure, head: THREE.Bone, o: THREE.Group): void {
+  o.updateMatrix();
+  o.matrix.premultiply(head.matrixWorld.clone().invert().multiply(fig.model.matrixWorld));
+  o.matrixAutoUpdate = false;
+  head.add(o);
+}
+
+const eyesOf = (fig: Figure) =>
+  fig.meshes.find((m) => /eyes/i.test((m.material as THREE.Material).name));
+
+/** Round glasses, on the head bone in front of the eyes. */
+export function addGlasses(fig: Figure, b: Build): void {
+  const head = fig.bones.get('Head');
+  const eyes = eyesOf(fig);
+  if (!head || !eyes) return;
+  const box = extent(fig, eyes);
   const frame = new THREE.MeshStandardMaterial({ color: 0x4a2733, roughness: 0.4 });
   const glasses = new THREE.Group();
   const add = (g: THREE.BufferGeometry, x: number, y: number, z: number) => {
@@ -343,9 +389,68 @@ export function addGlasses(fig: Figure, b: Build): void {
   glasses.name = 'glasses';
   glasses.scale.setScalar(b.head * 1.12);
   glasses.position.set(0, (box.min.y + box.max.y) / 2, box.max.z + 0.02);
-  // From the model's space into the head's.
-  glasses.updateMatrix();
-  glasses.matrix.premultiply(head.matrixWorld.clone().invert().multiply(fig.model.matrixWorld));
-  glasses.matrixAutoUpdate = false;
-  head.add(glasses);
+  wear(fig, head, glasses);
+}
+
+/** A baseball cap, fitted to the head: a dome, a button on top, and a curved peak over the eyes. */
+export function addCap(fig: Figure, color: number): void {
+  const head = fig.bones.get('Head');
+  const eyes = eyesOf(fig);
+  const body = fig.meshes.find(isBody);
+  if (!head || !eyes || !body) return;
+  const eyeLine = extent(fig, eyes).max.y;
+  const { skinIndex, skinWeight } = body.geometry.attributes as Record<
+    string,
+    THREE.BufferAttribute
+  >;
+  const bone = body.skeleton.bones.indexOf(head);
+  // The skull above the eyes: no ears or nose.
+  const skull = extent(fig, body, (i, at) => {
+    if (at.y < eyeLine + 0.025) return false;
+    for (let k = 0; k < 4; k++)
+      if (skinIndex!.getComponent(i, k) === bone && skinWeight!.getComponent(i, k) > 0.5)
+        return true;
+    return false;
+  });
+  if (skull.isEmpty()) return;
+  const size = skull.getSize(new THREE.Vector3());
+  const middle = skull.getCenter(new THREE.Vector3());
+  /** Room for the hair. */
+  const GAP = 0.016;
+  const wide = size.x / 2 + GAP;
+  const deep = size.z / 2 + GAP;
+  const tall = size.y + GAP;
+
+  const cloth = new THREE.MeshStandardMaterial({ color, roughness: 0.8 });
+  const cap = new THREE.Group();
+  cap.name = 'cap';
+  const add = (g: THREE.BufferGeometry) => {
+    cap.add(new THREE.Mesh(g, cloth));
+    fig.owned.push(g);
+  };
+  add(new THREE.SphereGeometry(1, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(wide, tall, deep));
+  add(
+    new THREE.CylinderGeometry(1, 1, 0.022, 24, 1, true)
+      .scale(wide, 1, deep)
+      .translate(0, -0.011, 0),
+  );
+  add(new THREE.SphereGeometry(0.009, 8, 6).translate(0, tall, 0));
+  // The peak: from round the front of the dome out over the eyes, its sides curving down.
+  const peak = new THREE.CylinderGeometry(1, 1, 0.006, 32, 6);
+  const p = peak.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const [x, z] = [p.getX(i), p.getZ(i)];
+    p.setXYZ(
+      i,
+      x * wide * 0.93,
+      p.getY(i) - 0.006 - 0.03 * x * x - Math.max(0, z) * 0.014,
+      z > 0 ? z * (deep + 0.075) : z * deep * 0.5,
+    );
+  }
+  peak.computeVertexNormals();
+  add(peak);
+  fig.owned.push(cloth);
+  cap.position.set(middle.x, skull.min.y, middle.z);
+  cap.rotation.x = -0.06; // sitting back a little
+  wear(fig, head, cap);
 }

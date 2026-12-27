@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { type BuildId, type Build, BUILDS, addGlasses, legDrop, reshape } from './age';
+import { type BuildId, type Build, BUILDS, addCap, addGlasses, legDrop, reshape } from './age';
 import type { BodyId, GameAssets } from './assets';
 import { bodyMaterial, clothingColors, isBody, isChild, paintFor, shirtPrint } from './clothes';
 
@@ -13,6 +13,8 @@ export interface ModelLook {
   /** A child or an older person, made from the adult body (see age.ts). */
   build?: BuildId;
   glasses?: boolean;
+  /** A baseball cap's colour (worn by those with a build of their own). */
+  cap?: number;
   /** Skin colour: see SKINS. */
   skin: number;
   /** A hairstyle name from the hair file, or null for none. */
@@ -132,6 +134,7 @@ export function buildFigure(assets: GameAssets, look: ModelLook, lod = false): F
   if (fig.build) {
     reshape(fig, fig.build);
     if (look.glasses && !lod) addGlasses(fig, fig.build);
+    if (look.cap !== undefined && !lod) addCap(fig, look.cap);
     model.scale.multiplyScalar(fig.build.scale);
     model.position.y -= legDrop(fig.build) * fig.build.scale;
   }

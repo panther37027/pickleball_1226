@@ -201,6 +201,8 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `CHR-14` Fingers fixed to the hand look the same, with 26 joints a player instead of 66, whatever the hair (`tests/unit/model.test.ts`)
 - `CHR-15` People look as picked in Options, whoever they are; bald if they like (`tests/unit/looks.test.ts`)
 - `CHR-16` Computers each get a skin tone of their own, hair to suit, and older ones go grey (`tests/unit/looks.test.ts`)
+- `CHR-17` Bob always has blue shorts and a blue cap, wherever he plays (`tests/unit/looks.test.ts`)
+- `CHR-18` Bob is a little shorter and stouter than other older men, in a cap that fits his head (`tests/unit/model.test.ts`)
 - `TXT-01` The score line: "You" for one person, each device for more, and games in a longer match (`tests/unit/matchText.test.ts`)
 - `TXT-02` The prompt: how to serve, get ready to receive, or let it bounce; nothing for CPUs
 - `TXT-03` The controls screen has a card for each person with their own keys or buttons
@@ -240,6 +242,8 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `VEN-20` Each location's still scenery is only a few pieces to draw, and none of it beyond the reach of shadows looks for any
 - `VEN-21` Wailupe leaves out only the hills behind the camera, from every camera
 - `VEN-22` Only scenery out of reach of shadows is lit at its corners; a location left behind gives back its shadow picture
+- `VEN-23` The gym is fitted out as in the photos: arched end windows, a slanted duct and one into the wall, a closed louvre, panels and curtains on both sides, hoops well out from the walls
+- `VEN-24` The gym curtain can only be seen from inside, so the side view looks through it
 - `STA-01` Match stats agree with what happened on court (`tests/unit/finale.test.ts`)
 - `STA-02` Shots are counted by kind and team; the longest rally starts again each point
 - `END-01` Winners dance and losers cry, each on their own side of the net and apart from each other
@@ -279,6 +283,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `NAM-05` People take player 1's or 2's look from Options; computer players have their own
 - `NAM-06` At Jones Farm the four are always Brian, Dan, Prathamesh and Joe, in any order; typing one of their names swaps places
 - `NAM-07` At Wailupe a random four of the sixteen regulars turn up, each the right age
+- `NAM-08` Bob himself is only an older man called Bob at the gym
 - `LOC-01` A link opens the game at its location: `/gym`, `?location=gym` or `#gym` (`tests/unit/location.test.ts`)
 - `LOC-02` Without a link the location is random, each as likely as the others
 - `LOC-03` Stepping through the locations goes round them all, either way
@@ -375,7 +380,7 @@ Record build/commit, browser, OS, keyboard model, date, tester.
 - [ ] Red/yellow vs blue/green shirts are easy to tell apart on both venues; the ring under each person is visible on both courts and never flickers
 - [ ] Body variety: tall and short, broad and slim players look natural (no stretched arms, the paddle stays in the hand); at the top of the slider too
 - [ ] Between points: CPUs stroll, wait, meet their partner or fetch the ball (walking, not jogging in slow motion); reactions vary (dance, fist pump, arms up; slump, head shake, look up)
-- [ ] Hillside gym: the scoreboard is readable and right from both ends, green ducts, windows and wood walls look like the photos, no rafter shadows on the court
+- [ ] Hillside gym: the scoreboard is readable and right from both ends, green ducts, arched windows, louvre, blue panels, curtain and wood walls look like the photos, the curtain never hides the court from the side, no rafter shadows on the court
 - [ ] Gym crowd: small hand and head movements, arms up and applause after a rally of 8 or more hits
 - [ ] Beach: sea on every side, slow clouds, sunrise and sunset, court easy to read at night, a whale every three to seven minutes; people under the umbrellas move a little and cheer; shadows are faint
 - [ ] Wailupe: bird calls sound natural and not too loud, and so does the stream; the ridges, lawn, houses and sea look right from both ends
