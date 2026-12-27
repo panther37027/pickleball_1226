@@ -16,6 +16,7 @@ import { Jets } from './jets';
 import { TYPING } from './crowd';
 import { buildPaddle } from './paddle';
 import { crowdDriver, spectator } from './spectators';
+import { seededRandom } from './seeded';
 import {
   basketballLines,
   box,
@@ -26,7 +27,6 @@ import {
   wideGround,
   scoreboard,
   scoreboardFace,
-  seededRandom,
   std,
 } from './venueKit';
 import type { VenueScene } from './venues';

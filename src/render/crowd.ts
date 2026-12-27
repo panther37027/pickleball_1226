@@ -4,14 +4,25 @@
  */
 import * as THREE from 'three';
 import type { GameAssets } from './assets';
+import { MOST_WATCHERS, Watchers } from './watchers';
 import { SKIN_UNIFORMS, bodyMaterial, isBody, paintFor } from './clothes';
-import { type Figure, type ModelLook, aimBone, buildFigure, turnBone } from './figure';
+import { type Figure, type ModelLook, aimBone, buildFigure } from './figure';
 
 const UP = new THREE.Vector3(0, 1, 0);
 
-/** Drives every spectator at once: seconds, and how hard they're cheering (0..1). */
-export const crowdMotion = { crowdTime: { value: 0 }, crowdCheer: { value: 0 } };
-/** Per-vertex movement baked with each spectator (see bakeFigure), used by the crowd's shader. */
+/** Which way every spectator is looking. */
+export const watchers = new Watchers();
+/** Drives every spectator at once: seconds, how hard they're cheering (0..1), and their heads. */
+export const crowdMotion = {
+  crowdTime: { value: 0 },
+  crowdCheer: { value: 0 },
+  crowdLook: { value: watchers.turns },
+};
+/**
+ * Per-vertex movement baked with each spectator (see bakeFigure), used by the crowd's shader.
+ * crowdHead: the way to the neck (x, z), and how much the point turns with the head. crowdSeed:
+ * their own timing, and their place among the watchers.
+ */
 export const CROWD_ATTRIBUTES = [
   'crowdSway',
   'crowdHead',
@@ -21,8 +32,8 @@ export const CROWD_ATTRIBUTES = [
 ] as const;
 
 /**
- * Let a crowd material move its figures on the graphics card: hands shift a little, heads turn
- * now and then, and arms go up for a cheer, each spectator in their own time. The whole crowd
+ * Let a crowd material move its figures on the graphics card: hands shift a little, heads follow
+ * the ball, and arms go up for a cheer, each spectator in their own time. The whole crowd
  * still draws as a few still meshes, with no skeletons to update. Bodies (`skins`) carry their skin
  * colour on the shape too (`crowdSkin`: the colour, and how strongly its painting shows).
  */
@@ -44,8 +55,9 @@ function moveCrowd(m: THREE.MeshStandardMaterial, skins: boolean): THREE.MeshSta
         '#include <common>',
         `#include <common>
         attribute vec3 crowdSway; attribute vec3 crowdHead; attribute vec3 crowdArms;
-        attribute float crowdSeed;
+        attribute vec2 crowdSeed;
         uniform float crowdTime; uniform float crowdCheer;
+        uniform float crowdLook[ ${MOST_WATCHERS} ];
         ${skins ? 'attribute vec4 crowdSkin; varying vec4 vCrowdSkin;' : ''}`,
       )
       .replace(
@@ -53,14 +65,17 @@ function moveCrowd(m: THREE.MeshStandardMaterial, skins: boolean): THREE.MeshSta
         `#include <begin_vertex>
         ${skins ? 'vCrowdSkin = crowdSkin;' : ''}
         {
-          float s = crowdSeed * 6.2832;
+          float own = crowdSeed.x;
+          float s = own * 6.2832;
           float t = crowdTime;
-          float up = smoothstep(crowdSeed * 0.35, 0.65 + crowdSeed * 0.35, crowdCheer);
-          float sway = 0.5 + 0.5 * sin(t * (0.7 + 0.5 * crowdSeed) + s);
-          // Glances: mostly still, with a slow turn one way or the other.
-          float g = sin(t * 0.31 + s * 3.0) + sin(t * 0.47 + s * 5.0);
-          float look = sign(g) * smoothstep(0.35, 1.3, abs(g));
-          transformed += crowdSway * sway * (1.0 - up) + crowdHead * look * (1.0 - 0.6 * up);
+          float up = smoothstep(own * 0.35, 0.65 + own * 0.35, crowdCheer);
+          float sway = 0.5 + 0.5 * sin(t * (0.7 + 0.5 * own) + s);
+          // The head turns about the neck.
+          float turn = crowdLook[ int(crowdSeed.y + 0.5) ] * crowdHead.z * (1.0 - 0.6 * up);
+          vec2 d = -crowdHead.xy;
+          float c = cos(turn), n = sin(turn);
+          transformed.xz += vec2(c * d.x + n * d.y, c * d.y - n * d.x) - d;
+          transformed += crowdSway * sway * (1.0 - up);
           transformed += crowdArms * up * (0.88 + 0.12 * sin(t * 12.0 + s * 4.0));
           transformed.y += up * 0.07 * abs(sin(t * 7.0 + s));
         }`,
@@ -207,11 +222,27 @@ function givePhone(fig: Figure): void {
   }
 }
 
+/** For each point (at `pos`, in the world): the way to the neck, and how much it turns with the head. */
+function headTurn(m: THREE.SkinnedMesh, pos: Float32Array, neck: THREE.Vector3): Float32Array {
+  const { skinIndex, skinWeight } = m.geometry.attributes as Record<string, THREE.BufferAttribute>;
+  const share = m.skeleton.bones.map((b) =>
+    /^Head/.test(b.name) ? 1 : b.name === 'neck_01' ? 0.45 : 0,
+  );
+  const out = new Float32Array(pos.length);
+  for (let i = 0; i < pos.length / 3; i++) {
+    let w = 0;
+    for (let k = 0; k < 4; k++)
+      w += skinWeight!.getComponent(i, k) * (share[skinIndex!.getComponent(i, k)] ?? 0);
+    out.set([neck.x - pos[i * 3]!, neck.z - pos[i * 3 + 2]!, w], i * 3);
+  }
+  return out;
+}
+
 /**
  * A still figure for the crowd: the light body in one frame of a clip, baked into plain meshes
- * (no skeleton to update each frame). `place` positions it in the world. Three more poses are
+ * (no skeleton to update each frame). `place` positions it in the world. Two more poses are
  * baked as offsets from the first, for the shader to blend in: hands a moment later in the clip,
- * head turned, and arms up. `seed` (0..1) gives this one its own timing.
+ * and arms up. `seed` (0..1) gives this one its own timing.
  */
 export function bakeFigure(
   assets: GameAssets,
@@ -266,6 +297,11 @@ export function bakeFigure(
     });
   };
   const still = shoot();
+  const neck = (
+    fig.bones.get('neck_01')?.getWorldPosition(new THREE.Vector3()) ?? pelvis.clone()
+  ).applyMatrix4(to);
+  const facing = new THREE.Vector3(0, 0, 1).transformDirection(to);
+  const seat = watchers.add({ x: neck.x, z: neck.z, yaw: Math.atan2(facing.x, facing.z), seed });
   const rest = new Map([...fig.bones.values()].map((b) => [b, b.quaternion.clone()]));
   const restore = () => {
     for (const [b, q] of rest) b.quaternion.copy(q);
@@ -274,9 +310,6 @@ export function bakeFigure(
   if (clip) mixer.setTime((time + (tweak ? 0 : 0.8)) % clip.duration);
   pose(1);
   const swayed = shoot();
-  restore();
-  turnBone(fig.bones.get('Head'), UP, 0.5);
-  const turned = shoot();
   restore();
   for (const s of ['l', 'r']) {
     const ua = fig.bones.get(`upperarm_${s}`);
@@ -302,12 +335,11 @@ export function bakeFigure(
     if (src.attributes.uv) g.setAttribute('uv', src.attributes.uv);
     if (src.attributes.color) g.setAttribute('color', src.attributes.color);
     g.setAttribute('crowdSway', offset(swayed[k]!));
-    g.setAttribute('crowdHead', offset(turned[k]!));
+    g.setAttribute('crowdHead', new THREE.BufferAttribute(headTurn(m, pos, neck), 3));
     g.setAttribute('crowdArms', offset(cheering[k]!));
-    g.setAttribute(
-      'crowdSeed',
-      new THREE.BufferAttribute(new Float32Array(pos.length / 3).fill(seed), 1),
-    );
+    const own = new Float32Array((pos.length / 3) * 2);
+    for (let i = 0; i < own.length; i += 2) own.set([seed, seat], i);
+    g.setAttribute('crowdSeed', new THREE.BufferAttribute(own, 2));
     // Keep triangles facing outward: a mirroring transform reverses their winding.
     const flip = new THREE.Matrix4().multiplyMatrices(to, m.matrixWorld).determinant() < 0;
     if (src.index && flip) {
@@ -316,7 +348,7 @@ export function bakeFigure(
       g.setIndex(new THREE.BufferAttribute(idx, 1));
     } else g.setIndex(src.index);
     g.computeVertexNormals();
-    const own = m.material as THREE.MeshStandardMaterial;
+    const material = m.material as THREE.MeshStandardMaterial;
     const mat = isBody(m)
       ? crowdMaterial(
           // A Hawaiian shirt's wearer has plain skin, so men's and women's are the same.
@@ -324,14 +356,14 @@ export function bakeFigure(
           true,
           () => bodyMaterial(assets.skins.get(look.body) ?? null, look.skin, look.aloha),
         )
-      : crowdMaterial(own.name, false, () => {
-          const shared = own.clone();
+      : crowdMaterial(material.name, false, () => {
+          const shared = material.clone();
           shared.color.set(0xffffff);
           shared.vertexColors = true;
           return shared;
         });
     // Colours go on the shape, so everyone's skin, hair and eyes are drawn together.
-    const tone = isBody(m) ? new THREE.Color(look.skin) : own.color;
+    const tone = isBody(m) ? new THREE.Color(look.skin) : material.color;
     const n = pos.length / 3;
     const c = new Float32Array(n * 4);
     for (let i = 0; i < n; i++)

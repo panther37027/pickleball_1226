@@ -3,6 +3,7 @@
  * and the painted lines, hoops and fences of an outdoor basketball court.
  */
 import * as THREE from 'three';
+import { seededRandom } from './seeded';
 import { curve, paintLines, straight } from './lines';
 
 export interface ScoreboardTeam {
@@ -11,15 +12,6 @@ export interface ScoreboardTeam {
   serving: boolean;
   /** CSS colour. */
   color: string;
-}
-
-/**
- * The same run of random numbers (0..1) on every visit, so scenery and crowds always look the same.
- * `seed` is a whole number above 0.
- */
-export function seededRandom(seed: number): () => number {
-  let s = seed;
-  return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
 }
 
 const canDraw = () =>

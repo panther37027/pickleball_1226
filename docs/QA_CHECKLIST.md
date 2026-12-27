@@ -254,6 +254,11 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `VEN-22` Only scenery out of reach of shadows is lit at its corners; a location left behind gives back its shadow picture
 - `VEN-23` The gym is fitted out as in the photos: arched end windows, a slanted duct and one into the wall, a closed louvre, panels and curtains on both sides, hoops out from the walls and clear of the bleachers
 - `VEN-24` The gym curtain on the near side is never drawn from the side view, and always from inside
+- `VEN-25` Every location's spectators watch the ball, and none of them share a place
+- `CRW-01` Spectators' heads follow the ball from one end of the court to the other, and back (`tests/unit/watchers.test.ts`)
+- `CRW-02` Everyone does it differently: some late, some less, and all glance away at times
+- `CRW-03` No head turns too far or too fast, even when the ball jumps or goes behind
+- `CRW-04` The same every visit; a pause changes nothing; a new location starts empty
 - `STA-01` Match stats agree with what happened on court (`tests/unit/finale.test.ts`)
 - `STA-02` Shots are counted by kind and team; the longest rally starts again each point
 - `END-01` Winners dance and losers cry, each on their own side of the net and apart from each other
@@ -422,7 +427,8 @@ Record build/commit, browser, OS, keyboard model, date, tester.
 - [ ] Body variety: tall and short, broad and slim players look natural (no stretched arms, the paddle stays in the hand); at the top of the slider too
 - [ ] Between points: CPUs stroll, wait, meet their partner or fetch the ball (walking, not jogging in slow motion); reactions vary (dance, fist pump, arms up; slump, head shake, look up)
 - [ ] Hillside gym: the scoreboard is readable and right from both ends, green ducts, arched windows, louvre, blue panels, curtain and wood walls look like the photos, the curtain never hides the court from the side, no rafter shadows on the court
-- [ ] Gym crowd: small hand and head movements, arms up and applause after a rally of 8 or more hits
+- [ ] Every crowd follows the ball, not all together, with nothing odd at the neck
+- [ ] Gym crowd: small hand movements, arms up and applause after a rally of 8 or more hits
 - [ ] Beach: sea on every side, slow clouds, sunrise and sunset, court easy to read at night, a whale every three to seven minutes; people under the umbrellas move a little and cheer; shadows are faint
 - [ ] Wailupe: bird calls sound natural and not too loud, and so does the stream; the ridges, lawn, houses and sea look right from both ends
 - [ ] Jones Farm: the scoreboard is readable from both ends; the blue court and ball are easy to see

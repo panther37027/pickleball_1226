@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import type { AmbienceKind, Surface } from '../audio/sfx';
 import type { GameAssets } from './assets';
-import { isCrowdMaterial } from './crowd';
+import { isCrowdMaterial, watchers } from './crowd';
 import { buildGym } from './gym';
 import { type IslandScene, isYuccaMaterial } from './island';
 import type { Jets } from './jets';
@@ -122,6 +122,7 @@ export function loadVenue(
       }
     });
   }
+  watchers.clear();
   const v = VENUES[id](scene, assets);
   mergeStatic(v.group);
   const own = v.cull;

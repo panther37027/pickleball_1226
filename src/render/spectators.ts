@@ -1,7 +1,7 @@
 /** People watching from the side: seated figures that move a little, and cheer long rallies. */
 import * as THREE from 'three';
 import type { GameAssets } from './assets';
-import { type PoseTweak, bakeFigure, crowdMotion } from './crowd';
+import { type PoseTweak, bakeFigure, crowdMotion, watchers } from './crowd';
 import { MODEL_HAIR_COLORS, type ModelLook } from './figure';
 import { SKINS } from './skin';
 import { std } from './venueKit';
@@ -100,7 +100,10 @@ export function spectator(
 /** How long spectators keep their arms up after a long rally, seconds. */
 const CHEER_TIME = 2.6;
 
-/** Moves a venue's spectators: small movements all the time, arms up when they cheer. */
+/** Where the ball is on screen: set before a venue is updated. */
+export const watched = { x: 0, z: 0 };
+
+/** Moves a venue's spectators: eyes on the ball, small movements all the time, arms up to cheer. */
 export function crowdDriver(): { update: (t: number) => void; cheer: () => void } {
   let last: number | null = null;
   let cheerFor = 0;
@@ -110,6 +113,7 @@ export function crowdDriver(): { update: (t: number) => void; cheer: () => void 
       const dt = last === null ? 0 : Math.min(0.1, Math.max(0, t - last));
       last = t;
       crowdMotion.crowdTime.value += dt;
+      watchers.update(dt, watched);
       cheerFor = Math.max(0, cheerFor - dt);
       // Up quickly, down slowly.
       const want = cheerFor > 0 ? 1 : 0;

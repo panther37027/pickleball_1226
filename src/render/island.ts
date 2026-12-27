@@ -6,7 +6,8 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { ORDER, SHADOW_REACH, matte, seededRandom, sunLight } from './venueKit';
+import { seededRandom } from './seeded';
+import { ORDER, SHADOW_REACH, matte, sunLight } from './venueKit';
 import { clamp, ease, smooth } from '../sim/num';
 
 /** The island is an ellipse of sand: half its width and half its length (metres). */

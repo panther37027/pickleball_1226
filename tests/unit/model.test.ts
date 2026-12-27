@@ -389,8 +389,15 @@ describe('character models', () => {
     const sway = most('crowdSway', -9, 9);
     expect(sway).toBeGreaterThan(0.01); // the hands move
     expect(sway).toBeLessThan(0.4); // a little
-    expect(most('crowdHead', top - 0.2, 9)).toBeGreaterThan(0.02); // the head turns
-    expect(most('crowdHead', -9, top - 0.5)).toBeLessThan(0.01); // and nothing below the neck
+    const turns = (from: number, to: number) => {
+      const a = g.attributes.crowdHead!;
+      const w = Array.from({ length: a.count }, (_, i) => i)
+        .filter((i) => pos.getY(i) > from && pos.getY(i) < to)
+        .map((i) => a.getZ(i));
+      return [Math.min(...w), Math.max(...w)];
+    };
+    expect(turns(top - 0.12, 9)[0]).toBeGreaterThan(0.95); // the whole head turns
+    expect(turns(-9, top - 0.5)[1]).toBeLessThan(0.05); // and nothing below the neck
     expect(most('crowdArms', -9, 9, 'y')).toBeGreaterThan(0.6); // hands well up
     expect(g.attributes.crowdSeed!.getX(0)).toBe(0.25);
   });

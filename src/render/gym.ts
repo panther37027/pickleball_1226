@@ -5,6 +5,7 @@ import { buildCourt } from './court';
 import { buildJanitor } from './janitor';
 import { archedWindow, curtain, duct, louvre, slatPaint, wallHoop, wallPad } from './gymParts';
 import { crowdDriver, spectator } from './spectators';
+import { seededRandom } from './seeded';
 import {
   ORDER,
   box,
@@ -12,7 +13,6 @@ import {
   ground,
   scoreboard,
   scoreboardFace,
-  seededRandom,
   std,
   sunLight,
 } from './venueKit';

@@ -27,6 +27,7 @@ import { crowdMotion } from './render/crowd';
 import { buildFigure } from './render/figure';
 import { CELEBRATE_STYLES, ModelCharacter } from './render/modelCharacter';
 import { type FinalePart, Tears, castFinale, finaleAt, finalePose } from './render/finale';
+import { watched } from './render/spectators';
 import { applyBodyShape, bodyShape, disposeRing, makeRing, ringColor } from './render/playerMarks';
 import { createScene } from './render/scene';
 import { AdaptiveResolution, sharpest } from './render/resolution';
@@ -622,6 +623,8 @@ function draw(frameDt: number, alpha: number): void {
       : lerp(prev.players[i] ?? p.pos, curr.players[i] ?? p.pos, alpha),
   );
   drawPlayers(feet, ballPos, simT, alpha);
+  watched.x = ballPos.x;
+  watched.z = ballPos.z;
   venue.update(
     performance.now() / 1000,
     Math.atan2(pose.look.x - pose.pos.x, pose.pos.z - pose.look.z),

@@ -4,7 +4,8 @@ import type { GameAssets } from './assets';
 import { buildCourt } from './court';
 import { buildIsland, yucca } from './island';
 import { crowdDriver, spectator } from './spectators';
-import { box, castShadows, palm, scoreboard, scoreboardFace, seededRandom, std } from './venueKit';
+import { seededRandom } from './seeded';
+import { box, castShadows, palm, scoreboard, scoreboardFace, std } from './venueKit';
 import type { VenueScene } from './venues';
 
 /** Height of the beach chairs' seats, metres. */

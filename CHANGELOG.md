@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## v1.17.0 — 2026-12-27
+
+### Added
+
+- Spectators at every location turn their heads to follow the ball. Each does it in their own way: some are slower, some turn less, and now and then they glance somewhere else.
+
 ## v1.16.1 — 2026-12-27
 
 ### Changed

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { ORBIT_TIME, cameraTarget, orbitPose, switchCamera } from '../../src/render/cameraMath';
 import { flightPath } from '../../src/render/helicopter';
 import { janitorPath } from '../../src/render/janitor';
@@ -13,15 +13,22 @@ import { DOOR } from '../../src/render/gym';
 import { hoop } from '../../src/render/venueKit';
 import { archTop, archedWindow, duct, louvre, wallHoop } from '../../src/render/gymParts';
 import { DAY_LENGTH, buildIsland, dayState } from '../../src/render/island';
-import { crowdMotion } from '../../src/render/crowd';
+import { crowdMotion, watchers } from '../../src/render/crowd';
+import { watched } from '../../src/render/spectators';
+import { MOST_WATCHERS } from '../../src/render/watchers';
 import { HALF_LENGTH, HALF_WIDTH } from '../../src/sim/court';
 import { vec } from '../../src/sim/vec';
-import { noAssets } from './helpers/models';
+import { loadBodies, noAssets } from './helpers/models';
 import { nearby, solidParts } from './helpers/nearby';
 
 const IDS = Object.keys(VENUES) as VenueId[];
 
 describe('venues', () => {
+  let assetsWithPeople: GameAssets;
+  beforeAll(async () => {
+    assetsWithPeople = await loadBodies();
+  });
+
   it('VEN-01 every venue builds, with a name, a ball sound and an ambience', () => {
     for (const id of IDS) {
       const scene = new THREE.Scene();
@@ -310,6 +317,33 @@ describe('venues', () => {
           const { color } = (hit.object as THREE.Mesh).material as THREE.MeshStandardMaterial;
           expect(color.getHex(), `${style} at ${x.toFixed(2)}, ${y.toFixed(2)}`).not.toBe(steel);
         }
+    }
+  });
+
+  it('VEN-25 every location’s spectators watch the ball, and none of them share a place', () => {
+    for (const id of IDS) {
+      const v = loadVenue(new THREE.Scene(), id, null, assetsWithPeople);
+      const places = new Set<number>();
+      const seeds = new Set<number>();
+      v.group.traverse((o) => {
+        const s = (o as THREE.Mesh).geometry?.attributes.crowdSeed;
+        for (let i = 0; i < (s?.count ?? 0); i++) {
+          seeds.add(s!.getX(i));
+          places.add(s!.getY(i));
+        }
+      });
+      expect(places.size, id).toBeGreaterThan(3);
+      expect(places.size, id).toBe(seeds.size);
+      expect(Math.max(...places), id).toBeLessThan(MOST_WATCHERS);
+      watched.x = 0;
+      watched.z = 7;
+      let t = 0;
+      for (let i = 0; i < 100; i++) v.update((t += 1 / 60));
+      const at = [...places].map((p) => watchers.turns[p]!);
+      watched.z = -7;
+      for (let i = 0; i < 100; i++) v.update((t += 1 / 60));
+      const moved = [...places].filter((p, i) => Math.abs(watchers.turns[p]! - at[i]!) > 0.1);
+      expect(moved.length, id).toBeGreaterThan(places.size / 2);
     }
   });
 

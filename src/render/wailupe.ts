@@ -17,6 +17,7 @@ import { buildParakeets } from './parakeets';
 import { crowdDriver, spectator } from './spectators';
 import { cutIntoSlices, markSlice } from './slices';
 import { buildStream } from './stream';
+import { seededRandom } from './seeded';
 import {
   basketballLines,
   box,
@@ -30,7 +31,6 @@ import {
   palm,
   scoreboard,
   scoreboardFace,
-  seededRandom,
   std,
 } from './venueKit';
 import { WAILUPE_TERRAIN } from './wailupeTerrain';
