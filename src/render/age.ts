@@ -326,7 +326,7 @@ export const BUILDS: Readonly<Record<BuildId, Build>> = {
     calf: 0.88,
     upperArm: 0.84,
     foreArm: 0.87,
-    torso: { hips: [0.194, 0.164], waist: [0.206, 0.196], chest: [0.19, 0.152], k: 0.9 },
+    torso: { hips: [0.185, 0.154], waist: [0.192, 0.18], chest: [0.182, 0.143], k: 0.9 },
   },
 };
 

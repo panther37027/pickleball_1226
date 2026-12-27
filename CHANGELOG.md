@@ -4,6 +4,10 @@
 
 ## v1.13.1 — 2026-12-26
 
+### Changed
+
+- Bob is a little less stout.
+
 ### Fixed
 
 - Hillside gym: the curtain on the near side is no longer drawn in the side view. Specks along its edge showed as a dotted line down the floor.
