@@ -24,6 +24,7 @@ import {
 import { SKINS } from '../render/skin';
 import { KINDS, type Kind, NAME_MAX, cleanName, isKind } from './names';
 import { h } from './dom';
+import { type AppleDevice, homeScreenSteps } from './homeScreen';
 import { creditsScreen, helpScreen } from './reading';
 import { clamp } from '../sim/num';
 import type { PadMove } from '../input/padMenu';
@@ -45,7 +46,16 @@ const LOOK_HAIR_COLORS = [
 ];
 
 export type ScreenId =
-  'title' | 'setup' | 'ready' | 'pause' | 'results' | 'options' | 'keytest' | 'help' | 'credits';
+  | 'title'
+  | 'setup'
+  | 'ready'
+  | 'pause'
+  | 'results'
+  | 'options'
+  | 'keytest'
+  | 'help'
+  | 'credits'
+  | 'homescreen';
 
 export interface MenuCallbacks {
   /** A screen opened or the menus closed (the title screen's background moves). */
@@ -73,6 +83,8 @@ export interface MenuCallbacks {
   pads?(): PadInfo[];
   /** Fill the screen, where the browser can (null where it can't, or already does). */
   fullScreen?(): (() => void) | null;
+  /** The iPhone or iPad to explain Add to Home Screen for, or null. */
+  homeScreen?(): AppleDevice | null;
 }
 
 export interface ResultsInfo {
@@ -273,6 +285,7 @@ export class Menus {
           this.toggle('End the match after the next point', this.cb.finalPoint(), (v) =>
             this.cb.setFinalPoint(v),
           ),
+          this.setting(this.touch ? 'Show frame rate' : 'Show frame rate (F)', 'showPerf'),
           this.btn('Restart match', () => this.cb.restart()),
           this.btn('Options', () => this.show('options')),
           this.fullScreenButton(),
@@ -289,6 +302,8 @@ export class Menus {
         return helpScreen(this.touch ? 'touch' : this.settings.p2Layout, this.doneRow());
       case 'credits':
         return creditsScreen(this.doneRow());
+      case 'homescreen':
+        return this.homeScreenScreen(this.cb.homeScreen?.() ?? 'iPhone');
     }
   }
 
@@ -352,6 +367,36 @@ export class Menus {
         this.btn('Options', () => this.show('options')),
         this.btn('Credits', () => this.show('credits')),
         this.fullScreenButton(),
+        this.cb.homeScreen?.()
+          ? this.btn('Add to Home Screen', () => this.show('homescreen'))
+          : null,
+      ),
+    );
+  }
+
+  /** How to play without Safari's bars. Skipping is for now, or for good. */
+  private homeScreenScreen(device: AppleDevice): HTMLElement {
+    return h(
+      'div',
+      { class: 'panel wide' },
+      h('h2', {}, `Fill your ${device}’s screen`),
+      h(
+        'p',
+        { class: 'lead' },
+        'Add the game to your Home Screen, and it opens without Safari’s bars:',
+      ),
+      homeScreenSteps(device),
+      h(
+        'div',
+        { class: 'row' },
+        this.btn(this.settings.homeScreenTip ? 'Skip' : 'Done', () => this.back(), true, 'primary'),
+        this.settings.homeScreenTip
+          ? this.btn('Don’t show again', () => {
+              this.settings.homeScreenTip = false;
+              this.save();
+              this.back();
+            })
+          : null,
       ),
     );
   }
@@ -795,10 +840,6 @@ export class Menus {
       ),
       this.setting('Show where the ball will land', 'landingMarker'),
       this.setting('Show the controls before each match', 'controlsPopup'),
-      this.setting(
-        this.touch ? 'Show frame rate' : 'Show frame rate (F during a match)',
-        'showPerf',
-      ),
       this.toggle(
         'Reduce motion (no camera shake or slow-motion moments, a still title screen, and a slower camera at the end of a match)',
         s.reducedMotion,

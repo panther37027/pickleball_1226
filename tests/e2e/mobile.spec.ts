@@ -14,9 +14,16 @@ const state = (page: Page) => page.evaluate(() => window.__pickleball!.state());
 const place = (page: Page, id: number) =>
   page.evaluate((i) => window.__pickleball!.positions()[i]!, id);
 
-async function openSetup(page: Page) {
+/** The title screen, skipping Safari's advice about the Home Screen. */
+async function openTitle(page: Page) {
   await page.goto('./?location=gym');
+  await page.waitForFunction(() => window.__pickleball?.ready);
+  if ((await page.evaluate(() => window.__pickleball!.screen())) === 'homescreen')
+    await tap(page, 'Skip');
   await screenIs(page, 'title');
+}
+async function openSetup(page: Page) {
+  await openTitle(page);
   await page.waitForFunction(() => window.__pickleball!.assets().state !== 'loading');
   await tap(page, 'Play');
   await screenIs(page, 'setup');
@@ -143,8 +150,7 @@ test('E2E-42 everything fits: buttons in reach on every screen, nothing on top o
     return b;
   };
   const button = (name: string) => page.getByRole('button', { name, exact: true });
-  await page.goto('./?location=gym');
-  await screenIs(page, 'title');
+  await openTitle(page);
   await page.waitForFunction(() => window.__pickleball!.assets().state !== 'loading');
   for (const name of ['Play', 'How to play', 'Options', 'Credits']) await inReach(button(name));
   for (const name of ['How to play', 'Options', 'Credits']) {
@@ -238,4 +244,62 @@ test('E2E-45 real fingers, two at once: one steers while the other hits', async 
   await expect(page.locator('#touch .stick')).toBeVisible(); // still steering
   await touch('touchEnd', []);
   await expect(page.locator('#touch .stick')).toBeHidden();
+});
+
+test('E2E-46 Safari offers the Home Screen steps at each visit, until told not to; Chrome never does', async ({
+  page,
+  browserName,
+}) => {
+  const screen = () => page.evaluate(() => window.__pickleball!.screen());
+  const visit = async () => {
+    await page.goto('./?location=gym');
+    await page.waitForFunction(() => window.__pickleball?.ready);
+  };
+  await visit();
+  const again = page.getByRole('button', { name: 'Add to Home Screen' });
+  if (browserName !== 'webkit') {
+    expect(await screen()).toBe('title');
+    await expect(again).toHaveCount(0);
+    return;
+  }
+  expect(await screen()).toBe('homescreen');
+  await expect(page.locator('.steps li')).toHaveCount(4);
+  const { height } = page.viewportSize()!;
+  for (const name of ['Skip', 'Don’t show again']) {
+    const b = (await page.getByRole('button', { name }).boundingBox())!;
+    expect(b.y + b.height, name).toBeLessThanOrEqual(height);
+  }
+  await tap(page, 'Skip');
+  expect(await screen()).toBe('title');
+  await visit();
+  expect(await screen()).toBe('homescreen');
+  await tap(page, 'Don’t show again');
+  expect(await screen()).toBe('title');
+  await visit();
+  expect(await screen()).toBe('title');
+  // Still there for anyone who changes their mind.
+  await again.tap();
+  expect(await screen()).toBe('homescreen');
+});
+
+test('E2E-47 opened from the Home Screen, the game says nothing about it', async ({ page }) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, 'standalone', { value: true, configurable: true }),
+  );
+  await page.goto('./?location=gym');
+  await page.waitForFunction(() => window.__pickleball?.ready);
+  expect(await page.evaluate(() => window.__pickleball!.screen())).toBe('title');
+  await expect(page.getByRole('button', { name: 'Add to Home Screen' })).toHaveCount(0);
+});
+
+test('E2E-48 the frame rate is switched on and off from the pause menu', async ({ page }) => {
+  await openSetup(page);
+  await play(page);
+  await page.locator('#play').tap();
+  await page.getByLabel('Show frame rate').check();
+  await tap(page, 'Resume');
+  await page.waitForFunction(() => /\d+ fps/.test(window.__pickleball!.perf().text));
+  await page.locator('#play').tap();
+  await page.getByLabel('Show frame rate').uncheck();
+  expect((await page.evaluate(() => window.__pickleball!.perf())).visible).toBe(false);
 });

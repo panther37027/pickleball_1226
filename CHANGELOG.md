@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## v1.15.0 — 2026-12-27
+
+### Added
+
+- In Safari on an iPhone or iPad, the game says how to add it to the Home Screen, where it opens without Safari's bars. Skip it for now, or for good with Don't show again; the steps stay on the title screen. It never shows once the game is opened from the Home Screen.
+
+### Changed
+
+- Show frame rate is in the pause menu, on every device, instead of Options. F still works on a computer.
+
+### Fixed
+
+- Hillside gym: the blue pad on each end wall is one piece, as in the photos. The gaps in it were a pixel wide from the court, and looked jagged.
+
 ## v1.14.0 — 2026-12-26
 
 Phones and tablets.

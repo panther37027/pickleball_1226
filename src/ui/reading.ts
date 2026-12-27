@@ -112,7 +112,7 @@ function touchHelp(): HTMLElement[] {
       h(
         'li',
         {},
-        'On an iPhone or iPad, to play without Safari’s bars: Share, then Add to Home Screen, and open the game from there. On Android, use Full screen on the title screen.',
+        'On an iPhone or iPad, to play without Safari’s bars: pick Add to Home Screen on the title screen for the steps. On Android, use Full screen on the title screen.',
       ),
     ),
   ];

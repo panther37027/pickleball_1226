@@ -55,6 +55,7 @@ import {
   resultsInfo,
   shirtOf,
 } from './ui/matchText';
+import { homeScreenDevice } from './ui/homeScreen';
 import { NameTags } from './ui/nameTags';
 import { TouchControls } from './ui/touchControls';
 import { Menus } from './ui/screens';
@@ -785,6 +786,15 @@ function fillScreen(): void {
     .then(() => turn.lock?.('landscape'))
     .catch(() => {}); // not allowed: play as it is
 }
+/** An iPhone or iPad with the game open in Safari, bars and all: it could be on the Home Screen. */
+const homeScreen = homeScreenDevice({
+  userAgent: navigator.userAgent,
+  touchPoints: navigator.maxTouchPoints,
+  standalone:
+    (navigator as Navigator & { standalone?: boolean }).standalone === true ||
+    window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches,
+  framed: window.self !== window.top,
+});
 if (touch) {
   const upright = window.matchMedia('(orientation: portrait)');
   // The page asks them to turn it back (#rotate).
@@ -865,6 +875,7 @@ const menus: Menus = new Menus(
       sfx.click();
     },
     pads: () => devices.padInfo(),
+    homeScreen: () => homeScreen,
     fullScreen: () => (canFillScreen() ? fillScreen : null),
   },
   touch,
@@ -959,6 +970,7 @@ applySettings();
 setCamera(cameraMode);
 draw(0, 0);
 menus.show('title');
+if (homeScreen && settings.homeScreenTip) menus.show('homescreen');
 
 // Character models, scenery and recorded sounds load in the background. Until they arrive (or if
 // any fail) the built-in figures, props and generated sounds are used.
@@ -983,7 +995,7 @@ void loadAssets().then((a) => {
   if (!looping) draw(0, 0);
 });
 
-// ---------- Dev: tuning panel (the frame rate is in Options, or F, in every build) ----------
+// ---------- Dev: tuning panel (the frame rate is in the pause menu, or F, in every build) ----------
 if (import.meta.env.DEV) {
   void import('lil-gui').then(({ default: GUI }) => {
     const gui = new GUI({ title: 'Tuning' });

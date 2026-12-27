@@ -591,7 +591,9 @@ test('E2E-17 before a match: the controls screen lists each person; Esc or the b
   ]);
 });
 
-test('E2E-18 the frame rate shows with F and from Options, and is remembered', async ({ page }) => {
+test('E2E-18 the frame rate shows with F and from the pause menu, and is remembered', async ({
+  page,
+}) => {
   await startMatch(page);
   expect((await page.evaluate(() => window.__pickleball!.perf())).visible).toBe(false);
   await page.keyboard.press('KeyF');
@@ -601,8 +603,9 @@ test('E2E-18 the frame rate shows with F and from Options, and is remembered', a
   await page.keyboard.press('KeyF');
   expect((await page.evaluate(() => window.__pickleball!.perf())).visible).toBe(false);
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Options' }).click();
   await page.getByLabel(/Show frame rate/).check();
+  await page.getByRole('button', { name: 'Options' }).click();
+  await expect(page.getByLabel(/Show frame rate/)).toHaveCount(0); // just the one place
   await page.reload();
   await page.waitForFunction(() => window.__pickleball?.perf().visible === true);
 });
@@ -864,7 +867,7 @@ test('E2E-36 everything in Options is remembered after a reload', async ({ page 
     sliders: await sliders.evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value)),
   });
   const before = await read();
-  expect([before.boxes.length, before.lists.length, before.sliders.length]).toEqual([7, 7, 3]);
+  expect([before.boxes.length, before.lists.length, before.sliders.length]).toEqual([6, 7, 3]);
   // Change every one of them.
   for (const box of await boxes.all()) await box.click();
   for (const list of await lists.all()) {

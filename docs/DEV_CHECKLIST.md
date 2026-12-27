@@ -344,6 +344,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 - [x] Tests: INP-16..20, SET-14..15, TXT-05, E2E-38..45 on four pretend devices, a CI machine each
 - [ ] Hands-on: iPhone 17 Pro and iPad Pro (4th gen)
 - [ ] Hands-on: an Android phone and tablet
+- [x] v1.15.0: Home Screen steps in Safari (APP-01..03, E2E-46..47); frame rate in the pause menu (E2E-48); one blue pad on each gym end wall (VEN-23)
 
 ---
 

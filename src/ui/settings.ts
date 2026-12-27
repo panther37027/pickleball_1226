@@ -37,6 +37,8 @@ export interface Settings {
   bodyVariety: number;
   /** Show who plays with which keys or buttons before each match. */
   controlsPopup: boolean;
+  /** In Safari on an iPhone or iPad: say at each visit how to add the game to the Home Screen. */
+  homeScreenTip: boolean;
 }
 
 export const BODY_VARIETY_MAX = 2;
@@ -78,6 +80,7 @@ export function defaultSettings(): Settings {
     showPerf: false,
     bodyVariety: 1,
     controlsPopup: true,
+    homeScreenTip: true,
   };
 }
 
@@ -116,6 +119,7 @@ export function parseSettings(raw: string | null): Settings {
           ? clamp(s.bodyVariety, 0, BODY_VARIETY_MAX)
           : d.bodyVariety,
       controlsPopup: typeof s.controlsPopup === 'boolean' ? s.controlsPopup : d.controlsPopup,
+      homeScreenTip: typeof s.homeScreenTip === 'boolean' ? s.homeScreenTip : d.homeScreenTip,
     };
   } catch {
     return d;

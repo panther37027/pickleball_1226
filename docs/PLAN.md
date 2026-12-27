@@ -306,6 +306,7 @@ Left stick / D-pad = move; A = Dink, X = Drive, Y = Lob; Start = pause.
 - The stick floats: it starts where the thumb lands, and comes along when pushed past its edge. Shots count as the finger lands, not on the click.
 - Layout is by size, not brand: `max-height: 500px` is a phone, taller is a tablet. `--left`, `--right`, `--top` and `--bottom` keep clear of the island and home bar.
 - No full-screen button on Apple's: iPhones can't, and on an iPad dragging down (as on the stick) leaves full screen. `public/app.json` has no `start_url`, so a location link added to the Home Screen opens that location.
+- `homeScreenDevice` (`src/ui/homeScreen.ts`) decides whether to explain Add to Home Screen: Safari itself, on an iPhone or iPad, not opened from there already and not inside another page. So the preview page never shows it. The Home Screen's copy has storage of its own: settings start afresh there.
 - If a browser won't copy the smoothed picture to the canvas, `SmoothPicture` draws straight to it instead.
 
 ---

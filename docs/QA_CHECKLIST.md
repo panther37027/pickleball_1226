@@ -282,6 +282,9 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `SET-11` Every location takes singles and doubles (`tests/unit/location.test.ts`)
 - `SET-12` Keys are fixed: ones saved by older versions are ignored
 - `SET-13` Reduced motion follows the computer unless the player sets it, whatever an older version saved
+- `APP-01` Add to Home Screen is offered in Safari on an iPhone or iPad, and nowhere else (`tests/unit/homeScreen.test.ts`)
+- `APP-02` It isn't offered once the game is on the Home Screen, or inside another page
+- `APP-03` "Don't show again" is remembered
 - `SET-14` By touch, one person at most, whatever is picked: choosing You elsewhere changes places (`tests/unit/touch.test.ts`)
 - `SET-15` Going from doubles to singles keeps you in the match, on your team
 - `NAM-01` Random players are adults (but for Bob at the gym) with names to suit, never repeated in a match, and different each visit (`tests/unit/names.test.ts`)
@@ -315,7 +318,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `E2E-15` Recorded paddle sounds are ready after the first key press
 - `E2E-16` Four Switch controllers (faked): listed in setup, the server serves with B, every stick moves its own player, + pauses (and stays paused while held), a second + resumes
 - `E2E-17` Before a match the controls screen lists each person (device, team, ring colour, keys); nothing renders while it shows; Esc or Let's play starts; a ring of a different colour under each person, none under CPUs
-- `E2E-18` The frame rate shows with F and from Options, and is remembered after a reload
+- `E2E-18` The frame rate shows with F and from the pause menu (not Options), and is remembered after a reload
 - `E2E-19` Players differ in height; Body variety at zero makes them all the same
 - `E2E-20` The server steps sideways holding the ball; one key drops and serves it
 - `E2E-21` With reduced motion the title screen stays still
@@ -348,6 +351,9 @@ Each on an iPhone and an iPad (Safari's engine), and an Android phone and tablet
 - `E2E-42` Everything fits: buttons in reach on every screen, nothing on top of anything
 - `E2E-43` A match by touch goes all the way to the results, and a rematch
 - `E2E-45` Real fingers, two at once: one steers while the other hits (Chrome only)
+- `E2E-46` Safari offers the Home Screen steps at each visit, until told not to; Chrome never does
+- `E2E-47` Opened from the Home Screen, the game says nothing about it
+- `E2E-48` The frame rate is switched on and off from the pause menu
 
 ---
 
@@ -389,8 +395,9 @@ Record build/commit, browser, OS, keyboard model, date, tester.
 - [ ] Full-size keyboard numpad layout works (Num Lock on and off)
 - [ ] Gamepad connects mid-match; disconnect pauses the match
 - [ ] iPhone and iPad, in Safari: both thumbs reach everything, shots feel on time, nothing under the island or home bar, sound plays, no zooming or scrolling during play
-- [ ] The same from the Home Screen: no Safari bars, held sideways
-- [ ] iPhone and iPad: 60 FPS in doubles at every location (Options → Show frame rate)
+- [ ] The Home Screen steps match what Safari shows, on the iPhone and the iPad
+- [ ] The same from the Home Screen: no Safari bars, held sideways, and no steps shown
+- [ ] iPhone and iPad: 60 FPS in doubles at every location (pause menu → Show frame rate)
 - [ ] An Android phone and tablet, in Chrome: the same, and Full screen turns it sideways
 - [ ] Arrow keys / Space never scroll the page
 - [ ] Ctrl/Alt/Shift are never required
@@ -433,7 +440,7 @@ Record build/commit, browser, OS, keyboard model, date, tester.
 - [ ] Rematch keeps settings; quit to menu fully resets the match
 - [ ] Pause → options → back resumes correctly
 - [ ] The controls screen before a match shows the right keys or buttons for each person (keyboard, Xbox pad, Switch controllers) and starts with Enter, A, or Esc
-- [ ] Frame rate overlay (F, or Options) reads sensibly on the public site and in `npm run dev`
+- [ ] Frame rate overlay (F, or the pause menu) reads sensibly on the public site and in `npm run dev`
 
 ### 3.8 Accessibility
 

@@ -185,8 +185,10 @@ export function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueSc
     const face = scoreboardFace(board.material, 9.2, 2.5);
     face.position.set(0, 4.4, z + 0.24);
     end.add(face);
-    // Blue wall pads below it, doors with exit signs on either side.
-    for (let n = 0; n < 5; n++) end.add(box(1.36, 1.9, 0.12, blue, (n - 2) * 1.4, 1.05, z + 0.07));
+    // One wide blue wall pad below it (gaps in it would be a pixel wide from the court), doors with exit signs on either side.
+    const pad = box(6.96, 1.9, 0.12, blue, 0, 1.05, z + 0.07);
+    pad.name = 'end-pad';
+    end.add(pad);
     for (const x of [-5.3, 5.3]) {
       end.add(box(1.7, 2.3, 0.08, beam, x, 1.15, z + 0.03));
       end.add(box(1.5, 2.15, 0.1, std(0x1f3a33), x, 1.08, z + 0.05));

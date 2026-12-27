@@ -1,6 +1,6 @@
 /**
  * Performance overlay: frames per second with a graph of the last half minute, and what each frame
- * draws, in a corner of the screen. Shown when Options → "Show frame rate" is on, or with the F key,
+ * draws, in a corner of the screen. Shown when "Show frame rate" (pause menu) is on, or with the F key,
  * in every build.
  *
  * `PerfCounter` and `graphLines` are pure (no DOM) so they can be tested; `PerfOverlay` draws them.
