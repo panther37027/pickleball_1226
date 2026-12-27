@@ -9,6 +9,7 @@ import { terrainHeights } from '../../src/render/wailupe';
 import { WAILUPE_TERRAIN } from '../../src/render/wailupeTerrain';
 import type { GameAssets } from '../../src/render/assets';
 import { VENUES, type VenueId, loadVenue } from '../../src/render/venues';
+import { DOOR } from '../../src/render/gym';
 import { hoop } from '../../src/render/venueKit';
 import { archTop, archedWindow, duct, louvre, wallHoop } from '../../src/render/gymParts';
 import { DAY_LENGTH, buildIsland, dayState } from '../../src/render/island';
@@ -271,7 +272,7 @@ describe('venues', () => {
   );
 
   it('VEN-17 the janitor keeps off the court, and the helicopter stays low but over the roofs', () => {
-    const path = janitorPath(17, -5.3);
+    const path = janitorPath(17, -DOOR);
     for (let i = 0; i <= 200; i++) {
       const p = path.getPointAt(i / 200);
       if (Math.abs(p.z) < HALF_LENGTH + 3.5) expect(p.x).toBeLessThan(-HALF_WIDTH - 3); // players go 2.5 m wide
@@ -331,6 +332,11 @@ describe('venues', () => {
     expect(leftmost(6, 6.2)).toBeLessThan(leftmost(7, 7.3) - 0.5);
     // The right one ends in the wall.
     expect(size(duct('into-wall')).min.z).toBeLessThan(0);
+    // The doors are past both ducts.
+    for (const kind of ['bend', 'into-wall'] as const) {
+      const drop = size(duct(kind)); // stands at 6.6 m
+      expect(DOOR - 0.85).toBeGreaterThan(6.6 + drop.max.x);
+    }
     // The louvre is closed: no gaps in its slats, which stand out from the wall.
     const slats = louvre(mat);
     slats.updateMatrixWorld(true);
@@ -365,6 +371,19 @@ describe('venues', () => {
       expect(size(p).getSize(new THREE.Vector3()).x).toBeCloseTo(6.96);
       const { x, y } = size(p).getCenter(new THREE.Vector3());
       expect([x, y]).toEqual([expect.closeTo(0), expect.closeTo(1.2)]); // the middle of the pale part
+      // Sloping edges like the side walls' pads: some of it faces up, down and to each side.
+      const ways = (o: THREE.Object3D) => {
+        const n = (o as THREE.Mesh).geometry.attributes.normal!;
+        return new Set(
+          Array.from(
+            { length: n.count },
+            (_, i) =>
+              `${Math.sign(Math.round(n.getX(i) * 9))} ${Math.sign(Math.round(n.getY(i) * 9))}`,
+          ),
+        );
+      };
+      expect(ways(p).size).toBe(5);
+      expect(ways(p)).toEqual(ways(all('wall-pad')[0]!));
     }
     // Hoops: out from the wall (x = 13) on short arms, past the ends of the bleachers.
     expect(all('hoop')).toHaveLength(4);

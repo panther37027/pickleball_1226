@@ -20,6 +20,8 @@ import type { VenueScene } from './venues';
 
 /** Half width, half length, wall height and roof height of the gym (metres). */
 const GYM = { W: 13, L: 17, EAVE: 7, RIDGE: 10.8 } as const;
+/** The end walls' doors, metres either side of the middle: just past the air ducts. */
+export const DOOR = 8.2;
 /** Half the width of the gap in the middle of the bleachers. */
 const AISLE = 0.75;
 
@@ -186,10 +188,11 @@ export function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueSc
     face.position.set(0, 4.4, z + 0.24);
     end.add(face);
     // One wide blue wall pad below it (gaps in it would be a pixel wide from the court), doors with exit signs on either side.
-    const pad = box(6.96, 1.9, 0.12, blue, 0, WHITE_TOP / 2, z + 0.07);
+    const pad = wallPad(6.96, 1.9, blue); // with the same sloping edges as the side walls'
+    pad.position.set(0, WHITE_TOP / 2, z + 0.02);
     pad.name = 'end-pad';
     end.add(pad);
-    for (const x of [-5.3, 5.3]) {
+    for (const x of [-DOOR, DOOR]) {
       end.add(box(1.7, 2.3, 0.08, beam, x, 1.15, z + 0.03));
       end.add(box(1.5, 2.15, 0.1, std(0x1f3a33), x, 1.08, z + 0.05));
       end.add(
@@ -335,7 +338,7 @@ export function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueSc
   }
 
   const crowd = crowdDriver();
-  const janitor = buildJanitor(assets, rand, L, -5.3);
+  const janitor = buildJanitor(assets, rand, L, -DOOR);
   group.add(janitor.group);
 
   scene.add(group);

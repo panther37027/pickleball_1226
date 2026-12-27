@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## v1.16.1 — 2026-12-27
+
+### Changed
+
+- Hillside gym: the blue pad on each end wall has the same sloping edges as the ones on the side walls.
+- The doors in the end walls are further apart, just past the green air ducts. The janitor still uses them.
+
 ## v1.16.0 — 2026-12-27
 
 ### Added

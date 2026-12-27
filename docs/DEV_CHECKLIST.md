@@ -355,6 +355,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 - [x] Team-coloured shorts and name lines (CHR-16, TXT-06, E2E-51)
 - [x] Gym: phones in both hands, end pad centred (CHR-19, VEN-23)
 - [x] Children serve from chest height (GAME-14, CHR-20)
+- [x] v1.16.1: sloping edges on the end pads, and doors past the ducts (VEN-23, VEN-17)
 - [ ] Hands-on look: Dan
 
 ---
