@@ -278,8 +278,8 @@ describe('scoring', () => {
     expect(m.state.over).toBe(true);
   });
 
-  it('SCR-09 game length 15 and 21 are respected', () => {
-    for (const target of [15, 21]) {
+  it('SCR-09 game length 5 and 15 are respected', () => {
+    for (const target of [5, 15]) {
       const m = singles({ pointsToWin: target });
       for (let i = 0; i < target - 1; i++) m.awardRally(0);
       expect(m.state.over).toBe(false);
@@ -313,11 +313,11 @@ describe('scoring', () => {
     expect(end.some((e) => e.type === 'gameOver' && e.winner === 1)).toBe(true);
   });
 
-  it('SCR-11 ends switch when a team first gets halfway (6 of 11, 8 of 15, 11 of 21), and between games', () => {
+  it('SCR-11 ends switch when a team first gets halfway (3 of 5, 6 of 11, 8 of 15), and between games', () => {
     for (const [pointsToWin, half] of [
+      [5, 3],
       [11, 6],
       [15, 8],
-      [21, 11],
     ] as const) {
       expect(halfway(pointsToWin)).toBe(half);
       const m = singles({ pointsToWin, scoring: 'rally' });

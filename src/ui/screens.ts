@@ -10,12 +10,18 @@ import { BODY_VARIETY_MAX, type LookChoice, type P2Layout, type Settings } from 
 import {
   type SetupChoices,
   type SlotChoice,
+  MATCH_CHOICES,
+  POINTS_CHOICES,
+  SCORING_CHOICES,
+  SHIRT_NAMES,
   SLOT_CHOICES,
   SLOT_NAMES_DOUBLES,
   SLOT_NAMES_SINGLES,
+  TEAM_NAMES,
   TOUCH_SLOT_CHOICES,
   VENUE_CHOICES,
   firstSetup,
+  matchSummary,
   pickFormat,
   pickSlot,
   positions,
@@ -23,7 +29,7 @@ import {
 } from './setup';
 import { SKINS } from '../render/skin';
 import { KINDS, type Kind, NAME_MAX, cleanName, isKind } from './names';
-import { h } from './dom';
+import { fold, h } from './dom';
 import { type AppleDevice, homeScreenSteps } from './homeScreen';
 import { creditsScreen, helpScreen } from './reading';
 import { clamp } from '../sim/num';
@@ -127,6 +133,8 @@ export class Menus {
   /** The stats have rolled up once for this match: show them settled from then on. */
   private rolled = false;
   private ready: ReadyInfo = { players: [] };
+  /** Match setup's scoring, points and games are unfolded. */
+  private optionsOpen = false;
   private keytestHeld = new Set<string>();
   private keytestPeak = 0;
   private keytestList: HTMLElement | null = null;
@@ -150,6 +158,7 @@ export class Menus {
 
   show(screen: ScreenId, push = true): void {
     if (push && this.current && this.current !== screen) this.history.push(this.current);
+    if (push && screen === 'setup') this.optionsOpen = false;
     this.current = screen;
     this.root.hidden = false;
     this.root.dataset.screen = screen;
@@ -158,8 +167,9 @@ export class Menus {
     const first =
       this.root.querySelector<HTMLElement>('[data-autofocus]') ??
       this.root.querySelector<HTMLElement>('button, select, input');
-    first?.focus({ preventScroll: this.touch });
-    if (this.touch) this.root.scrollTop = 0;
+    // Focus can be on a button far down (Start match): the screen still opens at its top.
+    first?.focus({ preventScroll: true });
+    this.root.scrollTop = 0;
     this.cb.screenChanged();
   }
 
@@ -170,6 +180,15 @@ export class Menus {
     this.root.replaceChildren();
     document.body.classList.remove('menu-open');
     this.cb.screenChanged();
+  }
+
+  /** Draw the screen again after a change, with the focus and scrolling left where they are. */
+  private refresh(screen: ScreenId): void {
+    const at = this.focusable().indexOf(document.activeElement as HTMLElement);
+    const { scrollTop } = this.root;
+    this.show(screen, false);
+    if (at >= 0) this.focusable()[at]?.focus({ preventScroll: true });
+    this.root.scrollTop = scrollTop;
   }
 
   /** Esc / gamepad B. Returns false when there's nowhere to go back to. */
@@ -241,16 +260,23 @@ export class Menus {
     this.moveFocus(dir === 'up' || dir === 'left' ? -1 : 1);
   }
 
+  /** Everything that can be moved to, but for what's folded away. */
+  private focusable(): HTMLElement[] {
+    return [
+      ...this.root.querySelectorAll<HTMLElement>('button:not([disabled]), select, input, summary'),
+    ].filter((el) => el.tagName === 'SUMMARY' || !el.closest('details:not([open])'));
+  }
+
   private moveFocus(delta: number): void {
-    const items = [
-      ...this.root.querySelectorAll<HTMLElement>('button:not([disabled]), select, input'),
-    ];
+    const items = this.focusable();
     if (!items.length) return;
     const i = items.indexOf(document.activeElement as HTMLElement);
     items[(i + delta + items.length) % items.length]!.focus();
   }
 
   private arrowNav(e: KeyboardEvent): void {
+    // Enter held down on one screen mustn't press the next one's button too.
+    if (e.key === 'Enter' && e.repeat) e.preventDefault();
     const t = e.target as HTMLElement;
     if (t instanceof HTMLSelectElement || (t instanceof HTMLInputElement && t.type === 'range'))
       return;
@@ -406,8 +432,11 @@ export class Menus {
     value: T,
     options: readonly { value: T; label: string }[],
     onChange: (v: T) => void,
+    /** In full, for screen readers, if the label relies on where it is. */
+    fullLabel = label,
   ): HTMLElement {
     const sel = h('select', {
+      'aria-label': fullLabel,
       onchange: (e: Event) => {
         const raw = (e.target as HTMLSelectElement).value;
         const opt = options.find((o) => String(o.value) === raw);
@@ -491,7 +520,7 @@ export class Menus {
 
   private setupScreen(): HTMLElement {
     const c = this.setup;
-    const rerender = () => this.show('setup', false);
+    const rerender = () => this.refresh('setup');
     const format = h(
       'div',
       { class: 'segmented', role: 'radiogroup', 'aria-label': 'Format' },
@@ -502,7 +531,6 @@ export class Menus {
             type: 'button',
             role: 'radio',
             'aria-checked': String(c.format === f),
-            'data-autofocus': c.format === f,
             onclick: () => {
               this.cb.click();
               pickFormat(c, f);
@@ -524,17 +552,55 @@ export class Menus {
         label: pad ? `${o.label} · ${pad.label}` : `${o.label} (not connected)`,
       };
     });
-    const slots = names.map((name, i) =>
+    const slot = (i: number) =>
       h(
         'div',
         { class: 'slot' },
-        this.select<SlotChoice>(name, c.slots[i]!, choices, (v) => {
-          pickSlot(c, i, v);
-          rerender();
-        }),
+        this.select<SlotChoice>(
+          SHIRT_NAMES[c.format === 'singles' ? i * 2 : i]!,
+          c.slots[i]!,
+          choices,
+          (v) => {
+            pickSlot(c, i, v);
+            rerender();
+          },
+          names[i]!,
+        ),
         h('div', { class: 'who' }, this.nameField(i), this.genderField(i, rerender)),
+      );
+    const each = names.length / 2;
+    const teams = TEAM_NAMES.map((team, t) =>
+      h(
+        'div',
+        { class: `team ${team.toLowerCase()}`, role: 'group', 'aria-label': `${team} team` },
+        h('h3', {}, `${team} team`),
+        ...Array.from({ length: each }, (_, n) => slot(t * each + n)),
       ),
     );
+    const summary = h('span', { class: 'now' }, matchSummary(c));
+    const changed = () => (summary.textContent = matchSummary(c));
+    const options = fold(
+      'Match options',
+      this.optionsOpen,
+      h(
+        'div',
+        { class: 'grid' },
+        this.select('Scoring', c.scoring, SCORING_CHOICES, (v) => {
+          c.scoring = v;
+          changed();
+        }),
+        this.select('Game to', c.pointsToWin, POINTS_CHOICES, (v) => {
+          c.pointsToWin = v;
+          changed();
+        }),
+        this.select('Match', c.bestOf, MATCH_CHOICES, (v) => {
+          c.bestOf = v;
+          changed();
+        }),
+      ),
+    ) as HTMLDetailsElement;
+    options.querySelector('summary')!.append(summary);
+    options.addEventListener('toggle', () => (this.optionsOpen = options.open));
     const problems = setupProblems(c);
     const missingPads = positions(c)
       .filter((v) => v.startsWith('pad') && !pads.some((p) => `pad${p.index}` === v))
@@ -544,7 +610,7 @@ export class Menus {
       () => {
         if (!setupProblems(c).length) this.cb.start({ ...c, slots: [...c.slots] });
       },
-      false,
+      true, // so Enter starts it straight away
       'primary',
     );
     if (problems.length) start.setAttribute('disabled', '');
@@ -553,44 +619,13 @@ export class Menus {
       { class: 'panel wide' },
       h('h2', {}, 'Match setup'),
       format,
-      h('div', { class: 'grid two' }, ...slots),
-      h(
-        'div',
-        { class: 'grid' },
-        this.select(
-          'Scoring',
-          c.scoring,
-          [
-            { value: 'sideout', label: 'Side-out (classic)' },
-            { value: 'rally', label: 'Rally (every rally scores)' },
-          ],
-          (v) => (c.scoring = v),
-        ),
-        this.select(
-          'Game to',
-          c.pointsToWin,
-          [
-            { value: 11, label: '11 points' },
-            { value: 15, label: '15 points' },
-            { value: 21, label: '21 points' },
-          ],
-          (v) => (c.pointsToWin = v),
-        ),
-        this.select(
-          'Match',
-          c.bestOf,
-          [
-            { value: 1, label: '1 game' },
-            { value: 3, label: 'Best of 3' },
-          ],
-          (v) => (c.bestOf = v),
-        ),
-        this.select('Venue', c.venue, VENUE_CHOICES, (v) => {
-          c.venue = v;
-          this.cb.venueChosen();
-          rerender(); // new people
-        }),
-      ),
+      h('div', { class: 'grid two' }, ...teams),
+      this.select('Venue', c.venue, VENUE_CHOICES, (v) => {
+        c.venue = v;
+        this.cb.venueChosen();
+        rerender(); // new people
+      }),
+      options,
       problems.length ? h('p', { class: 'warn', role: 'alert' }, problems.join('. ')) : null,
       missingPads.length
         ? h(

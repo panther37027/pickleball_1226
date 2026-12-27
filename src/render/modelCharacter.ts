@@ -339,7 +339,10 @@ export class ModelCharacter implements PlayerView, SquadMember {
   /** Bend the left arm so the hand is just above a point (holding the ball from the top). */
   private reachLeft(to: Vec3, w: number): void {
     // The wrist sits behind and above the ball; the fingers close over it. Elbow out and down.
-    const wrist = new THREE.Vector3(to.x, to.y + 0.13, to.z).add(this.dirWorld([-0.05, 0, -0.07]));
+    const k = this.fig.build?.scale ?? 1; // a child's hand is smaller
+    const wrist = new THREE.Vector3(to.x, to.y + 0.13 * k, to.z).add(
+      this.dirWorld([-0.05 * k, 0, -0.07 * k]),
+    );
     this.reachArm('l', wrist, this.dirWorld([-0.6, -0.8, 0]), w);
     const hand = this.bone('hand_l');
     const mid = this.bone('middle_01_l');

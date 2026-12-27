@@ -407,7 +407,9 @@ export function buildWailupe(scene: THREE.Scene, assets: GameAssets | null): Ven
   ].forEach(([x, z], i) => {
     const yaw = Math.atan2(-x!, -z! * 0.5); // toward the net
     const at = { x: x!, y: -0.04, z: z!, yaw };
-    group.add(...spectator(assets, luck, at, (i * 0.618) % 1, CROSS_LEGGED, 'aloha'));
+    group.add(
+      ...spectator(assets, luck, at, (i * 0.618) % 1, { pose: CROSS_LEGGED, dress: 'aloha' }),
+    );
   });
   const crowd = crowdDriver();
 

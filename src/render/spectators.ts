@@ -20,6 +20,8 @@ const CROWD_COLORS = [
   0xd35400, 0x2980b9, 0x27ae60, 0x8e44ad, 0xc0392b, 0xf1c40f, 0x7f8c8d, 0xecf0f1,
 ];
 
+const HANDS_UP = 'Sitting_Talking_Loop';
+
 /**
  * Someone seated: a Quaternius figure baked into a still pose (cheap to draw), or a simple shape
  * until the models have loaded. `at.y` is the top of the seat; `yaw` 0 faces +z. `pose` changes
@@ -30,8 +32,16 @@ export function spectator(
   rand: () => number,
   at: { x: number; y: number; z: number; yaw: number },
   seed: number,
-  pose?: PoseTweak,
-  dress: 'plain' | 'aloha' = 'plain',
+  {
+    pose,
+    dress = 'plain',
+    phones = false,
+  }: {
+    pose?: PoseTweak;
+    dress?: 'plain' | 'aloha';
+    /** Anyone holding their hands up in front of them has a phone in one. */
+    phones?: boolean;
+  } = {},
 ): THREE.Mesh[] {
   const pick = <T>(list: readonly T[]): T => list[Math.floor(rand() * list.length)]!;
   const color = pick(dress === 'aloha' ? ALOHA_COLORS : CROWD_COLORS);
@@ -66,7 +76,8 @@ export function spectator(
     shoes: 0xdddddd,
     aloha: dress === 'aloha',
   };
-  const clip = pick(['Sitting_Idle_Loop', 'Sitting_Talking_Loop']);
+  // Hands on the knees, or up in front.
+  const clip = pick(['Sitting_Idle_Loop', HANDS_UP]);
   const turn = at.yaw + (pose ? 0 : (rand() - 0.5) * 0.5);
   return bakeFigure(
     assets,
@@ -82,6 +93,7 @@ export function spectator(
     },
     seed,
     pose,
+    phones && clip === HANDS_UP,
   );
 }
 

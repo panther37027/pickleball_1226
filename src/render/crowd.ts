@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import type { GameAssets } from './assets';
 import { SKIN_UNIFORMS, bodyMaterial, isBody, paintFor } from './clothes';
-import { type ModelLook, aimBone, buildFigure, turnBone } from './figure';
+import { type Figure, type ModelLook, aimBone, buildFigure, turnBone } from './figure';
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -126,6 +126,87 @@ export const CROSS_LEGGED: PoseTweak = (aim, step) => {
   }
 };
 
+/** Bend an arm so its wrist is at a point (in the world), the elbow hanging down. */
+function reachFor(fig: Figure, side: 'l' | 'r', wrist: THREE.Vector3): void {
+  const [upper, fore, hand] = [`upperarm_${side}`, `lowerarm_${side}`, `hand_${side}`].map((n) =>
+    fig.bones.get(n),
+  );
+  if (!upper || !fore || !hand) return;
+  fig.model.updateMatrixWorld(true);
+  const at = (b: THREE.Bone) => b.getWorldPosition(new THREE.Vector3());
+  const [a, b, c] = [at(upper), at(fore), at(hand)];
+  const [l1, l2] = [a.distanceTo(b), b.distanceTo(c)];
+  const to = wrist.clone().sub(a);
+  const far = Math.min(to.length(), (l1 + l2) * 0.98);
+  to.normalize();
+  const along = (l1 * l1 - l2 * l2 + far * far) / (2 * far);
+  const out = Math.sqrt(Math.max(0, l1 * l1 - along * along));
+  const down = new THREE.Vector3(side === 'l' ? 0.35 : -0.35, -1, 0);
+  down.addScaledVector(to, -down.dot(to)).normalize();
+  const elbow = to.clone().multiplyScalar(along).addScaledVector(down, out);
+  aimBone(upper, fore, elbow, 1);
+  aimBone(fore, hand, to.multiplyScalar(far).sub(elbow), 1);
+}
+
+/** Both hands together in front of the chest, round a phone. */
+function holdPhone(fig: Figure, step: 0 | 1): void {
+  fig.model.updateMatrixWorld(true);
+  const at = (n: string) => fig.bones.get(n)!.getWorldPosition(new THREE.Vector3());
+  const [l, r] = [at('upperarm_l'), at('upperarm_r')];
+  // Everything in proportion: children have shorter arms.
+  const arm = l.distanceTo(at('lowerarm_l')) + at('lowerarm_l').distanceTo(at('hand_l'));
+  const middle = l.add(r).multiplyScalar(0.5);
+  for (const [s, side] of [
+    ['l', 1],
+    ['r', -1],
+  ] as const) {
+    const lift = step * 0.025; // thumbs at work
+    reachFor(
+      fig,
+      s,
+      middle.clone().add(new THREE.Vector3(side * 0.15, lift - 0.32, 0.6).multiplyScalar(arm)),
+    );
+    const [hand, knuckle] = [fig.bones.get(`hand_${s}`)!, fig.bones.get(`middle_01_${s}`)!];
+    fig.model.updateMatrixWorld(true);
+    aimBone(hand, knuckle, new THREE.Vector3(side * -0.35, 0.8, 0.45), 1);
+  }
+}
+
+/** Bigger than life, or it would be lost from the court. Metres: wide, tall, thick. */
+const PHONE = [0.09, 0.18, 0.012] as const;
+
+/** A phone between the hands, upright, its screen to their face. It goes with the right one. */
+function givePhone(fig: Figure): void {
+  const at = (n: string) => fig.bones.get(n)!.getWorldPosition(new THREE.Vector3());
+  const middle = at('middle_01_l').add(at('middle_01_r')).multiplyScalar(0.5);
+  const toFace = at('Head').addScaledVector(UP, 0.1).sub(middle).normalize();
+  const across = new THREE.Vector3().crossVectors(UP, toFace).normalize();
+  const place = new THREE.Matrix4()
+    .makeBasis(across, new THREE.Vector3().crossVectors(toFace, across), toFace)
+    .setPosition(middle.addScaledVector(UP, 0.05));
+  const bone = fig.bones.get('hand_r')!;
+  const [w, tall, thick] = PHONE;
+  for (const [color, size, z] of [
+    [0x15181c, [w, tall, thick], 0],
+    [0xbfe0ff, [w * 0.88, tall * 0.92, 0.002], thick / 2 + 0.001],
+  ] as const) {
+    const g = new THREE.BoxGeometry(...size).translate(0, 0, z).applyMatrix4(place);
+    const n = g.attributes.position!.count;
+    g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(n * 4), 4));
+    const weight = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) weight[i * 4] = 1;
+    g.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4));
+    const m = new THREE.MeshStandardMaterial({ color, roughness: 0.5 });
+    m.name = 'phone';
+    const mesh = new THREE.SkinnedMesh(g, m);
+    mesh.name = 'phone';
+    mesh.bind(new THREE.Skeleton([bone], [bone.matrixWorld.clone().invert()]), new THREE.Matrix4());
+    fig.model.add(mesh);
+    fig.meshes.push(mesh);
+    fig.owned.push(g, m);
+  }
+}
+
 /**
  * A still figure for the crowd: the light body in one frame of a clip, baked into plain meshes
  * (no skeleton to update each frame). `place` positions it in the world. Three more poses are
@@ -140,6 +221,7 @@ export function bakeFigure(
   place: (pelvis: THREE.Vector3) => THREE.Matrix4,
   seed = 0,
   tweak?: PoseTweak,
+  phone = false,
 ): THREE.Mesh[] {
   const fig = buildFigure(assets, look, true);
   const clip = assets.clips.get(clipName);
@@ -157,8 +239,13 @@ export function bakeFigure(
       const to = fig.bones.get(child);
       if (b && to) aimBone(b, to, new THREE.Vector3(...dir), 1);
     }, step);
+    if (phone) holdPhone(fig, step);
   };
   pose(0);
+  if (phone) {
+    fig.model.updateMatrixWorld(true);
+    givePhone(fig);
+  }
   const pelvis =
     fig.bones.get('pelvis')?.getWorldPosition(new THREE.Vector3()) ?? new THREE.Vector3();
   const to = place(pelvis);
@@ -251,6 +338,7 @@ export function bakeFigure(
       c.set([tone.r, tone.g, tone.b, isBody(m) ? paintFor(look) : 1], i * 4);
     g.setAttribute(isBody(m) ? 'crowdSkin' : 'color', new THREE.BufferAttribute(c, 4));
     const mesh = new THREE.Mesh(g, mat);
+    mesh.name = m.name;
     mesh.castShadow = false;
     out.push(mesh);
   }

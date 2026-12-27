@@ -196,7 +196,9 @@ export function buildJonesFarm(scene: THREE.Scene, assets: GameAssets | null): V
   const spare = buildPaddle(0xf2f2f2, 0x2c5cae);
   const worker = (x: number, z: number, yaw: number, lap: number, reach: number, i: number) => {
     const SEAT = 0.485;
-    group.add(...spectator(assets, rand, { x, y: SEAT, z, yaw }, (i * 0.618) % 1, TYPING));
+    group.add(
+      ...spectator(assets, rand, { x, y: SEAT, z, yaw }, (i * 0.618) % 1, { pose: TYPING }),
+    );
     const laptop = new THREE.Group();
     laptop.name = 'laptop';
     laptop.add(

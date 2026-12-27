@@ -22,6 +22,30 @@ export const SLOT_NAMES_DOUBLES = [
   'Blue team · green shirt',
 ];
 
+/** The same with the team's name left off, for inside its box. */
+export const SHIRT_NAMES = ['Red shirt', 'Yellow shirt', 'Blue shirt', 'Green shirt'] as const;
+
+export const SCORING_CHOICES = [
+  { value: 'sideout', label: 'Side-out (classic)' },
+  { value: 'rally', label: 'Rally (every rally scores)' },
+] as const;
+export const POINTS_CHOICES = [
+  { value: 5, label: '5 points' },
+  { value: 11, label: '11 points' },
+  { value: 15, label: '15 points' },
+] as const;
+export const MATCH_CHOICES = [
+  { value: 1, label: '1 game' },
+  { value: 3, label: 'Best of 3' },
+] as const;
+/** The match options in a few words, for when they're folded away. */
+export const matchSummary = (c: Pick<SetupChoices, 'scoring' | 'pointsToWin' | 'bestOf'>): string =>
+  [
+    `${c.pointsToWin} points`,
+    c.scoring === 'rally' ? 'rally scoring' : 'side-out scoring',
+    c.bestOf === 3 ? 'best of 3' : '1 game',
+  ].join(' · ');
+
 /** What sits in a player position: a person on a device, or the CPU at a level. */
 export type SlotChoice = DeviceId | `cpu-${Difficulty}`;
 
@@ -58,7 +82,7 @@ export interface SetupChoices {
   /** Singles: [red, blue]. Doubles: [red team A, red team B, blue team A, blue team B]. */
   slots: SlotChoice[];
   scoring: MatchConfig['scoring'];
-  pointsToWin: 11 | 15 | 21;
+  pointsToWin: 5 | 11 | 15;
   bestOf: 1 | 3;
   venue: VenueId;
 }

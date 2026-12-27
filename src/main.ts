@@ -37,14 +37,14 @@ import { CPU_SKINS } from './render/skin';
 import { type VenueHandle, emptyVenue, loadVenue } from './render/venues';
 import { rehearse } from './sim/rehearse';
 import { HALF_WIDTH, type Side, sideSign as facing } from './sim/court';
-import { type Actions, Game, SERVE_HOLD } from './sim/game';
+import { type Actions, Game } from './sim/game';
 import { DEFAULT_PHYSICS, SIM_DT } from './sim/physics';
 import { MatchStats } from './sim/stats';
 import { createRng } from './sim/rng';
 import type { TeamId } from './sim/rules';
 import { type Vec3, lerp } from './sim/vec';
 import { PerfOverlay } from './ui/perf';
-import { modelLook } from './ui/looks';
+import { serveHeight, modelLook } from './ui/looks';
 import {
   type Controls,
   type MatchInfo,
@@ -54,6 +54,7 @@ import {
   readyInfo,
   resultsInfo,
   shirtOf,
+  teamColorOf,
 } from './ui/matchText';
 import { homeScreenDevice } from './ui/homeScreen';
 import { NameTags } from './ui/nameTags';
@@ -142,7 +143,10 @@ function meetPeople(): void {
 const personFor = (c: SetupChoices, i: number) => personAt(c, chosen, suggestions, i);
 /** Who's in this match, by player. */
 let people: Person[] = [];
-const takePeople = () => (people = game.players.map((p) => personFor(choices, p.id)));
+const takePeople = () => {
+  people = game.players.map((p) => personFor(choices, p.id));
+  game.setServeHeights(people.map((p) => serveHeight(p.kind)));
+};
 takePeople();
 /** Nothing at first: the location is built once, when the models have loaded (or can't be). */
 let venue: VenueHandle = emptyVenue(setup.venue);
@@ -239,6 +243,7 @@ function makePlayerView(id: number, assets: ReturnType<typeof getAssets>): Playe
     id,
     kind: people[id]!.kind,
     shirt: shirtOf(game, id),
+    team: teamColorOf(game, id),
     picked: human === null ? null : settings.looks[human]!,
     firstSkin,
     bob: isBob(venue.id, people[id]!),
@@ -247,7 +252,7 @@ function makePlayerView(id: number, assets: ReturnType<typeof getAssets>): Playe
   if (assets && fig) return new ModelCharacter(assets, fig);
   return new Character({
     shirt: shirtOf(game, id),
-    shorts: 0x23262d,
+    shorts: teamColorOf(game, id),
     skin: SKIN_TONES[(p.id * 3 + 1) % SKIN_TONES.length]!,
     hair: HAIR_COLORS[(p.id * 2 + p.team) % HAIR_COLORS.length]!,
     shoes: 0xf2f2f2,
@@ -443,7 +448,7 @@ function updateNames(feet: Vec3[]): void {
     show
       ? game.players.map(({ id }) => ({
           name: people[id]!.name,
-          color: cssColor(shirtOf(game, id)),
+          color: cssColor(teamColorOf(game, id)),
           feet: feet[id]!,
         }))
       : null,
@@ -549,13 +554,14 @@ function drawPlayers(feet: readonly Vec3[], ballPos: Vec3, simT: number, alpha: 
         ? { x: feet[i]!.x + p.vel.x, y: 0, z: feet[i]!.z + p.vel.z }
         : { x: feet[i]!.x * 0.5, y: 0, z: 0 };
     const s = facing(game.sideOf(p.id));
+    const serve = game.serveReach(p.id);
     playerViews[i]?.setServe(
       game.waitingServer() === p.id
         ? {
             hold: {
-              x: feet[i]!.x + SERVE_HOLD.right * s,
-              y: SERVE_HOLD.up,
-              z: feet[i]!.z - SERVE_HOLD.forward * s,
+              x: feet[i]!.x + serve.right * s,
+              y: serve.up,
+              z: feet[i]!.z - serve.forward * s,
             },
             dropped: game.dropTime,
           }

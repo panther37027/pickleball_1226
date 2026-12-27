@@ -6,7 +6,7 @@ import { type Figure, type ModelLook, buildFigure } from '../../src/render/figur
 import { ModelCharacter } from '../../src/render/modelCharacter';
 import { stillHands, withoutFingers } from '../../src/render/hands';
 import { Squad } from '../../src/render/squad';
-import { loadVenue } from '../../src/render/venues';
+import { VENUES, loadVenue } from '../../src/render/venues';
 import { vec } from '../../src/sim/vec';
 import { loadBodies } from './helpers/models';
 
@@ -184,6 +184,50 @@ describe('character models', () => {
       expect(cap.max.z - head.max.z).toBeGreaterThan(0.03);
       expect(cap.max.z - head.max.z).toBeLessThan(0.12);
       expect(Math.abs(cap.max.x + cap.min.x)).toBeLessThan(0.01);
+    }
+  });
+
+  it('CHR-19 at the gym, whoever holds their hands up has a phone in both, and keeps hold of it', () => {
+    const { group } = VENUES.gym(new THREE.Scene(), assets);
+    const phones: THREE.Mesh[] = [];
+    const bodies: THREE.Mesh[] = [];
+    group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.geometry?.attributes.crowdSeed) return;
+      if (m.name === 'phone') phones.push(m);
+      else if (m.geometry.attributes.crowdSkin) bodies.push(m);
+    });
+    const people = phones.length / 2; // a case and a screen each
+    expect(people).toBeGreaterThan(2);
+    expect(people).toBeLessThan(bodies.length); // the others have their hands on their knees
+    for (const { geometry } of phones) {
+      const { position, crowdArms } = geometry.attributes;
+      const n = position!.count;
+      // Up in front of them, and further up with the arm for a cheer, still the same shape.
+      const [a, b] = [new THREE.Vector3(), new THREE.Vector3()];
+      const at = (i: number, up: boolean, v: THREE.Vector3) => {
+        v.fromBufferAttribute(position!, i);
+        return up ? v.add(b.fromBufferAttribute(crowdArms!, i)) : v;
+      };
+      const span = (up: boolean) =>
+        at(0, up, a)
+          .clone()
+          .distanceTo(at(n - 1, up, new THREE.Vector3()));
+      expect(span(true)).toBeCloseTo(span(false), 3);
+      expect(crowdArms!.getY(0)).toBeGreaterThan(0.3);
+      // A hand on either side of it.
+      const seed = geometry.attributes.crowdSeed!.getX(0);
+      const owner = bodies.find((m) => m.geometry.attributes.crowdSeed!.getX(0) === seed)!;
+      const skin = owner.geometry.attributes.position!;
+      const box = new THREE.Box3().setFromBufferAttribute(position as THREE.BufferAttribute);
+      const middle = box.getCenter(new THREE.Vector3());
+      const hands = [0, 0];
+      for (let i = 0; i < skin.count; i++) {
+        a.fromBufferAttribute(skin, i);
+        // They face the court (+x), so left and right are along z.
+        if (a.distanceTo(middle) < 0.13) hands[a.z < middle.z ? 0 : 1]!++;
+      }
+      expect(Math.min(...hands)).toBeGreaterThan(10);
     }
   });
 

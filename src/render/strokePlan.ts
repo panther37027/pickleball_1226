@@ -4,15 +4,7 @@
  * watches: nothing here changes the game.
  */
 import { COURT, sideSign } from '../sim/court';
-import {
-  type Game,
-  IDEAL_CONTACT,
-  CONTACT_END,
-  SERVE_CONTACT_Y,
-  SERVE_HOLD,
-  type PlayerSim,
-  shotFor,
-} from '../sim/game';
+import { type Game, IDEAL_CONTACT, CONTACT_END, type PlayerSim, shotFor } from '../sim/game';
 import type { ShotType } from '../sim/shots';
 import type { Vec3 } from '../sim/vec';
 import { FIRST_TAU, LAST_TAU, READY_TAU, type Stroke, type StrokeKind } from './strokes';
@@ -71,11 +63,12 @@ class PlayerPlan {
     this.last = t;
     const drop = game.waitingServer() === p.id ? game.dropTime : null;
     if (drop !== null) {
-      const fall = Math.sqrt((2 * (SERVE_HOLD.up - SERVE_CONTACT_Y)) / game.params.gravity);
+      const r = game.serveReach(p.id);
+      const fall = Math.sqrt((2 * (r.up - r.contact)) / game.params.gravity);
       const s = sideSign(game.sideOf(p.id));
       this.enter('swinging', 'serve');
       this.strike = game.t - drop + fall;
-      this.meet(feet.x + SERVE_HOLD.right * s, SERVE_CONTACT_Y, feet.z - SERVE_HOLD.forward * s);
+      this.meet(feet.x + r.right * s, r.contact, feet.z - r.forward * s);
       this.size('serveDeep', 1);
       stroke.tau = Math.min(0, t - this.strike);
       return stroke;

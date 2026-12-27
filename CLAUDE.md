@@ -27,6 +27,9 @@ In a cloud session with no Playwright browser download, run e2e with an existing
 
 ## How work is done here
 
+- Before a major update (a new feature, or a list of changes), ask Dan clarifying questions first.
+  Look at the code enough to ask only what it can't answer, a few at a time, each with a
+  recommendation, and say what you'll assume for the rest. Small fixes don't need it.
 - One branch per phase or feature (`phase-3`, …) → pull request into `main` → CI must be green.
   Merging `main` deploys to GitHub Pages: https://panther37027.github.io/pickleball_1226/
 - Merge pull requests without asking once CI passes (Dan's standing OK, 2026-12-23): wait for the

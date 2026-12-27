@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## v1.16.0 — 2026-12-27
+
+### Added
+
+- Games to 5 points.
+- Spectators at the Hillside gym who hold their hands up have a phone in them.
+
+### Changed
+
+- How to play is rewritten: shorter, in sections that start closed, with touch controls on phones and tablets, and with what it left out (serving, changing ends, drifting toward the ball).
+- Match setup has a red box and a blue box for the two teams. Scoring, points and games are folded into Match options, with a summary. Start match is always in view and ready for Enter, as is Let's play after it. Changing something no longer moves you back to the top.
+- Players' shorts, or trousers, are in their team's colour, and so is the line beside their name before the first point.
+- Hillside gym: the blue pad on each end wall is in the middle of the pale part.
+
+### Fixed
+
+- Children hold the ball at their chest to serve, not at their face, and hit it lower. They're no likelier to miss.
+
+### Removed
+
+- Games to 21 points.
+
 ## v1.15.0 — 2026-12-27
 
 ### Added

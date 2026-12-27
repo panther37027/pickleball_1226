@@ -186,7 +186,7 @@ export function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueSc
     face.position.set(0, 4.4, z + 0.24);
     end.add(face);
     // One wide blue wall pad below it (gaps in it would be a pixel wide from the court), doors with exit signs on either side.
-    const pad = box(6.96, 1.9, 0.12, blue, 0, 1.05, z + 0.07);
+    const pad = box(6.96, 1.9, 0.12, blue, 0, WHITE_TOP / 2, z + 0.07);
     pad.name = 'end-pad';
     end.add(pad);
     for (const x of [-5.3, 5.3]) {
@@ -330,7 +330,7 @@ export function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueSc
       if (Math.abs(z) < AISLE + 0.35) z = Math.sign(z) * (AISLE + 0.35); // not over the aisle
       // Facing the court (+x), near the seat's edge so the legs hang free.
       const at = { x: x + 0.28, y, z, yaw: Math.PI / 2 };
-      group.add(...spectator(assets, rand, at, ((r * 9 + i) * 0.618) % 1));
+      group.add(...spectator(assets, rand, at, ((r * 9 + i) * 0.618) % 1, { phones: true }));
     }
   }
 

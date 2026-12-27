@@ -131,6 +131,51 @@ describe('game', () => {
     expect(game.dropTime).toBeNull();
   });
 
+  it('GAME-14 children hold the ball lower to serve and hit it lower, and are no likelier to miss', () => {
+    /** One serve: the lowest the ball got before it was hit, and the fault, if any. */
+    const serve = (
+      k: number,
+      seed: number,
+      button: 'dink' | 'drive' | 'lob',
+      x: number,
+      z: number,
+    ) => {
+      const game = new Game({
+        slots: [{ kind: 'human' }, { kind: 'cpu', difficulty: 'medium' }],
+        seed,
+      });
+      game.setServeHeights([k, 1]);
+      expect(game.ball.p.y).toBeCloseTo(SERVE_HOLD.up * k, 6); // straight away
+      expect(game.serveReach(1)).toMatchObject({ up: SERVE_HOLD.up, contact: SERVE_CONTACT_Y });
+      game.step([{ ...NO_ACTIONS, move: { x, z }, [button]: true }]);
+      let lowest = Infinity;
+      for (let i = 0; i < 480; i++) {
+        if (game.phase === 'preServe') lowest = Math.min(lowest, game.ball.p.y);
+        game.step();
+        for (const e of game.events) {
+          if (e.type === 'rule' && e.event.type === 'fault')
+            return { lowest, fault: e.event.reason };
+          if (e.type === 'bounce') return { lowest, fault: null };
+        }
+      }
+      throw new Error('the serve never landed');
+    };
+    const faults = { adult: 0, child: 0 };
+    for (const button of ['dink', 'drive', 'lob'] as const)
+      for (let seed = 1; seed <= 12; seed++)
+        for (const x of [-1, 0, 1])
+          for (const z of [-1, 0, 1]) {
+            const child = serve(0.6, seed, button, x, z);
+            expect(child.lowest).toBeGreaterThanOrEqual(SERVE_CONTACT_Y * 0.6 - 1e-9);
+            expect(child.lowest).toBeLessThan(SERVE_CONTACT_Y * 0.6 + 0.05);
+            expect(child.fault).not.toBe('net');
+            if (x === 0 && z >= 0) expect(child.fault, `${button} ${seed}`).toBeNull(); // not aimed at an edge
+            if (child.fault) faults.child++;
+            if (serve(1, seed, button, x, z).fault) faults.adult++;
+          }
+    expect(Math.abs(faults.child - faults.adult)).toBeLessThanOrEqual(4); // of 324 serves
+  });
+
   it('GAME-12 before the serve the server and receiver move left and right, and nobody else moves', () => {
     const human = { kind: 'human' } as const;
     for (const slots of [

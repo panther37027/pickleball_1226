@@ -149,6 +149,78 @@ body.menu-open #switching {
   white-space: nowrap;
   pointer-events: none;
 }
+/* Sections that open and close */
+.fold {
+  margin-top: 10px;
+  border: 2px solid #2c3a52;
+  border-radius: 12px;
+  padding: 0 14px;
+}
+.fold summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin: 0 -14px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-weight: 600;
+  color: #f5b041;
+  cursor: pointer;
+  list-style: none;
+}
+.fold summary::-webkit-details-marker {
+  display: none;
+}
+.fold summary::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: solid #c9d1e0;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+.fold[open] summary::before {
+  transform: rotate(45deg);
+}
+.fold summary:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+.fold .now {
+  margin-left: auto;
+  color: #c9d1e0;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: right;
+}
+.fold ul {
+  margin: 4px 0 12px;
+}
+.fold li {
+  margin: 4px 0;
+}
+/* Match setup: a box for each team */
+.team {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 10px 14px 14px;
+  border: 3px solid;
+  border-radius: 16px;
+}
+.team.red {
+  border-color: #d7263d;
+  background: #d7263d1a;
+}
+.team.blue {
+  border-color: #1f6fd1;
+  background: #1f6fd11a;
+}
+#menus .team h3 {
+  margin: 0;
+  color: #f4f6fb;
+}
 .slot {
   display: grid;
   gap: 6px;
@@ -662,9 +734,9 @@ body.touch #perf {
 }
 /* The way out of a long screen is always in reach. (On phones: below.) */
 @media (min-height: 501px) {
-  body.touch .panel.wide > .row:last-child {
+  .panel.wide > .row:last-child {
     position: sticky;
-    bottom: calc(var(--bottom) * -1);
+    bottom: calc(var(--bottom, 16px) * -1);
     margin: 16px -28px -28px;
     padding: 14px 28px 20px;
     border-radius: 0 0 18px 18px;

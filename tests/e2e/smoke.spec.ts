@@ -27,6 +27,9 @@ async function startMatch(page: Page, setup?: (page: Page) => Promise<void>) {
   await letsPlay(page);
 }
 
+/** Match setup's scoring, points and games, folded away at first. */
+const matchOptions = (page: Page) => page.locator('summary', { hasText: 'Match options' }).click();
+
 /** Collects console errors, exceptions and failed downloads from a page. */
 function watchErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -126,12 +129,7 @@ test('E2E-03 title → setup → the default doubles match by keyboard only; B s
   await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
   await page.keyboard.press('Enter'); // "Play" has focus
   await page.waitForFunction(() => window.__pickleball!.screen() === 'setup');
-  // Tab to "Start match" and press it.
-  for (let i = 0; i < 20; i++) {
-    const label = await page.evaluate(() => document.activeElement?.textContent ?? '');
-    if (label === 'Start match') break;
-    await page.keyboard.press('Tab');
-  }
+  // "Start match" has it already.
   await page.keyboard.press('Enter');
   // The controls screen: Enter again ("Let's play" has focus).
   await page.waitForFunction(() => window.__pickleball!.screen() === 'ready');
@@ -222,7 +220,7 @@ test('E2E-07 the same device can not be picked twice', async ({ page }) => {
   await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page.getByRole('radio', { name: /Singles/ }).click();
-  await page.getByLabel('Blue').selectOption('kb1');
+  await page.getByLabel('Blue', { exact: true }).selectOption('kb1');
   await expect(page.getByRole('alert')).toContainText('picked for 2 players');
   await expect(page.getByRole('button', { name: 'Start match' })).toBeDisabled();
 });
@@ -233,8 +231,9 @@ test('E2E-08 the full match flow: a CPU-only match ends on the results screen', 
   test.setTimeout(180_000);
   await page.emulateMedia({ reducedMotion: 'no-preference' }); // so the ending moves
   await startMatch(page, async (p) => {
-    await p.getByLabel('Red').selectOption('cpu-hard');
-    await p.getByLabel('Blue').selectOption('cpu-easy');
+    await p.getByLabel('Red', { exact: true }).selectOption('cpu-hard');
+    await p.getByLabel('Blue', { exact: true }).selectOption('cpu-easy');
+    await matchOptions(p);
     await p.getByLabel('Scoring').selectOption('rally'); // half as long
   });
   await page.evaluate(() => window.__pickleball!.speed(20)); // fast-forward
@@ -272,6 +271,7 @@ test('E2E-32 the next point can end the match, from the pause menu; the ending m
   test.setTimeout(90_000);
   const errors = watchErrors(page);
   await startMatch(page, async (p) => {
+    await matchOptions(p);
     await p.getByLabel('Scoring').selectOption('rally');
   });
   await page.keyboard.press('Escape');
@@ -364,8 +364,9 @@ test('E2E-33 halfway through a game everyone changes ends, with a window that sa
   test.setTimeout(120_000);
   const errors = watchErrors(page);
   await startMatch(page, async (p) => {
-    await p.getByLabel('Red').selectOption('cpu-hard');
-    await p.getByLabel('Blue').selectOption('cpu-easy');
+    await p.getByLabel('Red', { exact: true }).selectOption('cpu-hard');
+    await p.getByLabel('Blue', { exact: true }).selectOption('cpu-easy');
+    await matchOptions(p);
     await p.getByLabel('Scoring').selectOption('rally');
   });
   const box = page.locator('#switching');
@@ -441,7 +442,9 @@ test('E2E-29 keys can not be changed; player 2 can still pick the numpad', async
   await page.getByLabel('Player 2 keys').selectOption('numpad');
   await page.getByRole('button', { name: 'Done' }).click();
   await page.getByRole('button', { name: 'How to play' }).click();
+  await page.locator('summary', { hasText: 'Keyboard' }).click();
   await expect(page.locator('.help table')).toContainText('Num 1');
+  await expect(page.getByText(/No number pad\?/)).toBeVisible();
 });
 
 test('E2E-11 audio starts after the first key press', async ({ page }) => {
@@ -891,8 +894,8 @@ test('E2E-37 the person receiving is told so, and the picture fills the window w
   page,
 }) => {
   await startMatch(page, async (p) => {
-    await p.getByLabel('Red').selectOption('cpu-easy');
-    await p.getByLabel('Blue').selectOption('kb1');
+    await p.getByLabel('Red', { exact: true }).selectOption('cpu-easy');
+    await p.getByLabel('Blue', { exact: true }).selectOption('kb1');
   });
   await expect(page.locator('#prompt')).toContainText('You receive');
   await page.keyboard.press('Escape'); // paused, it's drawn again just the once
@@ -913,4 +916,83 @@ test('E2E-44 a computer has no touch controls, and is never asked to turn', asyn
   await page.setViewportSize({ width: 600, height: 800 });
   await expect(page.locator('#rotate')).toBeHidden();
   expect(await page.evaluate(() => window.__pickleball!.paused())).toBe(false);
+});
+
+test('E2E-49 Match setup: a box for each team, and options folded away until they’re wanted', async ({
+  page,
+}) => {
+  await page.goto('./?location=gym');
+  await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Start match' })).toBeFocused();
+  // In view, however short the window; and so is the top of the screen.
+  await expect(page.getByRole('button', { name: 'Start match' })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('heading', { name: 'Match setup' })).toBeInViewport();
+  for (const team of ['Red', 'Blue']) {
+    const box = page.getByRole('group', { name: `${team} team` });
+    await expect(box.locator('.slot')).toHaveCount(2);
+    const [r, g, b] = await box.evaluate((el) =>
+      getComputedStyle(el).borderColor.match(/\d+/g)!.map(Number),
+    );
+    expect(team === 'Red' ? r! > b! && r! > g! : b! > r! && b! > g!, team).toBe(true);
+  }
+  const points = page.getByLabel('Game to');
+  await expect(points).toBeHidden();
+  await expect(page.locator('summary')).toContainText('11 points · side-out scoring · 1 game');
+  await matchOptions(page);
+  await expect(points.locator('option')).toHaveText(['5 points', '11 points', '15 points']);
+  await points.selectOption('5');
+  await expect(page.locator('summary')).toContainText('5 points');
+  // Changing something else leaves them open, and you where you were.
+  const partner = page.getByLabel('Red team · yellow shirt');
+  await partner.focus();
+  await partner.selectOption('cpu-hard');
+  await expect(points).toBeVisible();
+  await expect(points).toHaveValue('5');
+  await expect(page.getByLabel('Red team · yellow shirt')).toBeFocused();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(points).toBeHidden();
+});
+
+test('E2E-50 How to play: sections closed at first, and the keys of the layout in use', async ({
+  page,
+}) => {
+  await page.goto('./?location=gym');
+  await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
+  await page.getByRole('button', { name: 'How to play' }).click();
+  const titles = page.locator('.help summary');
+  await expect(titles).toHaveText([
+    'Keyboard',
+    'Controllers',
+    'Shots',
+    'Serving and receiving',
+    'Rules to know',
+  ]);
+  await expect(page.locator('.help details[open]')).toHaveCount(0);
+  await expect(page.locator('.help table')).toBeHidden();
+  await titles.first().click();
+  await expect(page.locator('.help table')).toBeVisible();
+  await expect(page.locator('.help table')).toContainText('K');
+  // By keyboard too.
+  await titles.nth(1).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.help details[open]')).toHaveCount(2);
+});
+
+test('E2E-51 names before the first point have their team’s colour beside them', async ({
+  page,
+}) => {
+  await page.goto('./?location=gym');
+  await page.waitForFunction(() => window.__pickleball?.screen() === 'title');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await letsPlay(page);
+  await expect(page.locator('#names span').first()).toBeVisible();
+  const lines = await page
+    .locator('#names span')
+    .evaluateAll((els) => els.map((e) => getComputedStyle(e).borderLeftColor));
+  expect(lines).toHaveLength(4);
+  expect([lines[0], lines[2]]).toEqual([lines[1], lines[3]]);
+  expect(lines[0]).not.toBe(lines[2]);
 });

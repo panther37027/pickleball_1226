@@ -10,6 +10,8 @@ import {
   promptText,
   readyInfo,
   resultsInfo,
+  shirtOf,
+  teamColorOf,
 } from '../../src/ui/matchText';
 import { DEFAULT_SETUP, type SetupChoices, buildGameSetup } from '../../src/ui/setup';
 
@@ -70,6 +72,14 @@ describe('what the screen says', () => {
       'Drive',
       'Lob',
     ]);
+  });
+
+  it('TXT-06 partners wear different shirts, but share their team’s colour', () => {
+    const { game } = match({});
+    const each = (f: typeof shirtOf) => [0, 1, 2, 3].map((id) => f(game, id));
+    expect(new Set(each(shirtOf)).size).toBe(4);
+    const [red, blue] = [each(shirtOf)[0], each(shirtOf)[2]];
+    expect(each(teamColorOf)).toEqual([red, red, blue, blue]);
   });
 
   it('TXT-03 the controls screen has a card for each person with their own keys or buttons', () => {

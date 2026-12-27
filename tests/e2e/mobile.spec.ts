@@ -303,3 +303,22 @@ test('E2E-48 the frame rate is switched on and off from the pause menu', async (
   await page.getByLabel('Show frame rate').uncheck();
   expect((await page.evaluate(() => window.__pickleball!.perf())).visible).toBe(false);
 });
+
+test('E2E-52 How to play explains touch, not keys, in sections that open with a tap', async ({
+  page,
+}) => {
+  await openTitle(page);
+  await tap(page, 'How to play');
+  const titles = page.locator('.help summary');
+  await expect(titles).toHaveText([
+    'Touch controls',
+    'Shots',
+    'Serving and receiving',
+    'Rules to know',
+  ]);
+  await expect(page.locator('.help details[open]')).toHaveCount(0);
+  await expect(page.getByText(/Left thumb/)).toBeHidden();
+  await titles.first().tap();
+  await expect(page.getByText(/Left thumb/)).toBeVisible();
+  await expect(page.locator('.help')).not.toContainText(/press|Player 2|Xbox/);
+});

@@ -1,4 +1,5 @@
 /** How each player's character model looks: from Options for people, and to suit who a CPU is. */
+import { BUILDS } from '../render/age';
 import { HAIRSTYLES, MODEL_HAIR_COLORS, type ModelLook } from '../render/figure';
 import { CPU_SKINS, SKINS } from '../render/skin';
 import type { Kind } from './names';
@@ -22,11 +23,20 @@ const BOB_BLUE = 0x1c3f94;
 /** Light tan. */
 const BOB_SKIN = SKINS[2]!.color;
 
+/**
+ * How high someone holds the ball to serve, as a share of an adult. For children it's lower than
+ * their height alone: their heads are bigger, and the hand over the ball would cover their face.
+ */
+export const serveHeight = (kind: Kind): number =>
+  kind === 'boy' || kind === 'girl' ? BUILDS[kind].scale * 0.85 : 1;
+
 export function modelLook(o: {
   /** The player, 0 to 3. */
   id: number;
   kind: Kind;
   shirt: number;
+  /** The team's colour: everyone's shorts (or trousers). */
+  team: number;
   /** What a person picked in Options; null for a CPU. */
   picked: LookChoice | null;
   /** The first CPU's skin tone; the others take the next ones. */
@@ -41,7 +51,7 @@ export function modelLook(o: {
     body: kind === 'male' || kind === 'boy' || kind === 'older-man' ? 'male' : 'female',
     build: adult ? undefined : kind,
     shirt: o.shirt,
-    shorts: 0x23262d,
+    shorts: o.team,
     shoes: 0xe9e9e9,
     skin: SKINS[picked ? picked.skin : (o.firstSkin + id) % CPU_SKINS]!.color,
     hair: picked ? (HAIRSTYLES[picked.hair] ?? null) : HAIR_FOR[kind][id % 2]!,
@@ -55,12 +65,11 @@ export function modelLook(o: {
     ...look,
     hairColor: GREYS[id % GREYS.length]!,
     trousers: true,
-    shorts: id % 2 ? 0x3c4a63 : 0x8a7a5c,
     beard: kind === 'older-man' && id % 3 !== 1,
     glasses: kind === 'older-woman' || id % 3 === 1,
   };
   if (!o.bob) return elder;
-  // Bob, always the same: the older man, clean-shaven, in a white shirt, with shorts in his team's colour and a blue
+  // Bob, always the same: the older man, clean-shaven, in a white shirt, with shorts and a blue
   // cap (over hair short enough for it).
   return {
     ...elder,
@@ -68,7 +77,6 @@ export function modelLook(o: {
     skin: BOB_SKIN,
     shirt: BOB_WHITE,
     trousers: false,
-    shorts: o.shirt,
     cap: BOB_BLUE,
     hair: 'Hair_Buzzed',
     hairColor: GREYS[0]!,

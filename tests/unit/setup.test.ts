@@ -10,6 +10,8 @@ import {
   type SetupChoices,
   buildGameSetup,
   setupProblems,
+  POINTS_CHOICES,
+  matchSummary,
 } from '../../src/ui/setup';
 
 const choices = (over: Partial<SetupChoices>): SetupChoices => ({
@@ -140,5 +142,13 @@ describe('settings', () => {
     expect(green![1]).toBeGreaterThan(Math.max(green![0], green![2]));
     expect(SLOT_NAMES_SINGLES).toHaveLength(2);
     expect(SLOT_NAMES_DOUBLES).toHaveLength(4);
+  });
+
+  it('SET-16 games go to 5, 11 or 15 (11 to start with), and the options read well folded away', () => {
+    expect(POINTS_CHOICES.map((o) => o.value)).toEqual([5, 11, 15]);
+    expect(matchSummary(DEFAULT_SETUP)).toBe('11 points · side-out scoring · 1 game');
+    expect(matchSummary({ scoring: 'rally', pointsToWin: 5, bestOf: 3 })).toBe(
+      '5 points · rally scoring · best of 3',
+    );
   });
 });

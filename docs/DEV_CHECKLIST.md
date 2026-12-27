@@ -348,6 +348,17 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 
 ---
 
+## v1.16 — Match setup, How to play and team colours
+
+- [x] How to play audited and rewritten: closed sections, touch controls (E2E-50, E2E-52)
+- [x] Match setup: team boxes, folded match options, Enter to start; 5 points in, 21 out (E2E-03, E2E-49, SET-16)
+- [x] Team-coloured shorts and name lines (CHR-16, TXT-06, E2E-51)
+- [x] Gym: phones in both hands, end pad centred (CHR-19, VEN-23)
+- [x] Children serve from chest height (GAME-14, CHR-20)
+- [ ] Hands-on look: Dan
+
+---
+
 ## Ongoing (every change)
 
 Standing rules for every change.

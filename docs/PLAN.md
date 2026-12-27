@@ -122,7 +122,7 @@ Implementation notes: audio only starts after the first user gesture (browser au
 - **Two-bounce rule:** the return of serve must bounce, and so must the serving team's third shot. Volleys are legal after that.
 - **Kitchen:** no volleying while touching the kitchen or its line, including momentum carrying the player in after a volley. A player may enter the kitchen anytime to play a bounced ball.
 - **Faults:** out, into the net, double bounce, volley before the two-bounce rule is satisfied, kitchen violation, ball strikes a player before bouncing (fault on that player, even if the ball was headed out), whiff on serve.
-- **Scoring (default): side-out.** Only the serving team scores; games to 11, win by 2 (options: 15/21).
+- **Scoring (default): side-out.** Only the serving team scores; games to 11, win by 2 (options: 5/15).
   - Singles: serve from the right when the server's score is even, from the left when odd.
   - Doubles: score called as `server–receiver–server#`, game starts at **0–0–2**, partners switch sides only when their team scores, side-out after the second server faults.
 - **Optional rally scoring:** every rally scores. Per the 2026 change, either team can win the game point (no "freeze"). One serve per side-out; the serving team's players switch courts when they score; when the receiving team wins a rally it scores, takes the serve without moving, and the player in the court matching its score (right = even) serves.

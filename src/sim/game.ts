@@ -101,6 +101,13 @@ export const CPU_SERVE_DELAY = 1.1;
 export const SERVE_HOLD = { right: 0.2, up: 1.08, forward: 0.4 } as const;
 /** Height at which the paddle meets the dropped ball: below the waist, as the rules ask. */
 export const SERVE_CONTACT_Y = 0.75;
+/** Where someone holds the ball to serve (see SERVE_HOLD) and hits it, for their size. */
+export interface ServeReach {
+  right: number;
+  up: number;
+  forward: number;
+  contact: number;
+}
 /** Sideways speed while waiting for the serve, m/s. */
 const SERVER_SLIDE = 2.5;
 const RECEIVER_SLIDE = 3.2;
@@ -235,6 +242,8 @@ export class Game {
   /** Everyone's way round the net while they change ends. */
   private walk: { t: number; seconds: number; paths: Vec3[][] } | null = null;
 
+  private heights: readonly number[] = [];
+
   constructor(config: Partial<GameConfig> = {}) {
     const slots: Slot[] = config.slots ?? [
       { kind: 'human' },
@@ -273,6 +282,22 @@ export class Game {
     );
     this.ball = makeBall(vec(0, -10, 0));
     this.setupServe();
+  }
+
+  /**
+   * How high each player holds and hits the ball to serve, as a share of an adult: children do it
+   * lower. It changes nothing else: everyone runs and reaches the same.
+   */
+  setServeHeights(heights: readonly number[]): void {
+    this.heights = heights;
+    if (this.phase === 'preServe' && !this.drop)
+      this.ball = makeBall(this.serveHold(this.match.state.server));
+  }
+
+  serveReach(p: PlayerId): ServeReach {
+    const k = this.heights[p] ?? 1;
+    const { right, up, forward } = SERVE_HOLD;
+    return { right: right * k, up: up * k, forward: forward * k, contact: SERVE_CONTACT_Y * k };
   }
 
   /** Turn movement assist on or off mid-game. */
@@ -393,7 +418,8 @@ export class Game {
   serveHold(p: PlayerId): Vec3 {
     const s = sideSign(this.sideOf(p));
     const { x, z } = this.players[p]!.pos;
-    return vec(x + SERVE_HOLD.right * s, SERVE_HOLD.up, z - SERVE_HOLD.forward * s);
+    const r = this.serveReach(p);
+    return vec(x + r.right * s, r.up, z - r.forward * s);
   }
 
   /** Ends have just changed, and the next serve hasn't been struck. */
@@ -492,15 +518,16 @@ export class Game {
 
     const since = this.t - this.drop.t;
     const hold = this.serveHold(server.id);
+    const { contact } = this.serveReach(server.id);
     const y = hold.y - 0.5 * this.params.gravity * since * since;
     // Start the swing so its ideal moment is when the ball reaches the paddle.
-    const fall = Math.sqrt((2 * (hold.y - SERVE_CONTACT_Y)) / this.params.gravity);
+    const fall = Math.sqrt((2 * (hold.y - contact)) / this.params.gravity);
     if (since >= fall - IDEAL_CONTACT && server.swingButton === null) {
       server.swingStart = this.drop.t + fall - IDEAL_CONTACT;
       server.swingButton = this.drop.button;
       server.swingConnected = true;
     }
-    this.ball = makeBall({ ...hold, y: Math.max(y, SERVE_CONTACT_Y) });
+    this.ball = makeBall({ ...hold, y: Math.max(y, contact) });
     if (since >= fall) this.serve(server, this.drop.button, this.drop.aim);
   }
 

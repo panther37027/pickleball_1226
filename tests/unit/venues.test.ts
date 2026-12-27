@@ -361,8 +361,11 @@ describe('venues', () => {
     expect(pads.length).toBeGreaterThan(10);
     // One blue pad across each end wall, with no gaps to break up from far off.
     expect(all('end-pad')).toHaveLength(2);
-    for (const p of all('end-pad'))
+    for (const p of all('end-pad')) {
       expect(size(p).getSize(new THREE.Vector3()).x).toBeCloseTo(6.96);
+      const { x, y } = size(p).getCenter(new THREE.Vector3());
+      expect([x, y]).toEqual([expect.closeTo(0), expect.closeTo(1.2)]); // the middle of the pale part
+    }
     // Hoops: out from the wall (x = 13) on short arms, past the ends of the bleachers.
     expect(all('hoop')).toHaveLength(4);
     for (const h of all('hoop')) {

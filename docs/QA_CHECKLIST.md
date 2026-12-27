@@ -96,9 +96,9 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `SCR-06` Doubles: server #2 faults → side-out; the receiving team's right-court player becomes server #1
 - `SCR-07` Score call string format `S–R–#` and the server's identity correct across a scripted 12-rally doubles sequence
 - `SCR-08` Game to 11 must be won by 2 (10–10 → continues; 12–10 → over)
-- `SCR-09` Game-length options 15 and 21 respected
+- `SCR-09` Game-length options 5 and 15 respected
 - `SCR-10` Rally scoring: every rally scores; either team can win game point
-- `SCR-11` Ends switch when a team first gets halfway (6 of 11, 8 of 15, 11 of 21) and between games, but not when that point ends the match
+- `SCR-11` Ends switch when a team first gets halfway (3 of 5, 6 of 11, 8 of 15) and between games, but not when that point ends the match
 - `SCR-12` "The next point ends the match": ahead wins, level goes to the scorer, a side-out carries on
 
 ### 2.6 Player and input — `tests/unit/input.test.ts`, `tests/unit/devices.test.ts`, `tests/unit/players.test.ts`
@@ -160,6 +160,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `GAME-11` The server holds the ball in front, above the paddle, until a shot button drops it; it falls straight down and is struck below the waist, a quarter of a second later, by the first button pressed
 - `GAME-12` Before the serve the server (within their half) and the receiver move left and right; nobody else moves
 - `GAME-13` Changing ends: after the point everyone walks round the net posts to the other end, never through the net or in a jump, stands there while the names show, then serves
+- `GAME-14` Children hold the ball lower to serve and hit it lower, and are no likelier to miss
 - `INP-06` Screen "up" moves toward the net from either end; broadcast view maps sideways
 - `INP-07` Key names read naturally (V, ↑, Num 2, ;)
 - `INP-08` Switch controllers are recognised from their ids (Pro Controller, Joy-Con pair, single Joy-Con L/R; Chrome and Firefox id styles)
@@ -205,14 +206,17 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `CHR-13` All the players are one thing to draw, with every point just where their own parts put it, glasses and dropped paddles included (`tests/unit/model.test.ts`)
 - `CHR-14` Fingers fixed to the hand look the same, with 26 joints a player instead of 66, whatever the hair (`tests/unit/model.test.ts`)
 - `CHR-15` People look as picked in Options, whoever they are; bald if they like (`tests/unit/looks.test.ts`)
-- `CHR-16` Computers each get a skin tone of their own, hair to suit, and older ones go grey (`tests/unit/looks.test.ts`)
+- `CHR-16` Computers each get a skin tone of their own, hair to suit, and their team's colour on their legs; older ones go grey (`tests/unit/looks.test.ts`)
 - `CHR-17` Bob always has the same skin tone, a white shirt, a blue cap, shorts in his team's colour, and no beard (`tests/unit/looks.test.ts`)
 - `CHR-18` Bob is a little shorter and stouter than other older men, in a cap that fits his head (`tests/unit/model.test.ts`)
+- `CHR-19` At the gym, whoever holds their hands up has a phone in both, and keeps hold of it (`tests/unit/model.test.ts`)
+- `CHR-20` Only children hold the ball lower to serve, and lower for their size than adults (`tests/unit/looks.test.ts`)
 - `TXT-01` The score line: "You" for one person, each device for more, and games in a longer match (`tests/unit/matchText.test.ts`)
 - `TXT-02` The prompt: how to serve, get ready to receive, or let it bounce; nothing for CPUs
 - `TXT-03` The controls screen has a card for each person with their own keys or buttons
 - `TXT-04` The results: who won, by how much, in words that fit who was playing
 - `TXT-05` By touch: what to tap instead of keys, and one card, for you
+- `TXT-06` Partners wear different shirts, but share their team's colour
 - `AGE-01` Children and older people are the right size, stand on the ground, and children have bigger heads and narrower shoulders (`tests/unit/model.test.ts`)
 - `CHR-08` Serving: the free hand holds the ball, then lets go; every pose is finite
 - `CHR-07` Each person in a match gets their own ring colour, unlike any team shirt
@@ -287,6 +291,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `APP-03` "Don't show again" is remembered
 - `SET-14` By touch, one person at most, whatever is picked: choosing You elsewhere changes places (`tests/unit/touch.test.ts`)
 - `SET-15` Going from doubles to singles keeps you in the match, on your team
+- `SET-16` Games go to 5, 11 or 15 (11 to start with), and the match options read well folded away (`tests/unit/setup.test.ts`)
 - `NAM-01` Random players are adults (but for Bob at the gym) with names to suit, never repeated in a match, and different each visit (`tests/unit/names.test.ts`)
 - `NAM-02` Choosing man, woman, boy, girl, older man or older woman changes a random name to match, and leaves a typed one alone
 - `NAM-03` Typed names are tidied; names and genders saved by older versions are never used
@@ -339,6 +344,9 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `E2E-36` Everything in Options is remembered after a reload
 - `E2E-37` The person receiving is told so; the picture fills the window, unstretched, when its size changes
 - `E2E-44` A computer has no touch controls, and is never asked to turn
+- `E2E-49` Match setup: a box for each team, Start match in view and ready for Enter, and options folded away until they're wanted
+- `E2E-50` How to play: sections closed at first, and the keys of the layout in use
+- `E2E-51` Names before the first point have their team's colour beside them
 
 ### 2.11 Phones and tablets — `tests/e2e/mobile.spec.ts`
 
@@ -354,6 +362,7 @@ Each on an iPhone and an iPad (Safari's engine), and an Android phone and tablet
 - `E2E-46` Safari offers the Home Screen steps at each visit, until told not to; Chrome never does
 - `E2E-47` Opened from the Home Screen, the game says nothing about it
 - `E2E-48` The frame rate is switched on and off from the pause menu
+- `E2E-52` How to play explains touch, not keys, in sections that open with a tap
 
 ---
 

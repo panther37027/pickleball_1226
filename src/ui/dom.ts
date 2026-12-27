@@ -17,3 +17,8 @@ export function h(
   for (const c of children) if (c !== null && c !== undefined) el.append(c);
   return el;
 }
+
+/** A section that opens and closes with its title. */
+export function fold(title: string, open: boolean, ...body: (Node | null)[]): HTMLElement {
+  return h('details', { class: 'fold', open }, h('summary', {}, title), ...body);
+}

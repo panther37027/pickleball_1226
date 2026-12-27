@@ -38,6 +38,10 @@ export function shirtOf(game: Game, id: number): number {
   return TEAM_COLORS[team]![nth]!;
 }
 
+/** The colour of a player's team, whichever of its two shirts they have on. */
+export const teamColorOf = (game: Game, id: number): number =>
+  TEAM_COLORS[game.players[id]!.team]![0]!;
+
 const isPad = (d: DeviceId) => d.startsWith('pad');
 const padNumber = (d: DeviceId) => Number(d.slice(3)) + 1;
 const deviceLabel = (d: DeviceId) =>
