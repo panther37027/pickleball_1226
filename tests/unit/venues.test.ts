@@ -331,8 +331,8 @@ describe('venues', () => {
     expect(leftmost(6, 6.2)).toBeLessThan(leftmost(7, 7.3) - 0.5);
     // The right one ends in the wall.
     expect(size(duct('into-wall')).min.z).toBeLessThan(0);
-    // The louvre is closed: no way between its slats.
-    const slats = louvre();
+    // The louvre is closed: no gaps in its slats, which stand out from the wall.
+    const slats = louvre(mat);
     slats.updateMatrixWorld(true);
     const ray = new THREE.Raycaster();
     for (let y = -0.85; y <= 0.85; y += 0.01) {

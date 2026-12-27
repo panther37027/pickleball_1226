@@ -4,7 +4,7 @@
  * behind it (at z = 0, facing +z) with the floor at y = 0 unless it says otherwise.
  */
 import * as THREE from 'three';
-import { box, matte, std } from './venueKit';
+import { box, canvasTexture, matte, std } from './venueKit';
 
 /** A shape from triangles listed corner by corner, seen only from their front. */
 function sheet(corners: THREE.Vector3[], m: THREE.Material): THREE.Mesh {
@@ -122,22 +122,42 @@ export function duct(kind: 'bend' | 'into-wall'): THREE.Group {
   return o;
 }
 
-/** Closed silver slats, overlapping, in a dark frame that stands out from the wall. Middle at y = 0. */
-export function louvre(): THREE.Group {
+/**
+ * Closed silver slats as a picture, each catching the light and shading the top of the next. The
+ * lines between them are finer than a pixel from the court: as solid slats, every line came out a
+ * different darkness, while a picture is blended evenly.
+ */
+export function slatPaint(): THREE.Material {
+  const N = 9;
+  const map = canvasTexture(32, 512, (ctx) => {
+    const tall = 512 / N;
+    for (let i = 0; i < N; i++) {
+      const shade = ctx.createLinearGradient(0, i * tall, 0, (i + 1) * tall);
+      shade.addColorStop(0, '#b4c0cb');
+      shade.addColorStop(0.25, '#e2ebf5');
+      shade.addColorStop(0.7, '#f6faff');
+      shade.addColorStop(0.85, '#a3aeb9');
+      shade.addColorStop(1, '#808b96');
+      ctx.fillStyle = shade;
+      ctx.fillRect(0, i * tall, 32, tall + 1);
+    }
+  });
+  const paint = new THREE.MeshLambertMaterial({ color: 0xd3dce2, map });
+  if (map) paint.color.setRGB(1.15, 1.25, 1.42); // bright, and cool enough to stay silver in warm light
+  return paint;
+}
+
+/** The slats (see slatPaint) in a dark frame that stands out from the wall. Middle at y = 0. */
+export function louvre(slats: THREE.Material): THREE.Group {
   const o = new THREE.Group();
   o.name = 'louvre';
-  const silver = std(0xd3dce2, { roughness: 0.5 });
   const frame = std(0x2a2723);
   o.add(box(1.5, 1.9, 0.08, frame, 0, 0, 0.04));
   for (const x of [-0.75, 0.75]) o.add(box(0.08, 1.98, 0.24, frame, x, 0, 0.12));
   for (const y of [-0.95, 0.95]) o.add(box(1.58, 0.08, 0.24, frame, 0, y, 0.12));
-  const N = 9;
-  const pitch = 1.82 / N;
-  for (let i = 0; i < N; i++) {
-    const slat = box(1.42, pitch + 0.05, 0.02, silver, 0, (i - (N - 1) / 2) * pitch, 0.18);
-    slat.rotation.x = -0.32; // the lower edge out, over the slat below
-    o.add(slat);
-  }
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 1.82), slats);
+  face.position.z = 0.18;
+  o.add(face);
   return o;
 }
 

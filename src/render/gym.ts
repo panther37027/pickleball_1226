@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { GameAssets } from './assets';
 import { buildCourt } from './court';
 import { buildJanitor } from './janitor';
-import { archedWindow, curtain, duct, louvre, wallHoop, wallPad } from './gymParts';
+import { archedWindow, curtain, duct, louvre, slatPaint, wallHoop, wallPad } from './gymParts';
 import { crowdDriver, spectator } from './spectators';
 import {
   ORDER,
@@ -149,6 +149,7 @@ export function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueSc
     group.add(o);
   };
   // Both ends are alike, so whichever end you play from, the far wall is the one in the photos.
+  const slatFace = slatPaint(); // the same for both, so they're drawn together
   const board = scoreboard('HILLSIDE GYMNASIUM');
   for (const s of [1, -1]) {
     // Built as the far wall (z = -L, facing +z); the second copy is turned round.
@@ -206,7 +207,7 @@ export function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueSc
     const [left, right] = [duct('bend'), duct('into-wall')];
     left.position.set(-6.6, 0, z);
     right.position.set(6.6, 0, z);
-    const slats = louvre();
+    const slats = louvre(slatFace);
     slats.position.set(9.4, 5.5, z);
     end.add(left, right, slats);
     group.add(end);

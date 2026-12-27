@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## v1.13.2 — 2026-12-26
+
+### Fixed
+
+- Hillside gym: the lines between the louvre's silver slats look even, and no longer come and go as the camera moves. The slats are now a picture.
+
 ## v1.13.1 — 2026-12-26
 
 ### Changed

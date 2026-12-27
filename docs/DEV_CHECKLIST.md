@@ -332,6 +332,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 - [x] Tests: VEN-19, VEN-23..24, CHR-17..18, NAM-08
 - [ ] Hands-on look: Dan, against the real gym
 - [x] v1.13.1: the near curtain is never drawn from the side view (VEN-24)
+- [x] v1.13.2: the louvre's slats are a picture, so their fine lines blend evenly
 
 ---
 
