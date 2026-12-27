@@ -236,8 +236,8 @@ export function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueSc
     [W, [-13.4, 13.4]],
   ] as const)
     for (const z of zs) windowAt(4.4, 1.3, 4, 1, x, 6, z, x < 0 ? Math.PI / 2 : -Math.PI / 2);
-  // Fixed to both side walls: hoops on long arms, facing each other across the floor clear of the
-  // bleachers; blue sound panels along the white; and the divider curtain, tied back in line with
+  // Fixed to both side walls: hoops on arms, facing each other across the floor past the ends of
+  // the bleachers; blue sound panels along the white; and the divider curtain, tied back in line with
   // the net. Panels and curtain are one-sided, like the walls, so the side view looks through them.
   for (const s of [1, -1]) {
     // Built against a wall behind it (facing +z), then turned to the wall at -x or +x.
@@ -245,7 +245,7 @@ export function buildGym(scene: THREE.Scene, assets: GameAssets | null): VenueSc
     wall.position.x = -W * s;
     wall.rotation.y = (s * Math.PI) / 2;
     for (const end of [1, -1]) {
-      const h = wallHoop(3.4);
+      const h = wallHoop(2);
       h.position.x = end * 12.5;
       wall.add(h);
       for (const u of [3.2, 4.6, 6, 7.4, 11.1, 12.5, 13.9]) {

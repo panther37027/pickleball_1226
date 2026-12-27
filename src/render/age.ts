@@ -235,6 +235,26 @@ function relax(
 export const legDrop = (b: Build): number => 0.888 * (1 - b.legs);
 
 export type BuildId = 'boy' | 'girl' | 'older-man' | 'older-woman' | 'bob';
+const OLDER_MAN: Build = {
+  scale: 0.95,
+  head: 1.03,
+  neck: 0.85,
+  legs: 0.97,
+  arms: 1,
+  trunk: 0.95,
+  shoulders: 0.86,
+  hips: 0.95,
+  thigh: 0.8,
+  calf: 0.82,
+  upperArm: 0.76,
+  foreArm: 0.82,
+  hand: 1,
+  foot: 1,
+  torso: { hips: [0.172, 0.14], waist: [0.172, 0.158], chest: [0.172, 0.13], k: 0.9 },
+  smooth: 10,
+  stoop: 0.14,
+};
+
 export const BUILDS: Readonly<Record<BuildId, Build>> = {
   boy: {
     scale: 0.72,
@@ -274,25 +294,7 @@ export const BUILDS: Readonly<Record<BuildId, Build>> = {
     smooth: 26,
     stoop: 0,
   },
-  'older-man': {
-    scale: 0.95,
-    head: 1.03,
-    neck: 0.85,
-    legs: 0.97,
-    arms: 1,
-    trunk: 0.95,
-    shoulders: 0.86,
-    hips: 0.95,
-    thigh: 0.8,
-    calf: 0.82,
-    upperArm: 0.76,
-    foreArm: 0.82,
-    hand: 1,
-    foot: 1,
-    torso: { hips: [0.172, 0.14], waist: [0.172, 0.158], chest: [0.172, 0.13], k: 0.9 },
-    smooth: 10,
-    stoop: 0.14,
-  },
+  'older-man': OLDER_MAN,
   'older-woman': {
     scale: 0.93,
     head: 1.05,
@@ -312,25 +314,19 @@ export const BUILDS: Readonly<Record<BuildId, Build>> = {
     smooth: 14,
     stoop: 0.16,
   },
-  // Bob of the Hillside gym: an older man, a little shorter and stouter than the rest.
+  // Bob of the Hillside gym: the older man, a little shorter and stouter.
   bob: {
-    scale: 0.9,
-    head: 1.08,
-    neck: 1,
-    legs: 0.94,
-    arms: 0.98,
-    trunk: 0.97,
-    shoulders: 0.95,
-    hips: 1.02,
-    thigh: 0.98,
-    calf: 0.95,
-    upperArm: 0.92,
-    foreArm: 0.94,
-    hand: 1.03,
-    foot: 1.03,
-    torso: { hips: [0.2, 0.168], waist: [0.212, 0.2], chest: [0.196, 0.16], k: 0.92 },
-    smooth: 10,
-    stoop: 0.08,
+    ...OLDER_MAN,
+    scale: 0.92,
+    legs: 0.95,
+    neck: 0.92,
+    shoulders: 0.9,
+    hips: 0.99,
+    thigh: 0.9,
+    calf: 0.88,
+    upperArm: 0.84,
+    foreArm: 0.87,
+    torso: { hips: [0.194, 0.164], waist: [0.206, 0.196], chest: [0.19, 0.152], k: 0.9 },
   },
 };
 

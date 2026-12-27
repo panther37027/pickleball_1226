@@ -201,7 +201,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `CHR-14` Fingers fixed to the hand look the same, with 26 joints a player instead of 66, whatever the hair (`tests/unit/model.test.ts`)
 - `CHR-15` People look as picked in Options, whoever they are; bald if they like (`tests/unit/looks.test.ts`)
 - `CHR-16` Computers each get a skin tone of their own, hair to suit, and older ones go grey (`tests/unit/looks.test.ts`)
-- `CHR-17` Bob always has blue shorts and a blue cap, wherever he plays (`tests/unit/looks.test.ts`)
+- `CHR-17` Bob always has the same skin tone, a white shirt, a blue cap, shorts in his team's colour, and no beard (`tests/unit/looks.test.ts`)
 - `CHR-18` Bob is a little shorter and stouter than other older men, in a cap that fits his head (`tests/unit/model.test.ts`)
 - `TXT-01` The score line: "You" for one person, each device for more, and games in a longer match (`tests/unit/matchText.test.ts`)
 - `TXT-02` The prompt: how to serve, get ready to receive, or let it bounce; nothing for CPUs
@@ -242,7 +242,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `VEN-20` Each location's still scenery is only a few pieces to draw, and none of it beyond the reach of shadows looks for any
 - `VEN-21` Wailupe leaves out only the hills behind the camera, from every camera
 - `VEN-22` Only scenery out of reach of shadows is lit at its corners; a location left behind gives back its shadow picture
-- `VEN-23` The gym is fitted out as in the photos: arched end windows, a slanted duct and one into the wall, a closed louvre, panels and curtains on both sides, hoops well out from the walls
+- `VEN-23` The gym is fitted out as in the photos: arched end windows, a slanted duct and one into the wall, a closed louvre, panels and curtains on both sides, hoops out from the walls and clear of the bleachers
 - `VEN-24` The gym curtain can only be seen from inside, so the side view looks through it
 - `STA-01` Match stats agree with what happened on court (`tests/unit/finale.test.ts`)
 - `STA-02` Shots are counted by kind and team; the longest rally starts again each point

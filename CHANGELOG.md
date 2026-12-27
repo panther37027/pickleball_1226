@@ -8,12 +8,12 @@ The Hillside gym, closer to the photos.
 
 ### Added
 
-- Bob has a look of his own at the Hillside gym: a little shorter and stouter, with blue shorts and a blue baseball cap. Anyone there called Bob who is an older man gets it, people included.
+- Bob has a look of his own at the Hillside gym: the older man, a little shorter and stouter, with a light tan skin tone, a white shirt, a blue baseball cap, and shorts in his team's colour. Anyone there called Bob who is an older man gets it, people included.
 - Blue sound panels along both side walls, and a blue and brown curtain pulled back and tied at each side, in line with the net. The bleachers have an aisle where it hangs.
 
 ### Changed
 
-- The side hoops stand 3.4 m out from the walls on long arms, in front of the bleachers, with fan boards, nets and rings at the regulation 3.05 m, so there's room to play across the gym.
+- The side hoops stand 2 m out from the walls, past the ends of the bleachers, with fan boards, nets and rings at the regulation 3.05 m, so there's room to play across the gym.
 - The end windows have seven panes across under one shallow arch.
 - The left air duct starts with a slanted end; the right one comes down from the roof and curves away into the wall.
 - The vent high on the right is a closed silver louvre in a frame that stands out from the wall.

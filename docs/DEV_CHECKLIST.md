@@ -328,7 +328,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 ## v1.13 — Hillside gym, closer to the photos
 
 - [x] Ducts, louvre, arched windows, hoops out on arms, blue panels, tied-back curtain (`src/render/gymParts.ts`)
-- [x] Bob's own build, blue shorts and cap
+- [x] Bob's own build, white shirt, blue cap, team-coloured shorts
 - [x] Tests: VEN-19, VEN-23..24, CHR-17..18, NAM-08
 - [ ] Hands-on look: Dan, against the real gym
 

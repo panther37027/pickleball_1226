@@ -292,8 +292,8 @@ describe('venues', () => {
   });
 
   it('VEN-19 nothing pokes out of the front of a basketball backboard', () => {
-    const onWall = wallHoop(3.4);
-    onWall.position.z = -3.4;
+    const onWall = wallHoop(2);
+    onWall.position.z = -2;
     for (const [style, g, steel] of [
       ['square', hoop(0, 0, 0, 'square'), 0x8d9296],
       ['fan', hoop(0, 0, 0, 'fan'), 0x8d9296],
@@ -359,13 +359,13 @@ describe('venues', () => {
     const pads = sides(all('wall-pad'));
     expect(pads.filter((s) => s < 0).length).toBe(pads.filter((s) => s > 0).length);
     expect(pads.length).toBeGreaterThan(10);
-    // Hoops: well out from the wall, and in front of the bleachers (x = -9.15), clear of the court.
+    // Hoops: out from the wall (x = 13) on short arms, past the ends of the bleachers.
     expect(all('hoop')).toHaveLength(4);
     for (const h of all('hoop')) {
       const b = size(h);
       const reach = Math.min(Math.abs(b.min.x), Math.abs(b.max.x));
-      expect(reach).toBeLessThan(9.15);
-      expect(reach).toBeGreaterThan(HALF_WIDTH + 3);
+      expect(reach).toBeLessThan(11);
+      expect(reach).toBeGreaterThan(10);
       expect(Math.min(Math.abs(b.min.z), Math.abs(b.max.z))).toBeGreaterThan(11); // past their end
     }
   });
