@@ -57,7 +57,8 @@ export class Sfx {
         for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
         this.noise = buf;
       }
-      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      // iPhones also have "interrupted": a call, or another app's sound.
+      if (this.ctx.state !== 'running') void this.ctx.resume();
       this.decodeSamples();
     } catch {
       this.ctx = null;

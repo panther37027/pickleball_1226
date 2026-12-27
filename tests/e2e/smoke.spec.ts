@@ -902,3 +902,12 @@ test('E2E-37 the person receiving is told so, and the picture fills the window w
   ]);
   expect(w! / h!).toBeCloseTo(700 / 800, 1); // not stretched
 });
+
+test('E2E-44 a computer has no touch controls, and is never asked to turn', async ({ page }) => {
+  await startMatch(page);
+  await expect(page.locator('#touch')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Pause' })).toHaveText('❚❚ Pause');
+  await page.setViewportSize({ width: 600, height: 800 });
+  await expect(page.locator('#rotate')).toBeHidden();
+  expect(await page.evaluate(() => window.__pickleball!.paused())).toBe(false);
+});

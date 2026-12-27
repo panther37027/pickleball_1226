@@ -12,7 +12,8 @@ Project layout: see `README.md`. Menus, HUD and settings are in `src/ui/`; tests
 npm install
 npm run dev            # http://localhost:5173 (Tuning panel included)
 npm run check          # lint + typecheck + unit tests + soak + build — run before every push
-npm run e2e            # Playwright browser tests (needs: npx playwright install chromium)
+npm run e2e            # Playwright browser tests (needs: npx playwright install chromium webkit)
+npm run e2e -- --project=iphone   # one device: chromium (a computer), iphone, ipad, android-phone, android-tablet
 npm run preview:page   # build the shareable preview page into .preview/ (see below)
 npm run soak           # whole CPU-vs-CPU games (a few seconds; part of `npm run check`)
 npm run coverage       # which lines the unit tests reach (main.ts and the menus: see e2e)
@@ -33,6 +34,10 @@ In a cloud session with no Playwright browser download, run e2e with an existing
   (`gh pr merge N --squash --delete-branch --match-head-commit SHA`), then check that the Pages
   deploy succeeds and tell Dan. GitHub's own auto-merge doesn't wait here: `main` has no required
   checks.
+- Say how long it took: when reporting a PR or other major update, end with the time from Dan's
+  request to it being live (or done), and how much of that was spent waiting for CI and the deploy.
+  Use recorded times (the session's log, `git log`, `gh run list`), never a guess, and say so if
+  Dan's own replies or a break are part of it.
 - If CI fails, don't merge: read the log, fix the cause, push, and wait for CI again. Never skip,
   weaken or delete a test just to get a pass. Ask Dan if the fix needs a decision from him, or if
   he has said to hold the PR or left review comments that aren't settled.

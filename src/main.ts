@@ -3,10 +3,11 @@ import * as THREE from 'three';
 import { Sfx } from './audio/sfx';
 import { type Binding, P1_KEYS, screenToCourt } from './input/bindings';
 import { PadMenu } from './input/padMenu';
-import { speakScore } from './audio/scoreCall';
+import { primeSpeech, speakScore } from './audio/scoreCall';
 import { cssColor } from './render/color';
 import './testHook';
 import { type DeviceId, InputDevices } from './input/devices';
+import { isTouchDevice } from './input/touch';
 import { BallView } from './render/ballView';
 import {
   CAMERA_LABELS,
@@ -55,6 +56,7 @@ import {
   shirtOf,
 } from './ui/matchText';
 import { NameTags } from './ui/nameTags';
+import { TouchControls } from './ui/touchControls';
 import { Menus } from './ui/screens';
 import { locationFromUrl, nextLocation, randomLocation } from './ui/location';
 import { isBob, type Chosen, type Person, lookIndex, personAt, suggest } from './ui/names';
@@ -62,10 +64,10 @@ import { loadSettings, p2KeysFor, saveSettings } from './ui/settings';
 import {
   type GameSetup,
   type SetupChoices,
-  DEFAULT_SETUP,
   TEAM_COLORS,
   TEAM_NAMES,
   buildGameSetup,
+  firstSetup,
 } from './ui/setup';
 
 const $ = (id: string) => {
@@ -75,6 +77,13 @@ const $ = (id: string) => {
 };
 const hud = $('hud');
 const promptEl = $('prompt');
+/** A phone or tablet: one person, playing by touch, with it held sideways. */
+const touch = isTouchDevice({
+  coarse: window.matchMedia('(pointer: coarse)').matches,
+  touchPoints: navigator.maxTouchPoints,
+  userAgent: navigator.userAgent,
+});
+document.body.classList.toggle('touch', touch);
 const { renderer, scene, camera } = createScene($('app'));
 const sharpestNow = () => sharpest(window.devicePixelRatio, window.innerWidth, window.innerHeight);
 const resolution = new AdaptiveResolution(sharpestNow());
@@ -88,6 +97,7 @@ const settings = loadSettings();
 const keysOf = (dev: DeviceId): Readonly<Binding> =>
   dev === 'kb1' ? P1_KEYS : p2KeysFor(settings.p2Layout);
 const devices = new InputDevices({ ...P1_KEYS }, { ...keysOf('kb2') });
+const touchControls = touch ? new TouchControls(document.body, devices.touch) : null;
 const sfx = new Sfx();
 const applySettings = () => {
   devices.kb2 = { ...keysOf('kb2') };
@@ -103,11 +113,7 @@ const applySettings = () => {
 const params = { ...DEFAULT_PHYSICS };
 /** The link's location (…/gym), or a random one: behind the title, and first in Match setup. */
 const firstVenue = locationFromUrl(window.location) ?? randomLocation(Math.random());
-let choices: SetupChoices = {
-  ...DEFAULT_SETUP,
-  slots: [...DEFAULT_SETUP.slots],
-  venue: firstVenue,
-};
+let choices: SetupChoices = { ...firstSetup(touch), venue: firstVenue };
 let setup: GameSetup = buildGameSetup(choices);
 let seed = 1226;
 const makeGame = () =>
@@ -474,8 +480,9 @@ function endFinale(): void {
   finale = null;
   camera.clearViewOffset();
 }
-/** Matches the breakpoint in ui.css. */
-const wideWindow = () => window.innerWidth >= 900;
+/** Matches the breakpoints in ui.css: room at the side, or no room above and below (a phone). */
+const wideWindow = () =>
+  window.innerWidth >= 900 || (window.innerHeight <= 500 && window.innerWidth > window.innerHeight);
 /** The results panel covers one side (or the bottom of a narrow window): centre on the rest. */
 function frameFinale(): void {
   const w = window.innerWidth;
@@ -691,6 +698,7 @@ function animate(each: ((timeMs: number) => void) | null): void {
   request = requestAnimationFrame(tick);
 }
 function syncLoop(): void {
+  touchControls?.setVisible(!sim.paused && Object.values(setup.humanDevices).includes('touch'));
   const want = document.hidden
     ? null
     : !sim.paused
@@ -722,7 +730,7 @@ function setPaused(paused: boolean): void {
   sfx.setAmbience(paused ? null : venue.ambience);
   syncLoop();
   // The on-screen button only shows during play, where it always pauses (the pause menu resumes).
-  if (playBtn) playBtn.textContent = '❚❚ Pause';
+  if (playBtn) playBtn.textContent = touch ? '❚❚' : '❚❚ Pause';
   if (!paused) devices.clearPresses();
 }
 function togglePause(): void {
@@ -744,7 +752,10 @@ playBtn?.addEventListener('click', () => {
 const camBtn = document.getElementById('camera') as HTMLButtonElement | null;
 function setCamera(mode: CameraMode): void {
   cameraMode = mode;
-  if (camBtn) camBtn.textContent = `Camera: ${CAMERA_LABELS[mode]}`;
+  if (camBtn) {
+    camBtn.textContent = `${touch ? '' : 'Camera: '}${CAMERA_LABELS[mode]}`;
+    camBtn.setAttribute('aria-label', `Camera: ${CAMERA_LABELS[mode]}`);
+  }
   if (!looping) draw(0, 0);
 }
 const nextCamera = () =>
@@ -754,65 +765,110 @@ camBtn?.addEventListener('click', () => {
   camBtn.blur();
 });
 
+// ---------- Phones and tablets ----------
+/** Stop the match for something other than the pause button. */
+function pauseMatch(): void {
+  if (!sim.paused && !menus.visible) togglePause();
+}
+/**
+ * Not on Apple's: iPhones can't (Add to Home Screen does the same), and on an iPad dragging down, as
+ * you do on the stick, is how you leave full screen. Android tablets don't always say they're Android.
+ */
+const canFillScreen = () =>
+  !/iPhone|iPad|Macintosh/.test(navigator.userAgent) &&
+  document.fullscreenEnabled &&
+  !document.fullscreenElement;
+function fillScreen(): void {
+  const turn = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+  document.documentElement
+    .requestFullscreen({ navigationUI: 'hide' })
+    .then(() => turn.lock?.('landscape'))
+    .catch(() => {}); // not allowed: play as it is
+}
+if (touch) {
+  const upright = window.matchMedia('(orientation: portrait)');
+  // The page asks them to turn it back (#rotate).
+  upright.addEventListener('change', () => upright.matches && pauseMatch());
+  // Safari can report the old size while the screen is still turning.
+  window.addEventListener('orientationchange', () =>
+    window.setTimeout(() => window.dispatchEvent(new Event('resize')), 350),
+  );
+  // Two fingers are playing, not zooming.
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+  // Safari starts sound when a finger lifts, not when it lands.
+  window.addEventListener('touchend', () => sfx.unlock());
+  document.addEventListener('fullscreenchange', () => {
+    // The button for it comes or goes.
+    if (menus.current === 'title' || menus.current === 'pause') menus.show(menus.current, false);
+  });
+}
+
 // ---------- Menus ----------
-const menus: Menus = new Menus(document.body, settings, {
-  screenChanged: () => {
-    syncLoop();
-    finaleSound();
+const menus: Menus = new Menus(
+  document.body,
+  settings,
+  {
+    screenChanged: () => {
+      syncLoop();
+      finaleSound();
+    },
+    nameOf: (i) => personFor(menus.setup, i).name,
+    genderOf: (i) => personFor(menus.setup, i).kind,
+    setName: (i, name) => {
+      chosen.names[i] = name;
+    },
+    setGender: (i, kind) => {
+      chosen.genders[i] = kind;
+    },
+    venueChosen: meetPeople,
+    start: (c) => {
+      sfx.unlock();
+      startMatch(c);
+    },
+    resume: () => {
+      menus.hide();
+      setPaused(false);
+    },
+    restart: () => startMatch(choices),
+    finalPoint: () => game.match.finalPoint,
+    setFinalPoint: (on) => {
+      game.match.finalPoint = on;
+      draw(0, 0); // the note under the score
+    },
+    begin: () => {
+      menus.hide();
+      setPaused(false);
+    },
+    quitToTitle: () => {
+      setPaused(true);
+      attract = true;
+      endFinale();
+      game = makeGame();
+      stats = new MatchStats();
+      meetPeople();
+      takePeople();
+      cameraEnd = game.sideOf(focusId());
+      buildPlayers();
+      prev = capture();
+      curr = prev;
+      draw(0, 0);
+      menus.hide();
+      menus.show('title');
+    },
+    settingsChanged: (s) => {
+      saveSettings(s);
+      applySettings();
+    },
+    click: () => {
+      sfx.unlock();
+      if (touch) primeSpeech();
+      sfx.click();
+    },
+    pads: () => devices.padInfo(),
+    fullScreen: () => (canFillScreen() ? fillScreen : null),
   },
-  nameOf: (i) => personFor(menus.setup, i).name,
-  genderOf: (i) => personFor(menus.setup, i).kind,
-  setName: (i, name) => {
-    chosen.names[i] = name;
-  },
-  setGender: (i, kind) => {
-    chosen.genders[i] = kind;
-  },
-  venueChosen: meetPeople,
-  start: (c) => {
-    sfx.unlock();
-    startMatch(c);
-  },
-  resume: () => {
-    menus.hide();
-    setPaused(false);
-  },
-  restart: () => startMatch(choices),
-  finalPoint: () => game.match.finalPoint,
-  setFinalPoint: (on) => {
-    game.match.finalPoint = on;
-    draw(0, 0); // the note under the score
-  },
-  begin: () => {
-    menus.hide();
-    setPaused(false);
-  },
-  quitToTitle: () => {
-    setPaused(true);
-    attract = true;
-    endFinale();
-    game = makeGame();
-    stats = new MatchStats();
-    meetPeople();
-    takePeople();
-    cameraEnd = game.sideOf(focusId());
-    buildPlayers();
-    prev = capture();
-    curr = prev;
-    draw(0, 0);
-    menus.hide();
-    menus.show('title');
-  },
-  settingsChanged: (s) => {
-    saveSettings(s);
-    applySettings();
-  },
-  click: () => {
-    sfx.unlock();
-    sfx.click();
-  },
-  pads: () => devices.padInfo(),
-});
+  touch,
+);
 menus.setup.venue = firstVenue;
 devices.onKey = (code, down) => menus.keyEvent(code, down);
 
@@ -870,6 +926,8 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('pointerdown', () => sfx.unlock());
 document.addEventListener('visibilitychange', () => {
+  // Another app, or the screen locked: the ball shouldn't be in the air when they come back.
+  if (touch && document.hidden) pauseMatch();
   syncLoop();
   finaleSound();
 });

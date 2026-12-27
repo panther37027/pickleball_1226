@@ -10,11 +10,14 @@ import { BODY_VARIETY_MAX, type LookChoice, type P2Layout, type Settings } from 
 import {
   type SetupChoices,
   type SlotChoice,
-  DEFAULT_SETUP,
   SLOT_CHOICES,
   SLOT_NAMES_DOUBLES,
   SLOT_NAMES_SINGLES,
+  TOUCH_SLOT_CHOICES,
   VENUE_CHOICES,
+  firstSetup,
+  pickFormat,
+  pickSlot,
   positions,
   setupProblems,
 } from './setup';
@@ -68,6 +71,8 @@ export interface MenuCallbacks {
   venueChosen(): void;
   /** Connected controllers, for the setup screen. */
   pads?(): PadInfo[];
+  /** Fill the screen, where the browser can (null where it can't, or already does). */
+  fullScreen?(): (() => void) | null;
 }
 
 export interface ResultsInfo {
@@ -118,10 +123,12 @@ export class Menus {
     host: HTMLElement,
     public settings: Settings,
     private cb: MenuCallbacks,
+    /** A phone or tablet: one person, playing by touch. */
+    private touch = false,
   ) {
     this.root = h('div', { id: 'menus', role: 'dialog', 'aria-modal': 'true' });
     host.append(this.root);
-    this.setup = { ...DEFAULT_SETUP, slots: [...DEFAULT_SETUP.slots] };
+    this.setup = firstSetup(touch);
     this.root.addEventListener('keydown', (e) => this.arrowNav(e));
   }
 
@@ -139,7 +146,8 @@ export class Menus {
     const first =
       this.root.querySelector<HTMLElement>('[data-autofocus]') ??
       this.root.querySelector<HTMLElement>('button, select, input');
-    first?.focus();
+    first?.focus({ preventScroll: this.touch });
+    if (this.touch) this.root.scrollTop = 0;
     this.cb.screenChanged();
   }
 
@@ -267,6 +275,7 @@ export class Menus {
           ),
           this.btn('Restart match', () => this.cb.restart()),
           this.btn('Options', () => this.show('options')),
+          this.fullScreenButton(),
           this.btn('How to play', () => this.show('help')),
           this.btn('Quit to title', () => this.cb.quitToTitle()),
         );
@@ -277,7 +286,7 @@ export class Menus {
       case 'keytest':
         return this.keytestScreen();
       case 'help':
-        return helpScreen(this.settings.p2Layout, this.doneRow());
+        return helpScreen(this.touch ? 'touch' : this.settings.p2Layout, this.doneRow());
       case 'credits':
         return creditsScreen(this.doneRow());
     }
@@ -308,6 +317,11 @@ export class Menus {
     );
   }
 
+  private fullScreenButton(): HTMLElement | null {
+    const go = this.touch ? this.cb.fullScreen?.() : null;
+    return go ? this.btn('Full screen', go) : null;
+  }
+
   private panel(title: string, intro: Node | null, ...body: (Node | null)[]): HTMLElement {
     return h(
       'div',
@@ -323,7 +337,13 @@ export class Menus {
       'div',
       { class: 'panel title' },
       h('h1', {}, 'Pickleball 1226'),
-      h('p', { class: 'lead' }, 'Singles or doubles, against friends or the computer.'),
+      h(
+        'p',
+        { class: 'lead' },
+        this.touch
+          ? 'Singles or doubles, against the computer.'
+          : 'Singles or doubles, against friends or the computer.',
+      ),
       h(
         'div',
         { class: 'stack' },
@@ -331,6 +351,7 @@ export class Menus {
         this.btn('How to play', () => this.show('help')),
         this.btn('Options', () => this.show('options')),
         this.btn('Credits', () => this.show('credits')),
+        this.fullScreenButton(),
       ),
     );
   }
@@ -439,7 +460,7 @@ export class Menus {
             'data-autofocus': c.format === f,
             onclick: () => {
               this.cb.click();
-              c.format = f;
+              pickFormat(c, f);
               rerender();
             },
           },
@@ -450,7 +471,7 @@ export class Menus {
     const names = c.format === 'singles' ? SLOT_NAMES_SINGLES : SLOT_NAMES_DOUBLES;
     // Gamepad options show what's connected ("Gamepad 2 · Joy-Con pair").
     const pads = this.cb.pads?.() ?? [];
-    const choices = SLOT_CHOICES.map((o) => {
+    const choices = (this.touch ? TOUCH_SLOT_CHOICES : SLOT_CHOICES).map((o) => {
       if (!o.value.startsWith('pad')) return o;
       const pad = pads.find((p) => `pad${p.index}` === o.value);
       return {
@@ -463,7 +484,7 @@ export class Menus {
         'div',
         { class: 'slot' },
         this.select<SlotChoice>(name, c.slots[i]!, choices, (v) => {
-          c.slots[i] = v;
+          pickSlot(c, i, v);
           rerender();
         }),
         h('div', { class: 'who' }, this.nameField(i), this.genderField(i, rerender)),
@@ -533,6 +554,19 @@ export class Menus {
             `${missingPads.join(', ')} not connected yet: press a button on it so the browser sees it.`,
           )
         : null,
+      ...(this.touch ? [] : this.deviceHints(pads)),
+      h(
+        'div',
+        { class: 'row' },
+        start,
+        this.btn('Back', () => this.back()),
+      ),
+    );
+  }
+
+  /** What people can play with, on a computer. */
+  private deviceHints(pads: readonly PadInfo[]): HTMLElement[] {
+    return [
       h(
         'p',
         { class: 'hint' },
@@ -545,13 +579,7 @@ export class Menus {
           ? `Connected: ${pads.map((p) => `Gamepad ${p.index + 1} = ${p.label}`).join(' · ')}`
           : 'No controllers seen yet. Pair them over Bluetooth, then press a button on each.',
       ),
-      h(
-        'div',
-        { class: 'row' },
-        start,
-        this.btn('Back', () => this.back()),
-      ),
-    );
+    ];
   }
 
   /** The end of a match, beside the celebration: the result, and stats that roll up in turn. */
@@ -673,7 +701,7 @@ export class Menus {
       h(
         'p',
         { class: 'lead' },
-        'Press a shot just before the ball reaches you. Hold a direction while you hit to aim. On a serve: move left or right first, then a shot button drops the ball and hits it (dink = soft, drive = deep, lob = high).',
+        `${this.touch ? 'Tap' : 'Press'} a shot just before the ball reaches you. Hold a direction while you hit to aim. On a serve: move left or right first, then a shot button drops the ball and hits it (dink = soft, drive = deep, lob = high).`,
       ),
       h('div', { class: 'grid two' }, ...cards),
       this.setting('Show this before every match', 'controlsPopup'),
@@ -686,12 +714,12 @@ export class Menus {
   }
 
   /** Skin, hair and hair colour for one human player. */
-  private lookPicker(n: 1 | 2, look: LookChoice): HTMLElement {
+  private lookPicker(name: string, look: LookChoice): HTMLElement {
     const save = () => this.save();
     return h(
       'div',
       { class: 'look' },
-      h('h4', {}, `Player ${n}`),
+      h('h4', {}, name),
       this.select('Skin', look.skin, LOOK_SKINS, (v) => {
         look.skin = v;
         save();
@@ -725,13 +753,17 @@ export class Menus {
       'div',
       { class: 'panel wide' },
       h('h2', {}, 'Options'),
-      h('h3', {}, 'Controls'),
-      layout,
-      h(
-        'div',
-        { class: 'row' },
-        this.btn('Key test', () => this.show('keytest')),
-      ),
+      ...(this.touch
+        ? []
+        : [
+            h('h3', {}, 'Controls'),
+            layout,
+            h(
+              'div',
+              { class: 'row' },
+              this.btn('Key test', () => this.show('keytest')),
+            ),
+          ]),
       h('h3', {}, 'Sound'),
       this.slider('Volume', 'volume', 1, 0.05),
       this.slider('Background sound (crowd, waves)', 'ambienceVolume', 1, 0.05),
@@ -741,8 +773,9 @@ export class Menus {
       h(
         'div',
         { class: 'grid two' },
-        this.lookPicker(1, s.looks[0]),
-        this.lookPicker(2, s.looks[1]),
+        ...(this.touch
+          ? [this.lookPicker('You', s.looks[0])]
+          : s.looks.map((look, i) => this.lookPicker(`Player ${i + 1}`, look))),
       ),
       this.slider(
         'Body variety: how much heights and builds differ (left = everyone the same)',
@@ -762,7 +795,10 @@ export class Menus {
       ),
       this.setting('Show where the ball will land', 'landingMarker'),
       this.setting('Show the controls before each match', 'controlsPopup'),
-      this.setting('Show frame rate (F during a match)', 'showPerf'),
+      this.setting(
+        this.touch ? 'Show frame rate' : 'Show frame rate (F during a match)',
+        'showPerf',
+      ),
       this.toggle(
         'Reduce motion (no camera shake or slow-motion moments, a still title screen, and a slower camera at the end of a match)',
         s.reducedMotion,

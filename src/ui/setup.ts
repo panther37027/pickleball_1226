@@ -25,6 +25,16 @@ export const SLOT_NAMES_DOUBLES = [
 /** What sits in a player position: a person on a device, or the CPU at a level. */
 export type SlotChoice = DeviceId | `cpu-${Difficulty}`;
 
+const CPU_CHOICES: readonly { value: SlotChoice; label: string }[] = [
+  { value: 'cpu-easy', label: 'CPU · Easy' },
+  { value: 'cpu-medium', label: 'CPU · Medium' },
+  { value: 'cpu-hard', label: 'CPU · Hard' },
+];
+/** On a phone or tablet: one person, and the computer. */
+export const TOUCH_SLOT_CHOICES: readonly { value: SlotChoice; label: string }[] = [
+  { value: 'touch', label: 'You' },
+  ...CPU_CHOICES,
+];
 export const SLOT_CHOICES: readonly { value: SlotChoice; label: string }[] = [
   { value: 'kb1', label: 'Player 1 (keyboard)' },
   { value: 'kb2', label: 'Player 2 (keyboard)' },
@@ -32,9 +42,7 @@ export const SLOT_CHOICES: readonly { value: SlotChoice; label: string }[] = [
   { value: 'pad1', label: 'Gamepad 2' },
   { value: 'pad2', label: 'Gamepad 3' },
   { value: 'pad3', label: 'Gamepad 4' },
-  { value: 'cpu-easy', label: 'CPU · Easy' },
-  { value: 'cpu-medium', label: 'CPU · Medium' },
-  { value: 'cpu-hard', label: 'CPU · Hard' },
+  ...CPU_CHOICES,
 ];
 
 export type VenueId = 'gym' | 'tropical' | 'wailupe' | 'jones-farm';
@@ -63,6 +71,31 @@ export const DEFAULT_SETUP: Readonly<SetupChoices> = {
   bestOf: 1,
   venue: 'gym',
 };
+
+/** What Match setup starts with. On a phone or tablet the one person plays by touch. */
+export const firstSetup = (touch: boolean): SetupChoices => ({
+  ...DEFAULT_SETUP,
+  slots: touch ? ['touch', ...DEFAULT_SETUP.slots.slice(1)] : [...DEFAULT_SETUP.slots],
+});
+
+/** Put someone in a position. The touch player can only be in one: they change places. */
+export function pickSlot(c: SetupChoices, i: number, choice: SlotChoice): void {
+  if (choice === 'touch') {
+    const was = c.slots.indexOf('touch');
+    if (was >= 0) c.slots[was] = c.slots[i]!;
+  }
+  c.slots[i] = choice;
+}
+
+/** Singles or doubles. The touch player keeps their team, and is never left out. */
+export function pickFormat(c: SetupChoices, format: SetupChoices['format']): void {
+  c.format = format;
+  const at = c.slots.indexOf('touch');
+  if (format === 'singles' && at > 1) {
+    c.slots[at] = c.slots[1]!;
+    c.slots[1] = 'touch';
+  }
+}
 
 export interface GameSetup {
   slots: Slot[];

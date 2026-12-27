@@ -118,6 +118,11 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `INP-13` Each controller button press counts once, for its own player; pause works from any controller
 - `INP-14` Connected controllers are listed by name, in their own places
 - `INP-15` In the menus each push of the stick or press of a button is one move, however long it's held
+- `INP-16` The touch stick starts wherever the thumb lands; a resting thumb is still; up the screen is up (`tests/unit/touch.test.ts`)
+- `INP-17` It's never quicker than full speed, and comes along with a thumb that goes too far
+- `INP-18` Only the first finger steers; each shot counts once, even while steering
+- `INP-19` On a phone or tablet the one player can use the screen, or a paired keyboard or controller
+- `INP-20` Phones and tablets get touch controls; computers don't, with a touchscreen or without
 
 ### 2.7 AI — `tests/soak/`, `tests/unit/players.test.ts`, `tests/unit/game.test.ts`
 
@@ -207,6 +212,7 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `TXT-02` The prompt: how to serve, get ready to receive, or let it bounce; nothing for CPUs
 - `TXT-03` The controls screen has a card for each person with their own keys or buttons
 - `TXT-04` The results: who won, by how much, in words that fit who was playing
+- `TXT-05` By touch: what to tap instead of keys, and one card, for you
 - `AGE-01` Children and older people are the right size, stand on the ground, and children have bigger heads and narrower shoulders (`tests/unit/model.test.ts`)
 - `CHR-08` Serving: the free hand holds the ball, then lets go; every pose is finite
 - `CHR-07` Each person in a match gets their own ring colour, unlike any team shirt
@@ -276,6 +282,8 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `SET-11` Every location takes singles and doubles (`tests/unit/location.test.ts`)
 - `SET-12` Keys are fixed: ones saved by older versions are ignored
 - `SET-13` Reduced motion follows the computer unless the player sets it, whatever an older version saved
+- `SET-14` By touch, one person at most, whatever is picked: choosing You elsewhere changes places (`tests/unit/touch.test.ts`)
+- `SET-15` Going from doubles to singles keeps you in the match, on your team
 - `NAM-01` Random players are adults (but for Bob at the gym) with names to suit, never repeated in a match, and different each visit (`tests/unit/names.test.ts`)
 - `NAM-02` Choosing man, woman, boy, girl, older man or older woman changes a random name to match, and leaves a typed one alone
 - `NAM-03` Typed names are tidied; names and genders saved by older versions are never used
@@ -327,6 +335,19 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `E2E-35` Every menu works with a controller alone: D-pad to move, left and right to change a list or slider, A selects, B goes back
 - `E2E-36` Everything in Options is remembered after a reload
 - `E2E-37` The person receiving is told so; the picture fills the window, unstretched, when its size changes
+- `E2E-44` A computer has no touch controls, and is never asked to turn
+
+### 2.11 Phones and tablets — `tests/e2e/mobile.spec.ts`
+
+Each on an iPhone and an iPad (Safari's engine), and an Android phone and tablet (Chrome's), held sideways.
+
+- `E2E-38` Doubles by touch: the stick moves you, and a shot button serves while you steer
+- `E2E-39` Singles by touch; only one position can be you, and picking another changes places
+- `E2E-40` Turned upright, the match pauses and asks to be turned back
+- `E2E-41` Going to another app pauses the match and lets go of the stick
+- `E2E-42` Everything fits: buttons in reach on every screen, nothing on top of anything
+- `E2E-43` A match by touch goes all the way to the results, and a rematch
+- `E2E-45` Real fingers, two at once: one steers while the other hits (Chrome only)
 
 ---
 
@@ -367,6 +388,10 @@ Record build/commit, browser, OS, keyboard model, date, tester.
 - [ ] Laptop keyboard default layout works
 - [ ] Full-size keyboard numpad layout works (Num Lock on and off)
 - [ ] Gamepad connects mid-match; disconnect pauses the match
+- [ ] iPhone and iPad, in Safari: both thumbs reach everything, shots feel on time, nothing under the island or home bar, sound plays, no zooming or scrolling during play
+- [ ] The same from the Home Screen: no Safari bars, held sideways
+- [ ] iPhone and iPad: 60 FPS in doubles at every location (Options → Show frame rate)
+- [ ] An Android phone and tablet, in Chrome: the same, and Full screen turns it sideways
 - [ ] Arrow keys / Space never scroll the page
 - [ ] Ctrl/Alt/Shift are never required
 

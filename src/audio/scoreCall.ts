@@ -12,6 +12,14 @@ export const scoreWords = (call: string): string =>
     .map((n) => NUMBER_WORDS[Number(n)] ?? n)
     .join(', ');
 
+let primed = false;
+/** Phones only let a page speak once it has spoken in answer to a tap: a silent word, the first time. */
+export function primeSpeech(): void {
+  if (primed || !('speechSynthesis' in window)) return;
+  primed = true;
+  speakScore('', 0);
+}
+
 export function speakScore(call: string, volume: number): void {
   if (!('speechSynthesis' in window)) return;
   try {

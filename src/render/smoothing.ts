@@ -13,6 +13,8 @@ export class SmoothPicture {
   private target: THREE.WebGLRenderTarget | null = null;
   private frame: WebGLFramebuffer | null = null;
   private buffers: WebGLRenderbuffer[] = [];
+  /** This browser won't copy our buffer to the canvas: draw straight there, unsmoothed. */
+  private plain = false;
   private readonly size = new THREE.Vector2();
   private readonly gl: WebGL2RenderingContext;
 
@@ -24,8 +26,10 @@ export class SmoothPicture {
 
   render(scene: THREE.Scene, camera: THREE.Camera): void {
     const { renderer, gl } = this;
+    if (this.plain) return renderer.render(scene, camera);
     const { x: w, y: h } = renderer.getDrawingBufferSize(this.size);
-    if (this.target?.width !== w || this.target.height !== h) this.make(w, h);
+    const fresh = this.target?.width !== w || this.target.height !== h;
+    if (fresh) this.make(w, h);
     renderer.setRenderTarget(this.target);
     renderer.render(scene, camera);
     renderer.setRenderTarget(null);
@@ -36,6 +40,11 @@ export class SmoothPicture {
     // Done with: the chip needn't keep them.
     gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
     state.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    // Asking waits for the graphics chip, so only when the size is new.
+    if (fresh && gl.getError() === gl.INVALID_OPERATION) {
+      this.plain = true;
+      renderer.render(scene, camera);
+    }
   }
 
   private make(w: number, h: number): void {

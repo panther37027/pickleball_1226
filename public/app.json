@@ -1,0 +1,13 @@
+{
+  "name": "Pickleball 1226",
+  "short_name": "Pickleball",
+  "description": "3D pickleball: singles or doubles against the computer",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0e1116",
+  "theme_color": "#0e1116",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

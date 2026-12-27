@@ -336,6 +336,17 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 
 ---
 
+## v1.14 — Phones and tablets
+
+- [x] Touch stick and shot buttons; one person, singles or doubles
+- [x] Sideways layout for phones and tablets; turn-me screen; pausing for other apps
+- [x] Full screen (Android), Home Screen icon and settings (iPhone, iPad)
+- [x] Tests: INP-16..20, SET-14..15, TXT-05, E2E-38..45 on four pretend devices, a CI machine each
+- [ ] Hands-on: iPhone 17 Pro and iPad Pro (4th gen)
+- [ ] Hands-on: an Android phone and tablet
+
+---
+
 ## Ongoing (every change)
 
 Standing rules for every change.

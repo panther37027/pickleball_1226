@@ -118,7 +118,7 @@ export function lookIndex(c: SetupChoices, position: number): 0 | 1 | null {
   const devices = buildGameSetup(c).humanDevices;
   const dev = devices[position];
   if (!dev) return null;
-  if (dev === 'kb1') return 0;
+  if (dev === 'kb1' || dev === 'touch') return 0;
   if (dev === 'kb2') return 1;
   return (Object.keys(devices).indexOf(String(position)) % 2) as 0 | 1;
 }

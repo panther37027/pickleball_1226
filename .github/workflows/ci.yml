@@ -39,10 +39,37 @@ jobs:
       - run: npm ci
       # The machines already have everything a browser needs (they come with Chrome).
       - run: npx playwright install --only-shell chromium
-      - run: npm run e2e -- --shard=${{ matrix.part }}/4
+      - run: npm run e2e -- --project=chromium --shard=${{ matrix.part }}/4
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: playwright-report-${{ matrix.part }}
+          path: playwright-report/
+          retention-days: 7
+
+  mobile:
+    name: Playwright on ${{ matrix.device }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { device: iphone, engine: webkit }
+          - { device: ipad, engine: webkit }
+          - { device: android-phone, engine: chromium }
+          - { device: android-tablet, engine: chromium }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - run: npm run e2e -- --project=${{ matrix.device }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report-${{ matrix.device }}
           path: playwright-report/
           retention-days: 7

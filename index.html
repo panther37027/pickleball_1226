@@ -2,8 +2,15 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Pickleball" />
+    <meta name="theme-color" content="#0e1116" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
+    <link rel="manifest" href="/app.json" />
     <title>Pickleball 1226</title>
     <style>
       html,
@@ -11,6 +18,7 @@
         margin: 0;
         height: 100%;
         overflow: hidden;
+        overscroll-behavior: none;
         background: #0e1116;
       }
       #app {
@@ -95,8 +103,12 @@
       <span id="switching-why"></span>
     </div>
     <div id="controls">
-      <button id="play" type="button" title="Pause (P or Esc)">❚❚ Pause</button>
+      <button id="play" type="button" title="Pause (P or Esc)" aria-label="Pause">❚❚ Pause</button>
       <button id="camera" type="button" title="Switch camera (C)">Camera: Chase</button>
+    </div>
+    <div id="rotate" role="alert">
+      <strong>Turn your device sideways</strong>
+      <span>Not turning? Switch off its rotation lock.</span>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

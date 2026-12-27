@@ -41,7 +41,7 @@ export function shirtOf(game: Game, id: number): number {
 const isPad = (d: DeviceId) => d.startsWith('pad');
 const padNumber = (d: DeviceId) => Number(d.slice(3)) + 1;
 const deviceLabel = (d: DeviceId) =>
-  d === 'kb1' ? 'P1' : d === 'kb2' ? 'P2' : `Pad ${padNumber(d)}`;
+  d === 'touch' || d === 'kb1' ? 'P1' : d === 'kb2' ? 'P2' : `Pad ${padNumber(d)}`;
 
 function teamLabel({ game, setup }: MatchInfo, team: TeamId): string {
   const who = game.players
@@ -76,6 +76,7 @@ const moveKeys = (k: Readonly<Binding>) =>
   [k.up, k.left, k.down, k.right].map((code) => keyName(code)).join(' ');
 
 function serveKeys(dev: DeviceId, c: Controls): string {
+  if (dev === 'touch') return 'line up, then tap a shot';
   if (isPad(dev)) {
     const b = padButtonNames(c.padKind(dev));
     return `${b.dink} soft · ${b.drive} deep · ${b.lob} lob — stick to move and aim`;
@@ -109,6 +110,13 @@ export function promptText({ game, setup }: MatchInfo, controls: Controls): stri
 
 /** The controls for one device, as rows of (action, key or button). */
 function controlRows(dev: DeviceId, c: Controls): [string, string][] {
+  if (dev === 'touch')
+    return [
+      ['Move and aim', 'Left thumb: drag'],
+      ['Soft (dink, drop)', 'Dink'],
+      ['Hard (drive, smash)', 'Drive'],
+      ['High', 'Lob'],
+    ];
   if (isPad(dev)) {
     const b = padButtonNames(c.padKind(dev));
     return [
@@ -142,7 +150,7 @@ export function readyInfo(m: MatchInfo, controls: Controls, pads: readonly PadIn
       const dev = m.setup.humanDevices[id]!;
       const device = deviceName(dev);
       return {
-        name: `${m.people[id]!.name} · ${soloHuman(m.setup) ? `You (${device})` : device}`,
+        name: `${m.people[id]!.name} · ${dev === 'touch' ? 'You' : soloHuman(m.setup) ? `You (${device})` : device}`,
         team: `${TEAM_NAMES[m.game.players[id]!.team]} team`,
         shirt: cssColor(shirtOf(m.game, id)),
         ring: ringCss(n),

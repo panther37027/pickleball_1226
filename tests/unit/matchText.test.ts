@@ -57,6 +57,21 @@ describe('what the screen says', () => {
     expect(promptText(playing, controls)).toMatch(/^Two-bounce rule/);
   });
 
+  it('TXT-05 by touch: what to tap instead of keys, and one card, for you', () => {
+    const m = match({ slots: ['touch', 'cpu-easy', 'cpu-easy', 'cpu-easy'] });
+    expect(hudText(m).split('\n')[0]).toBe('Red (You + CPU) 0 – 0 Blue (CPU)');
+    expect(promptText(m, controls)).toBe('Your serve: line up, then tap a shot');
+    const { players } = readyInfo(m, controls, []);
+    expect(players).toHaveLength(1);
+    expect(players[0]!.name).toBe('Ann · You');
+    expect(players[0]!.rows.map(([, how]) => how)).toEqual([
+      'Left thumb: drag',
+      'Dink',
+      'Drive',
+      'Lob',
+    ]);
+  });
+
   it('TXT-03 the controls screen has a card for each person with their own keys or buttons', () => {
     const m = match({ slots: ['kb1', 'cpu-easy', 'cpu-easy', 'pad1'] });
     const pads = [{ index: 1, kind: 'switch-pro', label: 'Switch Pro Controller' }] as const;

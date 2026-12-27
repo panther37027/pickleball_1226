@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+## v1.14.0 — 2026-12-26
+
+Phones and tablets.
+
+### Added
+
+- Touch controls on iPhones, iPads, and Android phones and tablets, held sideways. The left thumb moves and aims with a stick that appears where it lands; Dink, Drive and Lob buttons are under the right thumb. Singles and doubles, for one person with the computer in the other places. A paired keyboard or controller works too.
+- Menus and on-screen text that fit a phone and keep clear of its island, notch and home bar. Match setup, Options and How to play leave out what's only for computers.
+- Held upright, the game asks to be turned, and pauses. It also pauses when you go to another app or the screen locks.
+- Full screen on Android, from the title screen or the pause menu. On an iPhone or iPad, Add to Home Screen opens the game without Safari's bars, with its own icon.
+
+### Changed
+
+- Dropdown lists in the menus look the same in every browser. Safari drew them pale, with our pale text on them.
+
+### Tests
+
+- Browser tests on four pretend devices: an iPhone and an iPad in Safari's engine, and an Android phone and tablet in Chrome's (E2E-38..43, E2E-45), and one that computers are left as they were (E2E-44). INP-16..20, SET-14..15, TXT-05.
+
 ## v1.13.2 — 2026-12-26
 
 ### Fixed

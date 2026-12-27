@@ -29,7 +29,7 @@ Status: **v0.2 (2026-12-18)**: decisions recorded in §11; Phase 0 under way.
 
 ### Later / out of scope for v1
 
-- Online multiplayer (WebRTC/WebSocket), mobile touch controls, tournaments/career mode, character creator, replays
+- Online multiplayer (WebRTC/WebSocket), tournaments/career mode, character creator, replays
 
 ---
 
@@ -298,6 +298,15 @@ P1 uses the left hand for movement and the right hand for shots. On the laptop l
 ### 7.3 Gamepad (default)
 
 Left stick / D-pad = move; A = Dink, X = Drive, Y = Lob; Start = pause.
+
+### 6.20 As built (v1.14.0): phones and tablets
+
+- `isTouchDevice` (`src/input/touch.ts`) decides once, as the page opens: the main pointer is a finger, or it's an iPad saying it's a Mac. Laptops with a touchscreen stay as they were.
+- The one person is the device `touch`, which also reads the first keyboard's keys and any controller, so a paired one just works. `pickSlot` and `pickFormat` keep them in exactly one position.
+- The stick floats: it starts where the thumb lands, and comes along when pushed past its edge. Shots count as the finger lands, not on the click.
+- Layout is by size, not brand: `max-height: 500px` is a phone, taller is a tablet. `--left`, `--right`, `--top` and `--bottom` keep clear of the island and home bar.
+- No full-screen button on Apple's: iPhones can't, and on an iPad dragging down (as on the stick) leaves full screen. `public/app.json` has no `start_url`, so a location link added to the Home Screen opens that location.
+- If a browser won't copy the smoothed picture to the canvas, `SmoothPicture` draws straight to it instead.
 
 ---
 

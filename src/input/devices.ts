@@ -4,8 +4,10 @@
  * than a frame is never lost.
  */
 import { type BindAction, type Binding, RESERVED_CODES } from './bindings';
+import { TouchInput } from './touch';
 
-export type DeviceId = 'kb1' | 'kb2' | 'pad0' | 'pad1' | 'pad2' | 'pad3';
+/** `touch` is a phone or tablet's one player. */
+export type DeviceId = 'touch' | 'kb1' | 'kb2' | 'pad0' | 'pad1' | 'pad2' | 'pad3';
 
 export interface DeviceState {
   /** Screen-relative stick: right = +x, up = +y, length ≤ 1. */
@@ -77,6 +79,7 @@ export interface PadInfo {
 }
 
 export class InputDevices {
+  readonly touch = new TouchInput();
   readonly held = new Set<string>();
   private pressed = new Set<string>();
   private padPrev: boolean[][] = [[], [], [], []];
@@ -155,9 +158,31 @@ export class InputDevices {
 
   /** Read a device: current stick plus shot presses since the last read (consumed). */
   read(device: DeviceId): DeviceState {
+    if (device === 'touch') return this.readTouch();
     if (device === 'kb1' || device === 'kb2')
       return this.readKeys(device === 'kb1' ? this.kb1 : this.kb2);
     return this.readPad(Number(device.slice(3)));
+  }
+
+  /** The screen, or a keyboard or controller paired with the phone or tablet: whichever is in use. */
+  private readTouch(): DeviceState {
+    const { touch } = this;
+    const all: DeviceState[] = [
+      {
+        stick: touch.stick,
+        dink: touch.take('dink'),
+        drive: touch.take('drive'),
+        lob: touch.take('lob'),
+      },
+      this.readKeys(this.kb1),
+      ...this.connectedPads().map((i) => this.readPad(i)),
+    ];
+    return {
+      stick: all.find(({ stick: s }) => s.x || s.y)?.stick ?? { x: 0, y: 0 },
+      dink: all.some((d) => d.dink),
+      drive: all.some((d) => d.drive),
+      lob: all.some((d) => d.lob),
+    };
   }
 
   private readKeys(b: Binding): DeviceState {
@@ -219,6 +244,7 @@ export class InputDevices {
   /** Drop any buffered presses (e.g. when a menu closes). */
   clearPresses(): void {
     this.pressed.clear();
+    this.touch.clearPresses();
     for (const s of this.padPressed) s.clear();
   }
 }
