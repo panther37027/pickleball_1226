@@ -357,6 +357,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done · **(MVP)** = needed for 
 - [x] Children serve from chest height (GAME-14, CHR-20)
 - [x] v1.16.1: sloping edges on the end pads, and doors past the ducts (VEN-23, VEN-17)
 - [x] v1.17.0: spectators follow the ball (CRW-01..04, VEN-25); no slower at any location, timed frame by frame against v1.16.1
+- [x] v1.18.0: New Year's hats, on January 1, 2027 only (CHR-21..22); `src/render/partyHats.ts`
 - [ ] Hands-on look: Dan
 
 ---

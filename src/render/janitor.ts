@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import type { GameAssets } from './assets';
 import { MODEL_HAIR_COLORS, aimBone, buildFigure } from './figure';
 import { RareEvent } from './rareEvent';
+import { hatToday } from './partyHats';
 import { SKINS } from './skin';
 import { box, std } from './venueKit';
 
@@ -88,6 +89,7 @@ export function buildJanitor(
           shorts: COVERALLS,
           shoes: 0x2a2522,
           trousers: true,
+          partyHat: hatToday(0),
         },
         true,
       )

@@ -26,6 +26,7 @@ import { Character, HAIR_COLORS, type PlayerView, SKIN_TONES } from './render/ch
 import { crowdMotion } from './render/crowd';
 import { buildFigure } from './render/figure';
 import { CELEBRATE_STYLES, ModelCharacter } from './render/modelCharacter';
+import { hatToday } from './render/partyHats';
 import { type FinalePart, Tears, castFinale, finaleAt, finalePose } from './render/finale';
 import { watched } from './render/spectators';
 import { applyBodyShape, bodyShape, disposeRing, makeRing, ringColor } from './render/playerMarks';
@@ -249,6 +250,7 @@ function makePlayerView(id: number, assets: ReturnType<typeof getAssets>): Playe
     firstSkin,
     bob: isBob(venue.id, people[id]!),
   });
+  look.partyHat = hatToday(id);
   const fig = assets ? buildFigure(assets, look) : null;
   if (assets && fig) return new ModelCharacter(assets, fig);
   return new Character({

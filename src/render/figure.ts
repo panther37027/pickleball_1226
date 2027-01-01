@@ -7,6 +7,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { type BuildId, type Build, BUILDS, addCap, addGlasses, legDrop, reshape } from './age';
 import type { BodyId, GameAssets } from './assets';
 import { bodyMaterial, clothingColors, isBody, isChild, paintFor, shirtPrint } from './clothes';
+import { addPartyHat } from './partyHats';
 
 export interface ModelLook {
   body: BodyId;
@@ -15,6 +16,8 @@ export interface ModelLook {
   glasses?: boolean;
   /** A baseball cap's colour (worn by those with a build of their own). */
   cap?: number;
+  /** A silly hat, by number: see partyHats.ts. */
+  partyHat?: number;
   /** Skin colour: see SKINS. */
   skin: number;
   /** A hairstyle name from the hair file, or null for none. */
@@ -135,6 +138,9 @@ export function buildFigure(assets: GameAssets, look: ModelLook, lod = false): F
     reshape(fig, fig.build);
     if (look.glasses && !lod) addGlasses(fig, fig.build);
     if (look.cap !== undefined && !lod) addCap(fig, look.cap);
+  }
+  if (look.partyHat !== undefined) addPartyHat(fig, look.partyHat);
+  if (fig.build) {
     model.scale.multiplyScalar(fig.build.scale);
     model.position.y -= legDrop(fig.build) * fig.build.scale;
   }

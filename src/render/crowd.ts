@@ -366,8 +366,14 @@ export function bakeFigure(
     const tone = isBody(m) ? new THREE.Color(look.skin) : material.color;
     const n = pos.length / 3;
     const c = new Float32Array(n * 4);
-    for (let i = 0; i < n; i++)
-      c.set([tone.r, tone.g, tone.b, isBody(m) ? paintFor(look) : 1], i * 4);
+    // A party hat has colours of its own.
+    const painted = isBody(m) ? undefined : src.attributes.color;
+    for (let i = 0; i < n; i++) {
+      const rgb = painted
+        ? [painted.getX(i), painted.getY(i), painted.getZ(i)]
+        : [tone.r, tone.g, tone.b];
+      c.set([...rgb, isBody(m) ? paintFor(look) : 1], i * 4);
+    }
     g.setAttribute(isBody(m) ? 'crowdSkin' : 'color', new THREE.BufferAttribute(c, 4));
     const mesh = new THREE.Mesh(g, mat);
     mesh.name = m.name;

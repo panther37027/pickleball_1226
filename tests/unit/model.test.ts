@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type GameAssets, repairNormals } from '../../src/render/assets';
 import { bakeFigure } from '../../src/render/crowd';
 import { type Figure, type ModelLook, buildFigure } from '../../src/render/figure';
 import { ModelCharacter } from '../../src/render/modelCharacter';
 import { stillHands, withoutFingers } from '../../src/render/hands';
+import { hatToday, isHatDay } from '../../src/render/partyHats';
 import { Squad } from '../../src/render/squad';
 import { VENUES, loadVenue } from '../../src/render/venues';
 import { vec } from '../../src/sim/vec';
@@ -25,6 +26,11 @@ describe('character models', () => {
   beforeAll(async () => {
     assets = await loadBodies();
   });
+  // An ordinary day, unless a test says otherwise: on New Year's Day 2027 everyone wears a hat.
+  const onDay = (...day: [number, number, number]) =>
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(...day, 12) });
+  beforeEach(() => void onDay(2027, 5, 1));
+  afterEach(() => void vi.useRealTimers());
 
   /** Which way the chest points, in degrees from straight at the net (0), seen from above. */
   function chestYaw(fig: Figure): number {
@@ -284,6 +290,66 @@ describe('character models', () => {
       });
     // A few dozen joints between them, and only a few pictures.
     expect(mesh.skeleton.bones.length).toBeLessThan(130);
+  });
+
+  it('CHR-21 silly hats come out on January 1, 2027 only', () => {
+    expect(isHatDay(new Date(2026, 11, 31, 23, 59, 59))).toBe(false);
+    expect(isHatDay(new Date(2027, 0, 1, 0, 0, 0))).toBe(true);
+    expect(isHatDay(new Date(2027, 0, 1, 23, 59, 59))).toBe(true);
+    expect(isHatDay(new Date(2027, 0, 2, 0, 0, 0))).toBe(false);
+    expect(isHatDay(new Date(2028, 0, 1, 12))).toBe(false);
+    expect(hatToday(2)).toBeUndefined();
+
+    const wearers = () => {
+      const seeds = new Set<number>();
+      VENUES.gym(new THREE.Scene(), assets).group.traverse((o) => {
+        const m = o as THREE.Mesh;
+        const seed = m.name === 'party-hat' && m.geometry.attributes.crowdSeed;
+        if (seed) seeds.add(seed.getX(0));
+      });
+      return seeds.size;
+    };
+    expect(wearers()).toBe(0);
+    onDay(2027, 0, 1);
+    expect(hatToday(2)).toBe(2);
+    expect(wearers()).toBeGreaterThan(10);
+  });
+
+  it('CHR-22 every hat sits on top of the head, whoever wears it, and stays there', () => {
+    const people: ModelLook[] = [
+      look,
+      { ...look, hair: 'Hair_Buzzed' },
+      { ...look, body: 'female', hair: 'Hair_Buns' },
+      { ...look, body: 'female', hair: 'Hair_Long' },
+      { ...look, build: 'boy', hair: 'Hair_SimpleParted' },
+      { ...look, build: 'bob', hair: 'Hair_Buzzed', cap: 0x1c3f94 },
+    ];
+    for (const person of people)
+      for (const partyHat of [0, 1, 2, 3]) {
+        const c = new ModelCharacter(assets, buildFigure(assets, { ...person, partyHat })!);
+        const hat = c.skinned.find((m) => m.name === 'party-hat')!;
+        // Seen from the head, however the body moves.
+        const inHead = () => {
+          c.root.updateMatrixWorld(true);
+          const head = hat.skeleton.bones[0]!;
+          const box = new THREE.Box3();
+          const v = new THREE.Vector3();
+          for (let i = 0; i < hat.geometry.attributes.position!.count; i++)
+            box.expandByPoint(
+              head.worldToLocal(hat.getVertexPosition(i, v).applyMatrix4(hat.matrixWorld)),
+            );
+          return box;
+        };
+        const before = inHead();
+        const size = before.getSize(new THREE.Vector3());
+        expect(before.min.y).toBeGreaterThan(0.08); // above the eyes
+        expect(before.min.y).toBeLessThan(0.3); // not floating
+        expect(Math.max(size.x, size.y, size.z)).toBeLessThan(0.45);
+        for (let k = 0; k < 10; k++) c.update(vec(k * 0.1, 0, 4), vec(), k / 30);
+        const after = inHead();
+        expect(after.min.distanceTo(before.min)).toBeLessThan(0.001);
+        expect(after.max.distanceTo(before.max)).toBeLessThan(0.001);
+      }
   });
 
   it('CHR-14 fingers fixed to the hand look the same, with 26 joints a player instead of 66', () => {

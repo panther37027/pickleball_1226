@@ -331,7 +331,7 @@ export const BUILDS: Readonly<Record<BuildId, Build>> = {
 };
 
 /** The room a mesh takes up, in the model's space. `keep` picks which points count. */
-function extent(
+export function extent(
   fig: Figure,
   m: THREE.SkinnedMesh,
   keep: (i: number, at: THREE.Vector3) => boolean = () => true,
@@ -388,19 +388,18 @@ export function addGlasses(fig: Figure, b: Build): void {
   wear(fig, head, glasses);
 }
 
-/** A baseball cap, fitted to the head: a dome, a button on top, and a curved peak over the eyes. */
-export function addCap(fig: Figure, color: number): void {
+/** The skull above the eyes, without ears or nose, in the model's space. */
+export function skullOf(fig: Figure): THREE.Box3 | null {
   const head = fig.bones.get('Head');
   const eyes = eyesOf(fig);
   const body = fig.meshes.find(isBody);
-  if (!head || !eyes || !body) return;
+  if (!head || !eyes || !body) return null;
   const eyeLine = extent(fig, eyes).max.y;
   const { skinIndex, skinWeight } = body.geometry.attributes as Record<
     string,
     THREE.BufferAttribute
   >;
   const bone = body.skeleton.bones.indexOf(head);
-  // The skull above the eyes: no ears or nose.
   const skull = extent(fig, body, (i, at) => {
     if (at.y < eyeLine + 0.025) return false;
     for (let k = 0; k < 4; k++)
@@ -408,7 +407,14 @@ export function addCap(fig: Figure, color: number): void {
         return true;
     return false;
   });
-  if (skull.isEmpty()) return;
+  return skull.isEmpty() ? null : skull;
+}
+
+/** A baseball cap, fitted to the head: a dome, a button on top, and a curved peak over the eyes. */
+export function addCap(fig: Figure, color: number): void {
+  const head = fig.bones.get('Head');
+  const skull = skullOf(fig);
+  if (!head || !skull) return;
   const size = skull.getSize(new THREE.Vector3());
   const middle = skull.getCenter(new THREE.Vector3());
   /** Room for the hair. */

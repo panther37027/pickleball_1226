@@ -211,6 +211,8 @@ Automated tests are listed with IDs (e.g. `RUL-07`). Each ID is the name of a Vi
 - `CHR-18` Bob is a little shorter and stouter than other older men, in a cap that fits his head (`tests/unit/model.test.ts`)
 - `CHR-19` At the gym, whoever holds their hands up has a phone in both, and keeps hold of it (`tests/unit/model.test.ts`)
 - `CHR-20` Only children hold the ball lower to serve, and lower for their size than adults (`tests/unit/looks.test.ts`)
+- `CHR-21` New Year's hats come out on January 1, 2027, by the player's own clock, and no other day (`tests/unit/model.test.ts`)
+- `CHR-22` Every hat sits on top of the head, whoever wears it, and stays there as they move (`tests/unit/model.test.ts`)
 - `TXT-01` The score line: "You" for one person, each device for more, and games in a longer match (`tests/unit/matchText.test.ts`)
 - `TXT-02` The prompt: how to serve, get ready to receive, or let it bounce; nothing for CPUs
 - `TXT-03` The controls screen has a card for each person with their own keys or buttons

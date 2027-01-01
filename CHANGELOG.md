@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## v1.18.0 — 2027-01-01
+
+### Added
+
+- Happy New Year! On January 1, 2027 only, by each player's own clock, everyone wears a silly hat: players, spectators and the janitor. There's a striped cone, a 2027 sign, a spotted top hat and bobbles on springs. Bob wears his on top of his cap.
+
 ## v1.17.0 — 2026-12-27
 
 ### Added
